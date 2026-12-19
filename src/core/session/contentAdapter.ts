@@ -5,6 +5,7 @@ import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
 import { BYPASS_GUARD_META } from "@/capabilities/transactionGuard";
 import { sanitizeLinkHrefMarks } from "@/utils/linkHrefPolicy";
 import { sanitizeMediaSrcAttrs } from "@/utils/mediaSrcPolicy";
+import { sanitizeNodeStyleAndEmbedAttrs, sanitizeStyleMarks } from "@/utils/styleValuePolicy";
 
 import type { Editor } from "@tiptap/vue-3";
 
@@ -141,12 +142,16 @@ function adaptNode(
   }
 
   const adapted: JSONContent = { type };
-  // JSON 不经过 parseHTML，媒体 src 的白名单必须在这里补上（见 mediaSrcPolicy 文件头）
-  if (node.attrs !== undefined) adapted.attrs = sanitizeMediaSrcAttrs(type, node.attrs);
+  // JSON 不经过 parseHTML，媒体 src / 样式值 / Embed 属性白名单必须在这里统一清洗
+  if (node.attrs !== undefined) {
+    adapted.attrs = sanitizeNodeStyleAndEmbedAttrs(type, sanitizeMediaSrcAttrs(type, node.attrs));
+  }
   if (node.text !== undefined) adapted.text = node.text;
 
-  // 同理，link 的 href 白名单也只在 DOM 边界与命令上生效，JSON 这条要在这里补
-  const marks = sanitizeLinkHrefMarks(stripUnknownMarks(node.marks, validMarks));
+  // 同理，link 的 href 与 textStyle / highlight 的 CSS 值白名单在 JSON 路径在此补齐
+  const marks = sanitizeStyleMarks(
+    sanitizeLinkHrefMarks(stripUnknownMarks(node.marks, validMarks)),
+  );
   if (marks) adapted.marks = marks;
 
   if (type !== "text") {

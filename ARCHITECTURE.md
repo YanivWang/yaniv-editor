@@ -1,8 +1,8 @@
 # Yaniv Editor 架构设计
 
-Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.3.0）。
+Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的重构已于 v0.1.0（2026-05-22）完成并落地。「架构不变量」共 25 条，其中第 14 – 25 条为 v0.1.4 之后新增（能力按 gate 代码分割、禁止模块级可变状态、HTML 惰性解析、URL 白名单单一入口、无障碍基线、流式响应跨 chunk 缓冲、节点位置从选区推导、序列化标签与 schema 一致、节点视图渲染当前节点、DOM watcher 的 flush 时机、换实例退订旧实例、节点属性避开 HTML 全局属性名），同样具备约束力。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **61 条**（v0.3.2 基线为 58 条，v0.4.0 阶段 0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -252,9 +252,9 @@ import { Plugin } from "@tiptap/pm/state";
 
 /**
  * 标记给程序化派发的 tr，用于绕过守卫（如 ContentAdapter.setContent、phase 切换内部命令）。
- * 使用 Symbol 而非字符串：避免与第三方扩展同名 meta key 冲突，且不会被 JSON 序列化误命中。
+ * 必须使用带命名空间前缀的字符串常量（不能用 Symbol，原因见不变量 #36）。
  */
-export const BYPASS_GUARD_META: symbol = Symbol("yaniv:bypassGuard");
+export const BYPASS_GUARD_META = "yaniv:bypassGuard";
 
 /**
  * `isEditable` 由 buildExtensions 以**闭包参数**传入，而不是从 `this.editor` 读：
@@ -271,8 +271,7 @@ function withTransactionGuard(ext: Extension, isEditable: Readonly<Ref<boolean>>
         new Plugin({
           filterTransaction: (tr) => {
             if (!tr.docChanged) return true; // 只读 tr 放行（选区、装饰）
-            // getMeta 的签名只收 string | PluginKey，Symbol 需要显式断言
-            if (tr.getMeta(BYPASS_GUARD_META as unknown as string)) return true;
+            if (tr.getMeta(BYPASS_GUARD_META)) return true;
             return isEditable.value; // ← 走外部 Ref，不依赖 this.editor
           },
         }),
@@ -364,7 +363,7 @@ function setContent(
   const doc = parseContentToDoc(content, view.state.schema);
 
   const tr = view.state.tr
-    .setMeta(BYPASS_GUARD_META, true) // ← 必须打 meta（Symbol）
+    .setMeta(BYPASS_GUARD_META, true) // ← 必须打 meta（带命名空间字符串，见不变量 #36）
     .setMeta("addToHistory", options.addToHistory ?? false) // ← 默认 false，caller 可显式覆盖
     .setMeta("yaniv:source", options.source ?? "external")
     .replaceWith(0, view.state.doc.content.size, doc.content);
@@ -1365,7 +1364,7 @@ src/shared/
 3. **Chrome** — 显隐只读 chromePolicy；单一 `v-if`，仅 session loading 骨架允许 `v-show`；`v-show` 内子组件必须能处理 `editor === null`。`outlinePanelExpanded` 不进 chromePolicy，由 `provideOutlinePanel` 直接持有。
 4. **Provide** — 核心 context 挂在 EditorShell 根，不沉入会被 preview 卸载的子树；`provideOutlinePanel` 与 `provideFindReplacePanel` 必须提升至 EditorShell 根（前者持有大纲展开态，后者让「面板 + Ctrl/Cmd+F」与顶栏按钮解耦）。
 5. **Appearance 实例隔离** — `customAppearances` Map 与相关状态禁止作为模块级单例，移入 `useEditorAppearance` 实例作用域；`watchSystemColorMode` 生命周期由 composable 内部 `onWatcherCleanup` 自动管理，Shell 无需手动 teardown。
-6. **ContentAdapter 原子性** — 所有**受控内容写入**（`initialContent` / `v-model:content` 回写、session 重建灌入）一律走 `ContentAdapter` 的 raw transaction + `BYPASS_GUARD_META`（Symbol），`ContentAdapter` 内部禁止出现 `editor.commands.setContent`；phase 切换的清理命令在 `editable=true` 时刻执行（先 emit 再 setEditable）。用户主动触发、本就该进 undo 栈且本就该在 preview 下被守卫拦掉的写入不受此约束——目前仅 Word 导入（`wordImport.ts`）走 `chain().setContent()`。
+6. **ContentAdapter 原子性** — 所有**受控内容写入**（`initialContent` / `v-model:content` 回写、session 重建灌入）一律走 `ContentAdapter` 的 raw transaction + `BYPASS_GUARD_META`（字符串常量 `"yaniv:bypassGuard"`，见不变量 #36），`ContentAdapter` 内部禁止出现 `editor.commands.setContent`；phase 切换的清理命令在 `editable=true` 时刻执行（先 emit 再 setEditable）。用户主动触发、本就该进 undo 栈且本就该在 preview 下被守卫拦掉的写入不受此约束——目前仅 Word 导入（`wordImport.ts`）走 `chain().setContent()`。
 7. **Locale 实例隔离** — 扩展层 / Chrome 组件禁止 `import { t } from "@/locales"`；扩展走 `ctx.locale` 静态快照，Vue 组件走 `inject(EditorLocaleKey)`；全局 `t()` 仅作 SSR/非组件兜底。
    既拿不到 `ctx.locale` 也拿不到 inject 的模块（`config/useAiConfig.ts` 这类纯 composable / 纯函数）**只返回语言包 key**，由上层持有解析器的组件翻译；需要自己产出文案的模块（`features/ai/client.ts`）通过入参接收实例解析器（`createAiClient({ getLocaleText })`），并只在解析器缺席时退回英文兜底串。**禁止**在这类模块里写中文常量。
    用**独立 `createApp`** 挂载的浮层（如 `aiSuggestionManager` 的 AI 弹层）继承不到 EditorShell 的 provide，必须把 `t` 作为**显式 prop** 传入，**禁止**自铺一份 `provide(editorLocaleKey)`——那样 `locale` / `messages` 只能填假值，读它们的组件会拿到与实例不符的语言。被这样挂载的组件同时保留 `useEditorT()` 回退，以兼容宿主在组件树内直接使用。
@@ -1808,6 +1807,31 @@ src/shared/
     （它们共享同一条 tr）；DOM 焦点这类非事务副作用放到 tr 落地之后的下一帧。
     静态护栏：`src/extensions/commandTransactionScope.test.ts`（跟随同文件的辅助函数，
     因为事故正是藏在辅助函数里）。
+
+59. **可选 Peer 依赖必须采用函数内纯动态导入并执行运行时导出符号守卫** —
+    `katex`、`docx`、`mammoth`、`file-saver` 等 `optional peerDependencies` 严禁在任何模块
+    （哪怕是动态加载的子 chunk）顶层出现静态 `import`，也严禁在产出的 `.d.ts` / `.d.cts`
+    中泄漏其类型引用；否则未安装可选包的消费端在 `vite build` 或 `tsc`（`skipLibCheck: false`）
+    阶段会直接构建失败。同时 Vite 生产构建会将未安装 optional peer 的动态 `import("pkg")`
+    替换为返回空对象 `{}` 的 shim（不触发 `catch`），因此 `await import(...)` 后必须显式校验
+    目标导出符号（如 `typeof api?.renderToString === "function"`），缺包仅在对应功能级降级或通过实例
+    `overlayFeedback` 提示，绝不得将已就绪的编辑器 Session 置为 `"error"`。
+
+60. **同构展示层 `/content` 严守零编辑器内核与零浏览器 DOM 自包含边界** —
+    `src/content/`（对应公开子路径 `@yanivjs/yaniv-editor/content` 与 `content.css`）的源码闭包、
+    构建产物 chunk 闭包与 `.d.ts`/`.d.cts` 类型闭包禁止引入任何 `@tiptap/*`、`prosemirror-*`、
+    `reka-ui` 或 `src/` 下其他编辑器层模块，也禁止依赖浏览器 `DOMParser`、`window`、`document`
+    或 Node 专属 `node:*` 内置模块。HTML 解析、清洗与序列化统一采用纯数据 WHATWG HTML5 AST
+    流水线内聚编译，保证 Node 22 SSR（无全局 DOM）、Edge Workers 与浏览器 ESM/CJS 输出逐字节一致。
+
+61. **样式属性与 URL Sink 白名单必须贯通 Schema、JSON 适配与事务补偿三道防线** —
+    URL 校验必须先剥离全部 ASCII 控制字符（防 `java\tscript:` 折叠绕过）、拒绝 `/\` 等反斜杠伪相对路径
+    并以固定安全 base 经 WHATWG `new URL()` 验证同源不逃逸，且严格按 `a:href`、`img:src`
+    （禁 `data:image/svg+xml`）、`video:src`、`video:poster`、`iframe:src` 分级校验（静态展示面默认禁 `blob:`）。
+    一切会拼入 `style` 字符串的编辑器节点/Mark 属性（如 `fontSize`、`lineHeight`、`color`、`backgroundColor`、
+    `fontFamily`、`textAlign`、媒体 `width`/`height`/`align`）及 `Embed` 节点属性，必须同时在
+    `parseHTML`/`renderHTML`、`adaptJsonToSchema` 与 `appendTransaction` 补偿插件三处强制执行单属性文法与数值上限校验，
+    严防外部 JSON 通过属性值拼接多重 CSS 声明（如 `"14px; position:fixed; inset:0"`）劫持宿主界面。
 
 ---
 

@@ -78,4 +78,41 @@ describe("video src 白名单（节点层）", () => {
     expect(videoNode(e)?.src).toBe("https://cdn.example.com/a.mp4");
     expect(e.getHTML()).toContain("https://cdn.example.com/a.mp4");
   });
+
+  it("align 正确序列化为 data-align 与内联水平块级对齐样式（修复旧解构 align 死代码）", () => {
+    const e = mount({
+      type: "doc",
+      content: [
+        {
+          type: "video",
+          attrs: {
+            src: "https://cdn.example.com/a.mp4",
+            align: "center",
+            width: 640,
+            height: 360,
+          },
+        },
+      ],
+    });
+
+    const html = e.getHTML();
+    expect(html).toContain('data-align="center"');
+    expect(html).toContain("display: block;");
+    expect(html).toContain("margin-left: auto;");
+    expect(html).toContain("margin-right: auto;");
+    expect(html).toContain("width: 640px;");
+    expect(html).toContain("height: 360px;");
+  });
+
+  it("仅在内联 style 中携带 width / height 与 data-align 的 HTML 往返回读不丢尺寸与对齐", () => {
+    const e = mount(
+      '<video src="https://cdn.example.com/a.mp4" data-align="right" style="width: 480px; height: 270px;"></video>',
+    );
+    expect(videoNode(e)).toMatchObject({
+      src: "https://cdn.example.com/a.mp4",
+      width: 480,
+      height: 270,
+      align: "right",
+    });
+  });
 });

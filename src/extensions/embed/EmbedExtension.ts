@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 
 import { normalizeSafeFrameUrl, normalizeSafeMediaUrl, normalizeSafeUrl } from "@/utils/safeUrl";
+import { createStyleAndAttrGuardPlugin } from "@/utils/styleValuePolicy";
 
 export type EmbedProvider = "bookmark" | "iframe";
 
@@ -12,7 +13,7 @@ declare module "@tiptap/core" {
         title?: string;
         description?: string;
         image?: string | null;
-        provider?: EmbedProvider;
+        provider?: "bookmark" | "iframe";
       }) => ReturnType;
     };
   }
@@ -86,12 +87,59 @@ export const Embed = Node.create({
 
   addAttributes() {
     return {
-      url: { default: null },
-      title: { default: "" },
-      description: { default: "" },
-      image: { default: null },
-      provider: { default: "bookmark" as EmbedProvider },
+      url: {
+        default: null,
+        parseHTML: (element) =>
+          normalizeSafeUrl(element.getAttribute("data-url") ?? element.getAttribute("url") ?? ""),
+        renderHTML: (attributes) => {
+          const safe = normalizeSafeUrl(String(attributes.url ?? ""));
+          return safe ? { "data-url": safe } : {};
+        },
+      },
+      title: {
+        default: "",
+        parseHTML: (element) =>
+          element.getAttribute("data-title") ?? element.getAttribute("title") ?? "",
+        renderHTML: (attributes) =>
+          attributes.title ? { "data-title": String(attributes.title) } : {},
+      },
+      description: {
+        default: "",
+        parseHTML: (element) =>
+          element.getAttribute("data-description") ?? element.getAttribute("description") ?? "",
+        renderHTML: (attributes) =>
+          attributes.description ? { "data-description": String(attributes.description) } : {},
+      },
+      image: {
+        default: null,
+        parseHTML: (element) =>
+          normalizeSafeMediaUrl(
+            element.getAttribute("data-image") ?? element.getAttribute("image") ?? "",
+            "image",
+          ),
+        renderHTML: (attributes) => {
+          const safe = attributes.image
+            ? normalizeSafeMediaUrl(String(attributes.image), "image")
+            : null;
+          return safe ? { "data-image": safe } : {};
+        },
+      },
+      provider: {
+        default: "bookmark" as EmbedProvider,
+        parseHTML: (element) => {
+          const raw =
+            element.getAttribute("data-provider") ?? element.getAttribute("provider") ?? "";
+          return raw === "iframe" ? "iframe" : "bookmark";
+        },
+        renderHTML: (attributes) => ({
+          "data-provider": attributes.provider === "iframe" ? "iframe" : "bookmark",
+        }),
+      },
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [createStyleAndAttrGuardPlugin({ nodes: ["embed"] })];
   },
 
   parseHTML() {

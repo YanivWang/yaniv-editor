@@ -79,4 +79,33 @@ describe("provideEditorLocale", () => {
 
     expect(ctx.t("editor.doesNotExist")).toBe("editor.doesNotExist");
   });
+
+  it("语言包加载失败时暴露 error 状态，调用 retry() 后可恢复并合并实例/全局自定义词表", async () => {
+    const mgr = await import("@/locales/manager");
+    let shouldFail = true;
+    mgr.setLocaleLoaderForTest("zh-CN", async () => {
+      if (shouldFail) throw new Error("load zh-CN failed");
+      return { editor: { bold: "内置粗体", italic: "斜体" } } as never;
+    });
+
+    const ctx = await mountLocale(ref<string | undefined>("zh-CN"));
+    await delay(30);
+
+    expect(ctx.error.value?.message).toContain("load zh-CN failed");
+    expect(ctx.messages.value).toBeNull();
+
+    shouldFail = false;
+    mgr.createI18n({
+      locale: "zh-CN",
+      messages: {
+        "zh-CN": { editor: { bold: "宿主覆盖粗体" } } as never,
+      },
+    });
+
+    await ctx.retry();
+
+    expect(ctx.error.value).toBeNull();
+    expect(ctx.t("editor.bold")).toBe("宿主覆盖粗体");
+    expect(ctx.t("editor.italic")).toBe("斜体");
+  });
 });

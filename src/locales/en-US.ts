@@ -65,6 +65,8 @@ export const enUS: TiptapLocale = {
     wordExportSuccess: "Word file exported successfully",
     wordImportFailed: "Word file import failed",
     wordExportFailed: "Word file export failed",
+    optionalPeerMissing:
+      'Optional dependency "{pkg}" is not installed. Please install it to use this feature.',
     imageUploadNotConfigured:
       "Image upload handler is not configured. Currently using local preview. Please implement your own upload logic for production.",
     videoUploadNotConfigured:

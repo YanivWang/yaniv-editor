@@ -1,6 +1,9 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
+import { normalizeSafeUrl } from "@/utils/safeUrl";
+import { createStyleAndAttrGuardPlugin } from "@/utils/styleValuePolicy";
+
 import type { Editor } from "@tiptap/core";
 
 export type MentionType = "page" | "user";
@@ -15,7 +18,12 @@ export interface MentionItem {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     mention: {
-      insertMention: (item: MentionItem) => ReturnType;
+      insertMention: (item: {
+        id: string;
+        label: string;
+        href?: string;
+        type?: "page" | "user";
+      }) => ReturnType;
     };
   }
 }
@@ -99,13 +107,23 @@ export const Mention = Node.create<MentionOptions>({
         renderHTML: (attributes) =>
           attributes.label == null ? {} : { "data-label": String(attributes.label) },
       },
-      href: { default: null },
+      href: {
+        default: null,
+        parseHTML: (element) =>
+          normalizeSafeUrl(element.getAttribute("data-href") ?? element.getAttribute("href") ?? ""),
+        renderHTML: (attributes) => {
+          const safe = attributes.href ? normalizeSafeUrl(String(attributes.href)) : null;
+          return safe ? { "data-href": safe } : {};
+        },
+      },
       mentionType: {
         default: "page" as MentionType,
-        parseHTML: (element) =>
-          (element.getAttribute("data-mention-type") as MentionType) || "page",
+        parseHTML: (element) => {
+          const raw = element.getAttribute("data-mention-type");
+          return raw === "user" ? "user" : "page";
+        },
         renderHTML: (attributes) => ({
-          "data-mention-type": attributes.mentionType,
+          "data-mention-type": attributes.mentionType === "user" ? "user" : "page",
         }),
       },
     };
@@ -170,6 +188,7 @@ export const Mention = Node.create<MentionOptions>({
     const extensionOptions = this.options;
 
     return [
+      createStyleAndAttrGuardPlugin({ nodes: ["mention"] }),
       new Plugin({
         key: mentionPluginKey,
         state: {

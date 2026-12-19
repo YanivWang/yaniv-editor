@@ -18,7 +18,11 @@ declare module "@tiptap/core" {
       /**
        * Set AI highlight mark with suggestion data
        */
-      setAiHighlight: (data?: AiSuggestionData) => ReturnType;
+      setAiHighlight: (data?: {
+        originalText: string;
+        suggestedText: string;
+        isStreaming: boolean;
+      }) => ReturnType;
       /**
        * Unset AI highlight mark
        */

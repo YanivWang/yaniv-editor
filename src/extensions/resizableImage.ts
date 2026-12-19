@@ -12,6 +12,11 @@ import Image from "@tiptap/extension-image";
 import { parseSize } from "@/utils/mediaSize";
 import { applyMediaSrc, createMediaSrcGuardPlugin } from "@/utils/mediaSrcPolicy";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
+import {
+  createStyleAndAttrGuardPlugin,
+  normalizeSafeMediaAlign,
+  normalizeSafePixelDimension,
+} from "@/utils/styleValuePolicy";
 
 export interface ResizableImageOptions {
   HTMLAttributes?: Record<string, any>;
@@ -46,7 +51,8 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       parseHTML: (element: HTMLElement) =>
         parseSize(element.getAttribute(name)) ?? parseSize(element.style[name]),
       renderHTML: (attributes: Record<string, any>) => {
-        return attributes[name] ? { [name]: attributes[name] } : {};
+        const safe = normalizeSafePixelDimension(attributes[name]);
+        return safe ? { [name]: safe } : {};
       },
     });
 
@@ -69,15 +75,15 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       height: createSizeAttribute("height"),
       align: {
         default: null,
-        parseHTML: (element) => {
-          const align =
+        parseHTML: (element) =>
+          normalizeSafeMediaAlign(
             element.getAttribute("data-align") ||
-            element.style.textAlign ||
-            element.parentElement?.style.textAlign;
-          return align === "left" || align === "center" || align === "right" ? align : null;
-        },
+              element.style.textAlign ||
+              element.parentElement?.style.textAlign,
+          ),
         renderHTML: (attributes) => {
-          return attributes.align ? { "data-align": attributes.align } : {};
+          const safe = normalizeSafeMediaAlign(attributes.align);
+          return safe ? { "data-align": safe } : {};
         },
       },
     };
@@ -86,7 +92,11 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
   addProseMirrorPlugins() {
     // 事务级兜底：`setImage()` 等命令不经过 parseHTML，见 mediaSrcPolicy 文件头。
     // 上游 Image 扩展也可能注册插件，必须并上 parent 的结果。
-    return [...(this.parent?.() ?? []), createMediaSrcGuardPlugin("image")];
+    return [
+      ...(this.parent?.() ?? []),
+      createMediaSrcGuardPlugin("image"),
+      createStyleAndAttrGuardPlugin({ nodes: ["image"] }),
+    ];
   },
 
   addNodeView() {
@@ -150,13 +160,16 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       // 应用其他 HTML 属性
       Object.entries(HTMLAttributes).forEach(([key, value]) => {
         if (
+          value != null &&
           key !== "width" &&
           key !== "height" &&
           key !== "src" &&
           key !== "alt" &&
-          key !== "title"
+          key !== "title" &&
+          key !== "align" &&
+          key !== "data-align"
         ) {
-          img.setAttribute(key, value);
+          img.setAttribute(key, String(value));
         }
       });
 
@@ -406,19 +419,29 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
 
   renderHTML({ HTMLAttributes }) {
     const { width, height, ...rest } = HTMLAttributes;
+    const safeWidth = normalizeSafePixelDimension(width);
+    const safeHeight = normalizeSafePixelDimension(height);
+    const safeAlign = normalizeSafeMediaAlign(rest["data-align"]);
     const style: string[] = [];
 
-    if (width) {
-      style.push(`width: ${width}px`);
+    if (safeWidth) {
+      style.push(`width: ${safeWidth}px`);
     }
-    if (height) {
-      style.push(`height: ${height}px`);
+    if (safeHeight) {
+      style.push(`height: ${safeHeight}px`);
+    }
+
+    const nextRest = { ...rest };
+    if (safeAlign) {
+      nextRest["data-align"] = safeAlign;
+    } else {
+      delete nextRest["data-align"];
     }
 
     return [
       "img",
       {
-        ...rest,
+        ...nextRest,
         ...(style.length > 0 ? { style: style.join("; ") } : {}),
       },
     ];

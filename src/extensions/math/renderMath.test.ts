@@ -1,8 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { renderMath } from "./renderMath";
+import { resetKatexPeerCacheForTest } from "@/utils/optionalPeer";
+
+import { ensureKatexPeerLoaded, renderMath, renderMathAsync } from "./renderMath";
 
 describe("renderMath", () => {
+  beforeAll(async () => {
+    await ensureKatexPeerLoaded();
+  });
+
   it("空公式返回占位文案且不报错", () => {
     const result = renderMath("   ", false, undefined, "空公式");
     expect(result.error).toBeNull();
@@ -21,10 +27,6 @@ describe("renderMath", () => {
     expect(result.error).toBeNull();
   });
 
-  /**
-   * 回归：错误状态曾被写进组件的 ref，模板一旦切到错误分支就再不求值预览 computed，
-   * 于是错误永远清不掉。纯函数没有跨调用状态——同一个函数先错后对必须如实反映。
-   */
   it("先失败后成功时，错误不会粘住", () => {
     const opts = { throwOnError: true };
     const bad = renderMath("\\unknowncmd", false, opts, "空公式");
@@ -52,5 +54,25 @@ describe("renderMath", () => {
   it("占位文案本身也被转义", () => {
     const result = renderMath("", false, undefined, "<b>x</b>");
     expect(result.html).not.toContain("<b>");
+  });
+
+  it("未安装 katex（传入 null）时优雅降级为安全转义源码，绝不输出未转义标签", () => {
+    const result = renderMath("x^2 + <img src=x onerror=alert(1)>", false, undefined, "空", null);
+    expect(result.error).toBeNull();
+    expect(result.html).toBe(
+      '<code class="math-fallback">x^2 + &lt;img src=x onerror=alert(1)&gt;</code>',
+    );
+  });
+
+  it("即使外部 options 误传 trust: true，仍强制锁定 trust: false 拒绝渲染危险超链接标签", async () => {
+    resetKatexPeerCacheForTest();
+    const res = await renderMathAsync(
+      "\\href{javascript:alert(1)}{click}",
+      false,
+      { trust: true },
+      "空",
+    );
+    expect(res.html).not.toContain("<a ");
+    expect(res.html).not.toContain("href=");
   });
 });

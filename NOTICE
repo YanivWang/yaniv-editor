@@ -13,3 +13,19 @@ Copyright (c) 2026 YanivWang
 
 Both copyright notices are retained as required by the MIT License. See
 LICENSE for the full license text.
+
+-------------------------------------------------------------------------------
+Bundled Isomorphic HTML5 AST & Sanitization Libraries (`dist/content.*`)
+-------------------------------------------------------------------------------
+
+- parse5 (https://github.com/inikulin/parse5)
+  Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com)
+  Licensed under the MIT License.
+
+- entities (https://github.com/fb55/entities)
+  Copyright (c) Felix Böhm
+  Licensed under the BSD 2-Clause License.
+
+- hast-util-sanitize & hast-util-to-html (https://github.com/syntax-tree)
+  Copyright (c) Titus Wormer <tituswormer@gmail.com>
+  Licensed under the MIT License.

@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { normalizeSafeFrameUrl, normalizeSafeMediaUrl, normalizeSafeUrl } from "./safeUrl";
+import {
+  normalizeSafeFrameUrl,
+  normalizeSafeMediaUrl,
+  normalizeSafeUrl,
+  normalizeSafeUrlForSink,
+} from "./safeUrl";
 
 describe("normalizeSafeUrl", () => {
   it("放行 http / https / mailto / tel", () => {
@@ -42,6 +47,42 @@ describe("normalizeSafeUrl", () => {
 
   it("协议相对 URL 仍按绝对地址处理，不当作站内路径", () => {
     expect(normalizeSafeUrl("//evil.com/x")).toBe("https://evil.com/x");
+  });
+
+  it("拦截夹杂 ASCII 控制字符（Tab/换行/空字节）的脚本协议绕过（含可伪装为 host:port 的载荷）", () => {
+    for (const url of [
+      "java\tscript:alert(1)",
+      "java\tscript:80/%0aalert(1)",
+      "java\nscript:80/%0aalert(1)",
+      "java\tscript://evil.com/%0aalert(1)",
+      "java\r\nscript:alert(1)",
+      "\u0000javascript:80/%0aalert(1)",
+      "\u0001\u001Fjavascript:alert(1)",
+      "vb\tscript:80",
+      "da\tta:80/<script>alert(1)</script>",
+    ]) {
+      expect(normalizeSafeUrl(url), url).toBeNull();
+      expect(normalizeSafeMediaUrl(url, "image"), url).toBeNull();
+    }
+  });
+
+  it("拒绝 /\\、\\/、\\\\ 等伪相对路径（防止浏览器 special scheme 反斜杠重定向至外部主机）", () => {
+    for (const url of [
+      "/\\evil.example/x",
+      "\\/evil.example/x",
+      "\\\\evil.example\\x",
+      "/docs\\..\\evil.example",
+    ]) {
+      expect(normalizeSafeUrl(url), url).toBeNull();
+    }
+  });
+
+  it("拒绝 https:foo / https:/foo / ///path / . / .. 等畸形输入，绝不泄漏内部哨兵域名 yaniv.local", () => {
+    for (const url of ["https:foo", "https:/foo", "http:bar", "///path", ".", ".."]) {
+      expect(normalizeSafeUrl(url), url).toBeNull();
+      expect(normalizeSafeMediaUrl(url, "image"), url).toBeNull();
+    }
+    expect(normalizeSafeMediaUrl("blob:file:///etc/passwd", "image")).toBeNull();
   });
 });
 
@@ -85,8 +126,20 @@ describe("normalizeSafeMediaUrl", () => {
     expect(normalizeSafeMediaUrl("//evil.com/a.png", "image")).toBe("https://evil.com/a.png");
   });
 
-  it("拦截 javascript:", () => {
+  it("拦截 javascript:、控制字符混淆、反斜杠伪路径与 data:image/svg+xml，并在 static 表面拒绝 blob:", () => {
     expect(normalizeSafeMediaUrl("javascript:alert(1)", "image")).toBeNull();
+    expect(normalizeSafeMediaUrl("java\tscript:alert(1)", "image")).toBeNull();
+    expect(normalizeSafeMediaUrl("/\\evil.example/a.png", "image")).toBeNull();
+    expect(normalizeSafeMediaUrl("data:image/svg+xml,<svg onload=alert(1)>", "image")).toBeNull();
+    expect(normalizeSafeMediaUrl("data:image/SVG+XML;base64,PHN2Zz4=", "image")).toBeNull();
+    expect(normalizeSafeMediaUrl("blob:https://x/y", "image", { surface: "editor" })).toBe(
+      "blob:https://x/y",
+    );
+    expect(normalizeSafeMediaUrl("blob:https://x/y", "image", { surface: "static" })).toBeNull();
+    expect(normalizeSafeUrlForSink("data:video/mp4;base64,AAA", "video:poster")).toBeNull();
+    expect(normalizeSafeUrlForSink("data:image/png;base64,AAA", "video:poster")).toBe(
+      "data:image/png;base64,AAA",
+    );
   });
 });
 

@@ -8,8 +8,34 @@ export type CalloutColor =
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     callout: {
-      setCallout: (attrs?: { icon?: string; color?: CalloutColor }) => ReturnType;
-      toggleCallout: (attrs?: { icon?: string; color?: CalloutColor }) => ReturnType;
+      setCallout: (attrs?: {
+        icon?: string;
+        color?:
+          | "default"
+          | "gray"
+          | "brown"
+          | "orange"
+          | "yellow"
+          | "green"
+          | "blue"
+          | "purple"
+          | "pink"
+          | "red";
+      }) => ReturnType;
+      toggleCallout: (attrs?: {
+        icon?: string;
+        color?:
+          | "default"
+          | "gray"
+          | "brown"
+          | "orange"
+          | "yellow"
+          | "green"
+          | "blue"
+          | "purple"
+          | "pink"
+          | "red";
+      }) => ReturnType;
     };
   }
 }

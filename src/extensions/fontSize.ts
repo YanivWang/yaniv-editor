@@ -1,13 +1,12 @@
 /**
  * FontSize Extension - 字号扩展
- * @description 自定义字号扩展
+ * @description 自定义字号扩展（全通路执行 CSS 字号文法与范围白名单校验）
  */
 
 import { Extension } from "@tiptap/core";
 
-/**
- * FontSize 扩展
- */
+import { createStyleAndAttrGuardPlugin, normalizeSafeFontSize } from "@/utils/styleValuePolicy";
+
 export const FontSize = Extension.create({
   name: "fontSize",
 
@@ -24,13 +23,14 @@ export const FontSize = Extension.create({
         attributes: {
           fontSize: {
             default: null,
-            parseHTML: (element) => element.style.fontSize || null,
+            parseHTML: (element) => normalizeSafeFontSize(element.style.fontSize),
             renderHTML: (attributes) => {
-              if (!attributes.fontSize) {
+              const safe = normalizeSafeFontSize(attributes.fontSize);
+              if (!safe) {
                 return {};
               }
               return {
-                style: `font-size: ${attributes.fontSize}`,
+                style: `font-size: ${safe}`,
               };
             },
           },
@@ -39,12 +39,18 @@ export const FontSize = Extension.create({
     ];
   },
 
+  addProseMirrorPlugins() {
+    return [createStyleAndAttrGuardPlugin({ marks: ["textStyle"] })];
+  },
+
   addCommands() {
     return {
       setFontSize:
         (fontSize: string) =>
         ({ chain }) => {
-          return chain().setMark("textStyle", { fontSize }).run();
+          const safe = normalizeSafeFontSize(fontSize);
+          if (!safe) return false;
+          return chain().setMark("textStyle", { fontSize: safe }).run();
         },
       unsetFontSize:
         () =>

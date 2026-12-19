@@ -1,0 +1,18 @@
+/**
+ * Yaniv Editor - Static Content Stylesheet Entry (@yanivjs/yaniv-editor/content.css)
+ *
+ * 源文件命名为 `prose-entry.css` 以避免与内部 `src/styles/content.css` 同名冲突，
+ * 构建产物输出为 `dist/content.css`。
+ * 作用域严格限定于 `.yaniv-prose`，零编辑器交互控件样式。
+ */
+
+@import "./variables.css";
+
+.yaniv-prose {
+  font-family: var(--ye-font-family);
+  font-size: var(--ye-font-size);
+  line-height: var(--ye-line-height);
+  color: var(--ye-text);
+  overflow-wrap: break-word;
+  background-color: transparent;
+}

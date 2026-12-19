@@ -14,10 +14,22 @@ export type LocaleMessages = TiptapLocale;
 
 export const BUILTIN_LOCALE_CODES = ["zh-CN", "en-US"] as const satisfies ReadonlyArray<LocaleCode>;
 
-const localeLoaders: Record<LocaleCode, () => Promise<LocaleMessages>> = {
+const defaultLocaleLoaders: Record<LocaleCode, () => Promise<LocaleMessages>> = {
   "zh-CN": async () => (await import("./zh-CN")).zhCN,
   "en-US": async () => (await import("./en-US")).enUS,
 };
+
+const localeLoaders: Record<LocaleCode, () => Promise<LocaleMessages>> = {
+  ...defaultLocaleLoaders,
+};
+
+/** 仅供单元测试注入模拟网络抖动/恢复的语言包 loader（不暴露于公开 index 入口） */
+export function setLocaleLoaderForTest(
+  locale: LocaleCode,
+  loader?: () => Promise<LocaleMessages>,
+): void {
+  localeLoaders[locale] = loader ?? defaultLocaleLoaders[locale];
+}
 
 const localeCache = shallowRef<Partial<Record<LocaleCode, LocaleMessages>>>({});
 const loadingLocales = new Map<LocaleCode, Promise<LocaleMessages>>();
@@ -55,12 +67,23 @@ export async function loadLocale(locale: LocaleCode): Promise<LocaleMessages> {
   const pending = loadingLocales.get(locale);
   if (pending) return pending;
 
-  const promise = localeLoaders[locale]().then((messages) => {
-    localeCache.value = { ...localeCache.value, [locale]: messages };
-    loadingLocales.delete(locale);
-    localeGeneration.value += 1;
-    return messages;
-  });
+  const promise = localeLoaders[locale]()
+    .then((messages) => {
+      localeCache.value = { ...localeCache.value, [locale]: messages };
+      if (loadingLocales.get(locale) === promise) {
+        loadingLocales.delete(locale);
+      }
+      localeGeneration.value += 1;
+      return messages;
+    })
+    .catch((err) => {
+      // 按 Promise 身份清除失败缓存（不变量 #53），避免网络抖动后永久缓存 rejected Promise 锁死 Session
+      if (loadingLocales.get(locale) === promise) {
+        loadingLocales.delete(locale);
+      }
+      throw err;
+    });
+
   loadingLocales.set(locale, promise);
   return promise;
 }
@@ -106,6 +129,48 @@ export function t(key: string, params?: Record<string, string | number>): string
   return interpolate(result, params);
 }
 
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === "object" && val !== null && !Array.isArray(val);
+}
+
+function deepMergeLocaleObjects<T>(base: T, override: unknown): T {
+  if (!isPlainRecord(base) || !isPlainRecord(override)) {
+    return base;
+  }
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, val] of Object.entries(override)) {
+    if (val === undefined) continue;
+    const prev = merged[key];
+    if (isPlainRecord(prev) && isPlainRecord(val)) {
+      merged[key] = deepMergeLocaleObjects(prev, val);
+    } else if (typeof val === "string") {
+      merged[key] = val;
+    }
+  }
+  return merged as T;
+}
+
+/**
+ * 将 `createI18n({ messages })` 注册的全局自定义词表与可选的实例级词表合并到内置语言包上，
+ * 使实例级 `useEditorT()` 与 Tiptap 扩展 `ctx.locale` 快照同源读取自定义覆盖文案。
+ */
+export function resolveMergedLocaleMessages(
+  locale: LocaleCode,
+  builtin: LocaleMessages,
+  instanceOverride?: Record<string, unknown>,
+): LocaleMessages {
+  void localeGeneration.value;
+  let result = builtin;
+  const globalOverride = customMessages.value[locale];
+  if (globalOverride) {
+    result = deepMergeLocaleObjects(result, globalOverride);
+  }
+  if (instanceOverride) {
+    result = deepMergeLocaleObjects(result, instanceOverride);
+  }
+  return result;
+}
+
 /**
  * Create i18n instance (sync; loads locale files asynchronously).
  */
@@ -121,9 +186,12 @@ export function createI18n(options?: {
   fallbackLocale.value = fallback;
   if (options?.messages) {
     customMessages.value = options.messages;
+    localeGeneration.value += 1;
   }
 
-  void ensureLocalesLoaded(locale, fallback);
+  void ensureLocalesLoaded(locale, fallback).catch(() => {
+    // 预加载失败已从 loadingLocales 清理，交由实际消费方或重试路径接管
+  });
 }
 
 /**

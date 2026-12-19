@@ -65,4 +65,21 @@ describe("locales/manager t() 兜底链", () => {
 
     expect(mgr.t("nope.not.here")).toBe("nope.not.here");
   });
+
+  it("loadLocale 失败后清除 loadingLocales 中的失败缓存，允许后续重试自愈（G8）", async () => {
+    const mgr = await import("./manager");
+    let attempts = 0;
+    mgr.setLocaleLoaderForTest("en-US", async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("chunk network glitch");
+      }
+      return { editor: { bold: "Bold Recovered" } } as never;
+    });
+
+    await expect(mgr.loadLocale("en-US")).rejects.toThrow("chunk network glitch");
+    const recovered = await mgr.loadLocale("en-US");
+    expect(attempts).toBe(2);
+    expect(recovered.editor.bold).toBe("Bold Recovered");
+  });
 });

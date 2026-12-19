@@ -241,4 +241,88 @@ describe("useEditorSession", () => {
 
     expect(active.session.editor.value?.getHTML()).toContain("并发前的内容");
   });
+
+  test("onReady 抛错时强制销毁候选新 Editor 实例且不发布半成品（G9）", async () => {
+    const scope = effectScope();
+    const sessionKey = ref("session-err");
+    const localeMessages = ref<TiptapLocale>(zhCN);
+    const profile = computed(() => resolveEditorProfile({ preset: "basic", mode: "edit" }));
+    let leakedCandidate: { isDestroyed: boolean } | null = null;
+
+    let session!: ReturnType<typeof useEditorSession>;
+    scope.run(() => {
+      session = useEditorSession({
+        host: "full",
+        profile,
+        sessionKey: computed(() => sessionKey.value),
+        locale: computed(() => localeMessages.value),
+        blockMenuHost,
+        buildCtx: createTestBuildCtx,
+        onReady: (candidate) => {
+          leakedCandidate = candidate;
+          throw new Error("onReady boom");
+        },
+      });
+    });
+
+    try {
+      await flushMicrotasks();
+      releaseNextBuild();
+      await flushMicrotasks();
+      await nextTick();
+
+      expect(session.status.value).toBe("error");
+      expect(session.sessionError.value).toBe("onReady boom");
+      expect(session.editor.value).toBeNull();
+      expect(leakedCandidate).not.toBeNull();
+      expect(leakedCandidate!.isDestroyed).toBe(true);
+    } finally {
+      scope.stop();
+    }
+  });
+
+  test("语言包初始加载失败不会让 Session 永久卡在 idle，retrySession 可联动重试语言包恢复（G8）", async () => {
+    const scope = effectScope();
+    const sessionKey = ref("session-locale-err");
+    const localeMessages = ref<TiptapLocale | null>(null);
+    const localeError = ref<Error | null>(new Error("locale chunk 502"));
+    const profile = computed(() => resolveEditorProfile({ preset: "basic", mode: "edit" }));
+    const retryLocale = vi.fn(async () => {
+      localeError.value = null;
+      localeMessages.value = zhCN;
+    });
+
+    let session!: ReturnType<typeof useEditorSession>;
+    scope.run(() => {
+      session = useEditorSession({
+        host: "full",
+        profile,
+        sessionKey: computed(() => sessionKey.value),
+        locale: localeMessages,
+        localeError,
+        retryLocale,
+        blockMenuHost,
+        buildCtx: createTestBuildCtx,
+      });
+    });
+
+    try {
+      await flushMicrotasks();
+      expect(session.status.value).toBe("error");
+      expect(session.sessionError.value).toBe("locale chunk 502");
+
+      session.retrySession();
+      await flushMicrotasks();
+      expect(retryLocale).toHaveBeenCalledTimes(1);
+
+      releaseNextBuild();
+      await flushMicrotasks();
+      await nextTick();
+
+      expect(session.status.value).toBe("ready");
+      expect(session.editor.value).not.toBeNull();
+    } finally {
+      scope.stop();
+    }
+  });
 });

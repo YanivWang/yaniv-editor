@@ -9,6 +9,11 @@ import { Plugin, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { parseSize } from "@/utils/mediaSize";
 import { applyMediaSrc, createMediaSrcGuardPlugin } from "@/utils/mediaSrcPolicy";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
+import {
+  createStyleAndAttrGuardPlugin,
+  normalizeSafeMediaAlign,
+  normalizeSafePixelDimension,
+} from "@/utils/styleValuePolicy";
 
 export interface VideoOptions {
   HTMLAttributes: Record<string, any>;
@@ -67,29 +72,33 @@ export const Video = Node.create<VideoOptions>({
       },
       width: {
         default: null,
-        parseHTML: (element) => parseSize(element.getAttribute("width")),
+        parseHTML: (element) =>
+          parseSize(element.getAttribute("width")) ?? parseSize(element.style.width),
         renderHTML: (attributes) => {
-          return attributes.width ? { width: attributes.width } : {};
+          const safe = normalizeSafePixelDimension(attributes.width);
+          return safe ? { width: safe } : {};
         },
       },
       height: {
         default: null,
-        parseHTML: (element) => parseSize(element.getAttribute("height")),
+        parseHTML: (element) =>
+          parseSize(element.getAttribute("height")) ?? parseSize(element.style.height),
         renderHTML: (attributes) => {
-          return attributes.height ? { height: attributes.height } : {};
+          const safe = normalizeSafePixelDimension(attributes.height);
+          return safe ? { height: safe } : {};
         },
       },
       align: {
         default: null,
-        parseHTML: (element) => {
-          const align =
+        parseHTML: (element) =>
+          normalizeSafeMediaAlign(
             element.getAttribute("data-align") ||
-            element.style.textAlign ||
-            element.parentElement?.style.textAlign;
-          return align === "left" || align === "center" || align === "right" ? align : null;
-        },
+              element.style.textAlign ||
+              element.parentElement?.style.textAlign,
+          ),
         renderHTML: (attributes) => {
-          return attributes.align ? { "data-align": attributes.align } : {};
+          const safe = normalizeSafeMediaAlign(attributes.align);
+          return safe ? { "data-align": safe } : {};
         },
       },
     };
@@ -104,17 +113,43 @@ export const Video = Node.create<VideoOptions>({
   },
 
   renderHTML({ HTMLAttributes }) {
-    const { align, ...restAttributes } = HTMLAttributes;
+    const safeAlign = normalizeSafeMediaAlign(HTMLAttributes["data-align"]);
+    const safeWidth = normalizeSafePixelDimension(HTMLAttributes.width);
+    const safeHeight = normalizeSafePixelDimension(HTMLAttributes.height);
     const style = ["max-width: 100%;"];
-    if (align === "left" || align === "center" || align === "right") {
+
+    if (safeWidth) {
+      style.push(`width: ${safeWidth}px;`);
+    }
+    if (safeHeight) {
+      style.push(`height: ${safeHeight}px;`);
+    }
+    if (safeAlign) {
       style.push("display: block;");
-      style.push(`margin-left: ${align === "right" || align === "center" ? "auto" : "0"};`);
-      style.push(`margin-right: ${align === "left" || align === "center" ? "auto" : "0"};`);
+      style.push(`margin-left: ${safeAlign === "right" || safeAlign === "center" ? "auto" : "0"};`);
+      style.push(`margin-right: ${safeAlign === "left" || safeAlign === "center" ? "auto" : "0"};`);
+    }
+
+    const nextAttributes = { ...HTMLAttributes };
+    if (safeAlign) {
+      nextAttributes["data-align"] = safeAlign;
+    } else {
+      delete nextAttributes["data-align"];
+    }
+    if (safeWidth) {
+      nextAttributes.width = safeWidth;
+    } else {
+      delete nextAttributes.width;
+    }
+    if (safeHeight) {
+      nextAttributes.height = safeHeight;
+    } else {
+      delete nextAttributes.height;
     }
 
     return [
       "video",
-      mergeAttributes(this.options.HTMLAttributes, restAttributes, {
+      mergeAttributes(this.options.HTMLAttributes, nextAttributes, {
         controls: "true",
         style: style.join(" "),
       }),
@@ -159,8 +194,15 @@ export const Video = Node.create<VideoOptions>({
       updateAlign();
 
       Object.entries(HTMLAttributes).forEach(([key, value]) => {
-        if (key !== "src" && key !== "width" && key !== "height" && key !== "align") {
-          video.setAttribute(key, value);
+        if (
+          value != null &&
+          key !== "src" &&
+          key !== "width" &&
+          key !== "height" &&
+          key !== "align" &&
+          key !== "data-align"
+        ) {
+          video.setAttribute(key, String(value));
         }
       });
 
@@ -228,8 +270,9 @@ export const Video = Node.create<VideoOptions>({
 
   addProseMirrorPlugins() {
     return [
-      // 事务级兜底：命令 / insertContent 不经过 parseHTML，见 mediaSrcPolicy 文件头
+      // 事务级兜底：命令 / insertContent 不经过 parseHTML，见 mediaSrcPolicy 与 styleValuePolicy
       createMediaSrcGuardPlugin("video"),
+      createStyleAndAttrGuardPlugin({ nodes: ["video"] }),
       new Plugin({
         props: {
           handleDOMEvents: {

@@ -11,7 +11,24 @@ import type { Editor } from "@tiptap/core";
 // 为自定义命令添加类型声明，以扩展 RawCommands
 declare module "@tiptap/core" {
   interface Storage {
-    formatPainter: FormatPainterStorage;
+    formatPainter: {
+      isActive: boolean;
+      isContinuous: boolean;
+      formats: {
+        bold?: boolean;
+        italic?: boolean;
+        underline?: boolean;
+        strike?: boolean;
+        subscript?: boolean;
+        superscript?: boolean;
+        color?: string | null;
+        highlight?: string | null;
+        fontFamily?: string | null;
+        fontSize?: string | null;
+        textAlign?: "left" | "center" | "right" | "justify" | null;
+        lineHeight?: string | null;
+      };
+    };
   }
 
   interface Commands<ReturnType> {

@@ -82,6 +82,7 @@ export interface TiptapLocale {
     wordExportSuccess: string;
     wordImportFailed: string;
     wordExportFailed: string;
+    optionalPeerMissing: string;
     imageUploadNotConfigured: string;
     videoUploadNotConfigured: string;
     aiNotConfigured: string;

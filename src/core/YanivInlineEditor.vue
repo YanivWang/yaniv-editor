@@ -17,9 +17,15 @@
 import { ref } from "vue";
 
 import { InlineToolbar } from "@/components/tools/inline-toolbar";
-import type { YanivInlineEditorProps, YanivInlineEditorExpose } from "@/configs/inlineTypes";
+import type {
+  InlineToolbarConfig,
+  YanivInlineEditorExpose,
+  YanivInlineEditorProps,
+} from "@/configs/inlineTypes";
 import EditorShell from "@/core/shell/EditorShell.vue";
 import type { EditorShellExpose } from "@/core/shell/exposeTypes";
+
+import type { Editor } from "@tiptap/vue-3";
 
 const props = withDefaults(defineProps<YanivInlineEditorProps>(), {
   content: "<p></p>",
@@ -30,6 +36,10 @@ const props = withDefaults(defineProps<YanivInlineEditorProps>(), {
 
 defineEmits<{
   "update:content": [content: string];
+}>();
+
+defineSlots<{
+  toolbar?: (props: { editor: Editor | null; config: InlineToolbarConfig }) => unknown;
 }>();
 
 const shellRef = ref<EditorShellExpose | null>(null);

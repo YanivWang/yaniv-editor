@@ -16,8 +16,10 @@ describe("parseSize", () => {
     }
   });
 
-  it("零与负数视为没有尺寸", () => {
+  it("零、负数、百分比与超大越界值一律视为无像素尺寸（不把 100% 误压成 100px）", () => {
     expect(parseSize("0")).toBeNull();
     expect(parseSize("-10")).toBeNull();
+    expect(parseSize("100%")).toBeNull();
+    expect(parseSize("99999px")).toBeNull();
   });
 });

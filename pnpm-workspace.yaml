@@ -7,3 +7,6 @@ allowBuilds:
   core-js: false
   esbuild: false
   unrs-resolver: false
+
+overrides:
+  "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"

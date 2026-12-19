@@ -7,6 +7,7 @@ import { Node, mergeAttributes, InputRule } from "@tiptap/core";
 import { VueNodeViewRenderer } from "@tiptap/vue-3";
 
 import MathNodeView from "./MathNodeView.vue";
+import { ensureKatexPeerLoaded } from "./renderMath";
 import { DEFAULT_KATEX_OPTIONS } from "./types";
 
 import type { MathExtensionOptions } from "./types";
@@ -102,6 +103,10 @@ export const MathExtension = Node.create<MathExtensionOptions>({
 
   addNodeView() {
     return VueNodeViewRenderer(MathNodeView);
+  },
+
+  onCreate() {
+    void ensureKatexPeerLoaded();
   },
 
   addCommands() {

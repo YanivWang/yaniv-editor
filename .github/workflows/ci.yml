@@ -105,35 +105,34 @@ jobs:
         run: node scripts/check-dist-entries.mjs
 
       - name: Assert type declarations are actually bundled
-        # 加载自检已覆盖 d.ts 的存在性与后缀匹配；这里额外拦住"打包失效退化成转发空壳"：
-        # vite-plugin-dts 5.x 把 rollupTypes 更名为 bundleTypes，旧名被静默忽略时
-        # d.ts 会退化成 `export * from './src/index.js'` 这样 41 字节的空壳——
-        # 指向发布包里并不存在的路径，下游拿不到任何类型。
+        # check-dist-entries.mjs 已通过真实 tsc（Node16 / NodeNext / Bundler，skipLibCheck: false）
+        # 编译消费探针；此处额外对全部 4 个入口 × 2 种声明文件做转发空壳快检
         run: |
           set -euo pipefail
-          for f in dist/index.d.ts dist/inline.d.ts dist/ai.d.ts \
-                   dist/index.d.cts dist/inline.d.cts dist/ai.d.cts; do
+          for f in dist/index.d.ts dist/inline.d.ts dist/ai.d.ts dist/content.d.ts \
+                   dist/index.d.cts dist/inline.d.cts dist/ai.d.cts dist/content.d.cts; do
             size=$(wc -c < "$f")
             echo "${f}: ${size}B"
             if grep -qE "^export \* from '\./src/" "$f"; then
               echo "::error::${f} 是未打包的转发空壳，检查 vite.config.ts 的 bundleTypes"
               exit 1
             fi
-            if [ "$size" -lt 5000 ]; then
+            if [ "$size" -lt 400 ]; then
               echo "::error::${f} 仅 ${size}B，疑似类型打包失效"
               exit 1
             fi
           done
 
-      - name: Assert inline.css stays lighter than style.css
-        # inline 入口面向评论/表单等轻量场景；一旦它反超 style.css，
-        # 说明 CSS 按入口拆分的逻辑又退化成了全量合并（见 vite.config.ts）
+      - name: Assert inline.css and content.css stay lighter than style.css
+        # inline / content 面向评论或零内核静态阅读场景；不应反超完整 style.css
         run: |
           set -euo pipefail
           style=$(wc -c < dist/style.css)
           inline=$(wc -c < dist/inline.css)
-          echo "style.css=${style}B inline.css=${inline}B"
+          content=$(wc -c < dist/content.css)
+          echo "style.css=${style}B inline.css=${inline}B content.css=${content}B"
           test "$inline" -lt "$style" || { echo "::error::inline.css 不应大于 style.css"; exit 1; }
+          test "$content" -lt "$style" || { echo "::error::content.css 不应大于 style.css"; exit 1; }
 
       # 体积预算：给 5% 余量，超出必须显式调整预算并说明原因，
       # 避免"每次多一点"式的无声劣化
@@ -151,8 +150,10 @@ jobs:
             fi
           }
           budget "$(ls dist/EditorShell*.js | head -1)" 46000 "主 chunk (ESM)"
+          budget dist/content.esm.js                     90000 "content 入口 (ESM)"
           budget dist/style.css                          19000 "style.css"
           budget dist/inline.css                         10500 "inline.css"
+          budget dist/content.css                         8500 "content.css"
 
       - name: Assert gated capabilities are code-split out of the main chunk
         # preset/features 必须真正决定打包体积，而不只是运行时是否注册
@@ -228,8 +229,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 阻断门禁：只看本包实际分发的依赖。
-      # 本包 dependencies 为空（全部走 peer/dev），因此这一层等价于「发布物不携带已知漏洞」。
+      # 阻断门禁：审查本包实际分发的运行时生产依赖树（dependencies），确保发布物不携带已知高危漏洞。
       - name: Audit production dependencies (blocking)
         run: pnpm audit --audit-level high --prod
 

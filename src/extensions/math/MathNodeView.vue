@@ -55,8 +55,9 @@ import { ref, computed, watch, nextTick, onMounted } from "vue";
 
 /* KaTeX 样式由接入方引入: import 'katex/dist/katex.min.css'（勿打入 npm 包） */
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { katexLoadedVersion } from "@/utils/optionalPeer";
 
-import { renderMath } from "./renderMath";
+import { ensureKatexPeerLoaded, renderMath } from "./renderMath";
 
 import type { MathExtensionOptions } from "./types";
 
@@ -77,6 +78,8 @@ const katexOptions = computed(
  * `t()` 必须在 computed 内部求值，否则语言切换后占位文案会冻结在首次求值的语言上。
  */
 function render(latex: unknown) {
+  // 订阅异步加载版本号：当可选 peer `katex` 首次动态加载落地后触发重算
+  void katexLoadedVersion.value;
   return renderMath(latex, props.node.attrs.block, katexOptions.value, t("editor.mathEmpty"));
 }
 
@@ -144,8 +147,9 @@ function handleClick() {
   }
 }
 
-// 如果是新建的空公式，自动进入编辑模式
+// 如果是新建的空公式，自动进入编辑模式；同时确保触发一次 katex 懒加载
 onMounted(() => {
+  void ensureKatexPeerLoaded();
   if (!props.node.attrs.latex && props.editor?.isEditable) {
     startEdit();
   }

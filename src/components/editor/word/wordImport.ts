@@ -1,9 +1,8 @@
 /**
  * Word 导入工具
- * @description 使用 mammoth 将 .docx 文件转换为 HTML 并插入编辑器
+ * @description 动态加载可选依赖 `mammoth` 将 .docx 文件转换为 HTML 并插入编辑器
  */
-import mammoth from "mammoth";
-
+import { loadMammothPeer } from "@/utils/optionalPeer";
 import { normalizeSafeUrl } from "@/utils/safeUrl";
 
 import type { Editor } from "@tiptap/core";
@@ -19,6 +18,7 @@ export interface WordImportResult {
  * @returns 转换结果（HTML + 消息）
  */
 export async function convertWordToHtml(file: File): Promise<WordImportResult> {
+  const mammoth = await loadMammothPeer();
   const arrayBuffer = await file.arrayBuffer();
   const result = await mammoth.convertToHtml(
     { arrayBuffer },

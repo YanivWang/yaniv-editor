@@ -30,6 +30,10 @@ export interface UseEditorSessionOptions {
   sessionKey: ComputedRef<string>;
   /** 语言包异步加载，落地前为 null——`rebuild()` 与下方 watch 都按可空处理。 */
   locale: Ref<TiptapLocale | null>;
+  /** 语言包加载错误（用于防止 loadLocale 失败时 Session 永久停在 idle） */
+  localeError?: Ref<Error | null>;
+  /** 语言包重试句柄（供 retrySession 在语言包未就绪时联动重试） */
+  retryLocale?: () => Promise<void>;
   blockMenuHost: BlockMenuHost;
   buildCtx: () => Omit<BuildExtensionsCtx, "locale" | "gates" | "isEditable" | "blockMenuHost">;
   editorProps?: Record<string, unknown>;
@@ -37,8 +41,18 @@ export interface UseEditorSessionOptions {
 }
 
 export function useEditorSession(options: UseEditorSessionOptions) {
-  const { host, profile, sessionKey, locale, blockMenuHost, buildCtx, editorProps, onReady } =
-    options;
+  const {
+    host,
+    profile,
+    sessionKey,
+    locale,
+    localeError,
+    retryLocale,
+    blockMenuHost,
+    buildCtx,
+    editorProps,
+    onReady,
+  } = options;
 
   const editor = shallowRef<Editor | null>(null);
   const status = ref<SessionStatus>("idle");
@@ -113,6 +127,8 @@ export function useEditorSession(options: UseEditorSessionOptions) {
       previousEditor?.destroy();
     };
 
+    let candidateEditor: Editor | null = null;
+
     try {
       // `nextTick()` 交出的是当次 flush 的 promise，这一轮里任何组件更新抛错都会让它
       // reject；它曾在 try 之外，异常经 `void rebuild()` 逃逸，status 永久卡在
@@ -135,9 +151,8 @@ export function useEditorSession(options: UseEditorSessionOptions) {
         contentSnapshot ?? EMPTY_DOC,
         extensions,
       );
-      contentSnapshot = null;
 
-      editor.value = new Editor({
+      candidateEditor = new Editor({
         editable: profile.value.mode === "edit",
         extensions,
         content: initialContent,
@@ -148,15 +163,20 @@ export function useEditorSession(options: UseEditorSessionOptions) {
         },
       });
 
-      status.value = "ready";
-      onReady?.(editor.value);
+      if (disposed || myGen !== generation) {
+        candidateEditor.destroy();
+        candidateEditor = null;
+        return;
+      }
+
+      onReady?.(candidateEditor);
 
       const targetPhase = pendingPhase ?? profile.value.mode;
       pendingPhase = null;
 
       if (lastAppliedPhase !== targetPhase) {
         applyPhaseTransition(
-          editor.value,
+          candidateEditor,
           lastAppliedPhase,
           targetPhase,
           phaseEmitter,
@@ -167,12 +187,21 @@ export function useEditorSession(options: UseEditorSessionOptions) {
         phaseEmitter.emit({
           from: null,
           to: targetPhase,
-          editor: editor.value,
+          editor: candidateEditor,
           reason: "ready",
         });
         lastAppliedPhase = targetPhase;
       }
+
+      // 两阶段提交：仅在 Editor 构造、onReady 与初始 phase 全部成功后才消费快照并发布实例
+      contentSnapshot = null;
+      editor.value = candidateEditor;
+      candidateEditor = null;
+      status.value = "ready";
     } catch (error) {
+      // 强制销毁尚未提交或初始化半途抛错的候选实例，防止孤儿 Editor 泄漏（G9）
+      candidateEditor?.destroy();
+      candidateEditor = null;
       if (disposed || myGen !== generation) return;
       console.error("[useEditorSession] rebuild failed:", error);
       sessionError.value =
@@ -188,6 +217,20 @@ export function useEditorSession(options: UseEditorSessionOptions) {
   }
 
   function retrySession(): void {
+    if ((!locale.value || localeError?.value) && retryLocale) {
+      status.value = "loading";
+      sessionError.value = null;
+      const beforeMessages = locale.value;
+      void retryLocale().then(() => {
+        if (disposed) return;
+        // 若 retryLocale 成功后 locale 引用已变，则 watch(locale) 已触发 rebuild；
+        // 若引用未变且无新的 localeError，则在此显式触发一次 rebuild
+        if (!localeError?.value && locale.value && locale.value === beforeMessages) {
+          void rebuild();
+        }
+      });
+      return;
+    }
     void rebuild();
   }
 
@@ -217,6 +260,21 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     },
     { immediate: true },
   );
+
+  if (localeError) {
+    watch(
+      localeError,
+      (err) => {
+        if (!err || disposed) return;
+        // 语言包加载失败时若尚未建立有效编辑器，显式转入 error 态暴露重试入口，杜绝永久停在 idle
+        if (!editor.value) {
+          sessionError.value = err.message || "Failed to load editor locale";
+          status.value = "error";
+        }
+      },
+      { immediate: true },
+    );
+  }
 
   return {
     editor,

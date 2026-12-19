@@ -1,50 +1,77 @@
 import { computed, inject, provide, shallowRef, watch, type InjectionKey, type Ref } from "vue";
 
-import { loadLocale, normalizeLocaleCode, type LocaleCode } from "@/locales/manager";
+import {
+  loadLocale,
+  normalizeLocaleCode,
+  resolveMergedLocaleMessages,
+  type LocaleCode,
+} from "@/locales/manager";
 import { interpolate, resolveMessage } from "@/locales/resolveMessage";
 import type { TiptapLocale } from "@/locales/types";
 
 export interface EditorLocaleContext {
   locale: Ref<LocaleCode>;
   messages: Ref<TiptapLocale | null>;
+  error: Ref<Error | null>;
+  retry: () => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
 export const editorLocaleKey: InjectionKey<EditorLocaleContext> = Symbol("editorLocale");
 
-export function provideEditorLocale(localeSource: Ref<string | undefined>): EditorLocaleContext {
+export function provideEditorLocale(
+  localeSource: Ref<string | undefined>,
+  instanceMessagesSource?: Ref<Record<string, unknown> | undefined>,
+): EditorLocaleContext {
   const locale = computed(() => normalizeLocaleCode(localeSource.value));
-  // 必须是响应式的：locale 包是异步加载的，先渲染的组件调用 t() 时 messages 还是 null，
-  // 只有 shallowRef 才能在加载完成后触发这些组件重渲、把 key 换成真实文案。
-  // （用普通对象会让 t() 永久停留在返回 key 的状态。）
-  const messagesRef = shallowRef<TiptapLocale | null>(null);
+  // 绑定已加载语言包及其所属 code：避免切换语言尚未落地期间用新 code 去合并旧内置词表造成短暂混血与双倍重建
+  const loadedLocaleState = shallowRef<{ code: LocaleCode; messages: TiptapLocale } | null>(null);
+  const errorRef = shallowRef<Error | null>(null);
+  let activeRequestId = 0;
+
+  const mergedMessages = computed<TiptapLocale | null>(() => {
+    const loaded = loadedLocaleState.value;
+    if (!loaded) return null;
+    return resolveMergedLocaleMessages(loaded.code, loaded.messages, instanceMessagesSource?.value);
+  });
+
+  async function loadCurrentLocale(code: LocaleCode): Promise<void> {
+    const requestId = ++activeRequestId;
+    errorRef.value = null;
+
+    try {
+      const messages = await loadLocale(code);
+      if (requestId !== activeRequestId) return;
+      errorRef.value = null;
+      loadedLocaleState.value = { code, messages };
+    } catch (err) {
+      if (requestId !== activeRequestId) return;
+      errorRef.value = err instanceof Error ? err : new Error(String(err));
+    }
+  }
 
   watch(
     locale,
-    async (code, _prev, onCleanup) => {
-      // 语言包是异步加载的，两次切换的 import 可能「后发先至」：先切 zh→en，
-      // 若 zh 的 chunk 晚于 en 落地，没有守卫时 zh 会把 en 覆盖掉，
-      // 于是 locale 报 en-US、界面却是中文，且直到下次切换都不会自愈。
-      let stale = false;
+    (code, _prev, onCleanup) => {
       onCleanup(() => {
-        stale = true;
+        activeRequestId += 1;
       });
-
-      // 只加载当前 locale：本实例的 t() 不做跨语言兜底（未命中直接返回 key），
-      // 额外预载 en-US 的那份 chunk 没有任何读取方。内置两包的 key 集合由
-      // localeParity.test.ts 保证一致，兜底包也不可能补上缺失的 key。
-      const messages = await loadLocale(code);
-      if (stale) return;
-      messagesRef.value = messages;
+      void loadCurrentLocale(code);
     },
     { immediate: true },
   );
 
+  async function retry(): Promise<void> {
+    await loadCurrentLocale(locale.value);
+  }
+
   const ctx: EditorLocaleContext = {
     locale: computed(() => locale.value),
-    messages: computed(() => messagesRef.value),
+    messages: mergedMessages,
+    error: computed(() => errorRef.value),
+    retry,
     t(key: string, params?: Record<string, string | number>) {
-      const message = resolveMessage(messagesRef.value, key);
+      const message = resolveMessage(mergedMessages.value, key);
       if (message === undefined) return key;
       return interpolate(message, params);
     },

@@ -17,28 +17,30 @@
  * 新增能力时：若它在 `basic` 下默认关闭，必须用动态 import。
  */
 import { CharacterCount } from "@tiptap/extension-character-count";
-import { Color } from "@tiptap/extension-color";
-import { FontFamily } from "@tiptap/extension-font-family";
-import { Highlight } from "@tiptap/extension-highlight";
 import { Subscript } from "@tiptap/extension-subscript";
 import { Superscript } from "@tiptap/extension-superscript";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
-import { TextAlign } from "@tiptap/extension-text-align";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Underline } from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
 
-import { codeBlockLowlightExtension } from "@/extensions/codeBlockLowlight";
 import { FontSize } from "@/extensions/fontSize";
 import { LineHeight } from "@/extensions/lineHeight";
 import { createLinkExtension } from "@/extensions/linkExtension";
 import { ListShortcuts } from "@/extensions/listShortcuts";
 import { PasteImage } from "@/extensions/pasteImage";
 import { ResizableImage } from "@/extensions/resizableImage";
+import {
+  SafeColor,
+  SafeFontFamily,
+  SafeHighlight,
+  SafeTextAlign,
+} from "@/extensions/safeStyleExtensions";
 import { YanivPlaceholder } from "@/extensions/yanivPlaceholder";
 import { resolveMessage } from "@/locales/resolveMessage";
 import { escapeHtml } from "@/utils/escapeHtml";
+import { AttributeStyleGuard } from "@/utils/styleValuePolicy";
 
 import type { BuildExtensionsCtx, CapabilityDefinition } from "./types";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -54,7 +56,8 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     id: "core",
     tier: "core",
     order: 0,
-    extensions: (ctx) => {
+    extensions: async (ctx) => {
+      const { codeBlockLowlightExtension } = await import("@/extensions/codeBlockLowlight");
       const extensions = [
         StarterKit.configure({
           heading: { levels: [1, 2, 3, 4, 5, 6] },
@@ -72,21 +75,22 @@ export const CAPABILITIES: CapabilityDefinition[] = [
             return resolveParagraphPlaceholder(ctx);
           },
         }),
-        TextAlign.configure({ types: ["heading", "paragraph"] }),
+        SafeTextAlign.configure({ types: ["heading", "paragraph"] }),
         Underline,
-        Color,
+        SafeColor,
         TextStyle,
-        Highlight.configure({ multicolor: true }),
+        SafeHighlight.configure({ multicolor: true }),
         createLinkExtension(),
         TaskList,
         TaskItem.configure({ nested: true }),
-        FontFamily,
+        SafeFontFamily,
         FontSize,
         Subscript,
         Superscript,
         LineHeight,
         CharacterCount,
         ListShortcuts,
+        AttributeStyleGuard,
       ];
       return extensions;
     },
@@ -111,14 +115,18 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     schemaSignature: () => "table",
     fullToolbarSlugs: ["table"],
     extensions: async () => {
-      const [{ Table }, { TableRow }, { TableHeader }, { TableCellWithBackground }] =
+      const [{ Table }, { TableRow }, { TableCellWithBackground, TableHeaderWithBackground }] =
         await Promise.all([
           import("@tiptap/extension-table"),
           import("@tiptap/extension-table-row"),
-          import("@tiptap/extension-table-header"),
           import("@/extensions/table/TableCellWithBackground"),
         ]);
-      return [Table.configure({ resizable: true }), TableRow, TableCellWithBackground, TableHeader];
+      return [
+        Table.configure({ resizable: true }),
+        TableRow,
+        TableCellWithBackground,
+        TableHeaderWithBackground,
+      ];
     },
   },
   {
@@ -357,6 +365,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           codeBlock: false,
           dropcursor: { width: 4, color: false },
         }),
+        AttributeStyleGuard,
       ];
     },
   },
@@ -380,7 +389,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     order: 7,
     inlineToolbarSlugs: ["align"],
     extensions: (ctx) =>
-      ctx.gates.align ? [TextAlign.configure({ types: ["heading", "paragraph"] })] : [],
+      ctx.gates.align ? [SafeTextAlign.configure({ types: ["heading", "paragraph"] })] : [],
   },
   {
     id: "inline-link",
@@ -394,14 +403,18 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     tier: "content",
     order: 11,
     inlineToolbarSlugs: ["font"],
-    extensions: (ctx) => (ctx.gates.font ? [TextStyle, FontFamily, FontSize] : []),
+    extensions: (ctx) => (ctx.gates.font ? [TextStyle, SafeFontFamily, FontSize] : []),
   },
   {
     id: "inline-codeBlock",
     tier: "content",
     order: 12,
     inlineToolbarSlugs: ["codeBlock"],
-    extensions: (ctx) => (ctx.gates.codeBlock ? [codeBlockLowlightExtension] : []),
+    extensions: async (ctx) => {
+      if (!ctx.gates.codeBlock) return [];
+      const { codeBlockLowlightExtension } = await import("@/extensions/codeBlockLowlight");
+      return [codeBlockLowlightExtension];
+    },
   },
   {
     id: "inline-placeholder",

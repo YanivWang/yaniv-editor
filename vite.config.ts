@@ -9,14 +9,46 @@ import type { OutputAsset, OutputBundle, OutputChunk } from "rollup";
 import type { Plugin, UserConfig } from "vite";
 
 /**
- * 入口分组 → 产出的 CSS 文件名。
- * `style` / `inline-style` 是纯 CSS 入口（src/styles/*.css），其产物含 variables.css，
- * 必须排在同组组件 SFC 样式之前，否则 --ye-* token 后定义会被组件样式先读到。
+ * 单一库构建入口注册表（Single Source of Truth）。
+ *
+ * - `jsEntries`：4 个公开 JS 子路径（每个均产出 `.esm.js` + `.cjs` + `.d.ts` + `.d.cts`）
+ * - `cssEntries`：3 个公开 CSS 子路径（按各自可达闭包独立汇总样式，避免跨入口串味；
+ *   其中静态排版源定名为 `src/styles/prose-entry.css` → `dist/content.css`，避开内部 `src/styles/content.css`）
  */
-const CSS_ENTRY_GROUPS = [
-  { output: "style.css", cssEntry: "style", codeEntries: ["index", "ai"] },
-  { output: "inline.css", cssEntry: "inline-style", codeEntries: ["inline"] },
-] as const;
+export const LIB_ENTRIES = {
+  js: [
+    { name: "index", subpath: ".", src: "src/index.ts" },
+    { name: "inline", subpath: "./inline", src: "src/inline.ts" },
+    { name: "ai", subpath: "./ai", src: "src/ai.ts" },
+    { name: "content", subpath: "./content", src: "src/content.ts" },
+  ],
+  css: [
+    {
+      entryName: "style",
+      subpath: "./style.css",
+      src: "src/styles/index.css",
+      output: "style.css",
+      codeEntries: ["index", "ai"],
+    },
+    {
+      entryName: "inline-style",
+      subpath: "./inline.css",
+      src: "src/styles/inline.css",
+      output: "inline.css",
+      codeEntries: ["inline"],
+    },
+    {
+      entryName: "prose-style",
+      subpath: "./content.css",
+      src: "src/styles/prose-entry.css",
+      output: "content.css",
+      codeEntries: ["content"],
+    },
+  ],
+} as const;
+
+const JS_ENTRY_NAMES = new Set<string>(LIB_ENTRIES.js.map((entry) => entry.name));
+const CSS_ONLY_ENTRY_NAMES = new Set<string>(LIB_ENTRIES.css.map((entry) => entry.entryName));
 
 function getAssetSource(asset: OutputAsset): string {
   return typeof asset.source === "string"
@@ -31,7 +63,7 @@ function isKatexCss(source: string): boolean {
 
 function isCssOnlyEntryChunk(chunk: OutputChunk): boolean {
   if (!chunk.isEntry) return false;
-  if (chunk.name !== "style" && chunk.name !== "inline-style") return false;
+  if (!CSS_ONLY_ENTRY_NAMES.has(chunk.name)) return false;
   return chunk.code.trim() === "";
 }
 
@@ -84,10 +116,10 @@ function consolidateLibCssPlugin(): Plugin {
         return css;
       };
 
-      for (const group of CSS_ENTRY_GROUPS) {
+      for (const group of LIB_ENTRIES.css) {
         // 纯 CSS 入口在前（variables.css 必须最先），再按可达顺序追加组件样式
         const ordered = [
-          ...reachableCss(group.cssEntry),
+          ...reachableCss(group.entryName),
           ...group.codeEntries.flatMap((entry) => reachableCss(entry)),
         ].filter((name, index, all) => all.indexOf(name) === index);
 
@@ -131,8 +163,8 @@ function removeCssEntryDeclarationsPlugin(): Plugin {
   return {
     name: "yaniv-remove-css-entry-declarations",
     closeBundle() {
-      for (const fileName of ["style.d.ts", "inline-style.d.ts"]) {
-        const filePath = resolve(__dirname, "dist", fileName);
+      for (const cssEntry of LIB_ENTRIES.css) {
+        const filePath = resolve(__dirname, "dist", `${cssEntry.entryName}.d.ts`);
         if (existsSync(filePath)) unlinkSync(filePath);
       }
     },
@@ -177,50 +209,66 @@ function removeCssEntryDeclarationsPlugin(): Plugin {
  * ⚠ 必须排在 `emitCjsTypeDeclarationsPlugin()` **之前**——`.d.cts` 是从 `.d.ts` 复制的，
  * 先复制再排序会让两者不一致。
  */
+const AI_DECLARE_MODULE_MARKER_RE =
+  /\b(?:aiHighlight|continueWriting|customAi|polish|summarize|translation)\s*:/;
+
 function sortAmbientModuleBlocksPlugin(): Plugin {
   return {
     name: "yaniv-sort-ambient-module-blocks",
     closeBundle() {
-      for (const entry of ["index", "inline", "ai"]) {
+      for (const { name: entry } of LIB_ENTRIES.js) {
         const filePath = resolve(__dirname, "dist", `${entry}.d.ts`);
         if (!existsSync(filePath)) continue;
 
         const source = readFileSync(filePath, "utf-8");
         // 顶层块：从行首的 `declare module "..." {` 到行首的 `}`
-        const blockRe = /^declare module "[^"]+" \{\n[\s\S]*?^\}\n/gm;
+        const blockRe = /^declare module "[^"]+" \{\n[\s\S]*?^\}\n?/gm;
+
+        // `content` 是零编辑器内核入口：不论块是否连续，无条件剥离一切顶层 `declare module` 增强块
+        if (entry === "content") {
+          const stripped = `${source.replace(blockRe, "").trimEnd()}\n`;
+          if (stripped !== source) {
+            writeFileSync(filePath, stripped, "utf-8");
+          }
+          continue;
+        }
+
         const blocks: string[] = [];
         const spans: Array<[number, number]> = [];
         for (let m = blockRe.exec(source); m; m = blockRe.exec(source)) {
-          blocks.push(m[0]);
+          blocks.push(m[0].endsWith("\n") ? m[0] : `${m[0]}\n`);
           spans.push([m.index, m.index + m[0].length]);
         }
-        if (blocks.length < 2) continue;
+        if (blocks.length === 0) continue;
 
-        /**
-         * 块与块之间**只允许是空白**（实测是一个空行）。夹着别的声明就说明这些块不连续，
-         * 重排会改变它们与那些声明的相对位置 —— 这时宁可不排。
-         * 分隔符按位置原样保留，不做归一，避免顺带改动空行风格。
-         */
-        const separators: string[] = [];
-        let contiguous = true;
         for (let i = 1; i < spans.length; i++) {
           const gap = source.slice(spans[i - 1][1], spans[i][0]);
           if (gap.trim() !== "") {
-            contiguous = false;
-            break;
+            throw new Error(
+              `[sortAmbientModuleBlocksPlugin] ${entry}.d.ts contains non-contiguous declare module blocks; refusing silent skip.`,
+            );
           }
-          separators.push(gap);
         }
-        if (!contiguous) continue;
 
         const start = spans[0][0];
         const end = spans[spans.length - 1][1];
-        const sorted = [...blocks].sort();
-        let rebuilt = sorted[0];
-        for (let i = 1; i < sorted.length; i++) rebuilt += separators[i - 1] + sorted[i];
-        if (rebuilt === source.slice(start, end)) continue;
 
-        writeFileSync(filePath, source.slice(0, start) + rebuilt + source.slice(end), "utf-8");
+        const keptBlocks = blocks.filter((block) => {
+          const isAiBlock = AI_DECLARE_MODULE_MARKER_RE.test(block);
+          return entry === "ai" ? isAiBlock : !isAiBlock;
+        });
+
+        const sorted = [...keptBlocks].sort();
+        const rebuilt = sorted.join("\n");
+        const prefix =
+          keptBlocks.length === 0
+            ? `${source.slice(0, start).trimEnd()}\n`
+            : source.slice(0, start);
+        const nextSource = prefix + rebuilt + source.slice(end);
+
+        if (nextSource !== source) {
+          writeFileSync(filePath, nextSource, "utf-8");
+        }
       }
     },
   };
@@ -238,7 +286,7 @@ function emitCjsTypeDeclarationsPlugin(): Plugin {
   return {
     name: "yaniv-emit-cjs-type-declarations",
     closeBundle() {
-      for (const entry of ["index", "inline", "ai"]) {
+      for (const { name: entry } of LIB_ENTRIES.js) {
         const source = resolve(__dirname, "dist", `${entry}.d.ts`);
         if (existsSync(source)) copyFileSync(source, resolve(__dirname, "dist", `${entry}.d.cts`));
       }
@@ -256,16 +304,6 @@ const libConfig: UserConfig = {
       // 旧名会被静默忽略，导致 d.ts 退化成 `export * from './src/index.js'` 的空壳。
       bundleTypes: true, // Bundle all .d.ts into one file
       strictOutput: false,
-      /**
-       * 这两个弹层组件不从任何入口导出（非公开 API），却会把 ant-design-vue Popover
-       * 的整条类型链拖进声明打包：实测 ai.d.ts +2.2KB、构建耗时 14s → 49s。
-       * 原注释说的 "vue-types path issues" 已不成立（vue-types 直接依赖与对应的
-       * tsconfig paths 映射都已移除），保留排除项的理由是产物体积与构建耗时。
-       */
-      exclude: [
-        "src/features/ai/shared/CustomAiPopover.vue",
-        "src/features/ai/shared/AiSuggestionPopover.vue",
-      ],
     }),
     consolidateLibCssPlugin(),
     removeCssEntryDeclarationsPlugin(),
@@ -275,10 +313,20 @@ const libConfig: UserConfig = {
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
-      "@yanivjs/yaniv-editor/style.css": resolve(__dirname, "src/styles/index.css"),
-      "@yanivjs/yaniv-editor/inline.css": resolve(__dirname, "src/styles/inline.css"),
-      "@yanivjs/yaniv-editor/inline": resolve(__dirname, "src/inline.ts"),
-      "@yanivjs/yaniv-editor/ai": resolve(__dirname, "src/ai.ts"),
+      ...Object.fromEntries(
+        LIB_ENTRIES.css.map((entry) => [
+          `@yanivjs/yaniv-editor/${entry.subpath.slice(2)}`,
+          resolve(__dirname, entry.src),
+        ]),
+      ),
+      ...Object.fromEntries(
+        LIB_ENTRIES.js
+          .filter((entry) => entry.subpath !== ".")
+          .map((entry) => [
+            `@yanivjs/yaniv-editor/${entry.subpath.slice(2)}`,
+            resolve(__dirname, entry.src),
+          ]),
+      ),
       "@yanivjs/yaniv-editor": resolve(__dirname, "src/index.ts"),
     },
   },
@@ -290,11 +338,12 @@ const libConfig: UserConfig = {
     target: ["es2022", "chrome105", "safari16", "firefox110", "edge105"],
     lib: {
       entry: {
-        index: resolve(__dirname, "src/index.ts"),
-        inline: resolve(__dirname, "src/inline.ts"),
-        ai: resolve(__dirname, "src/ai.ts"),
-        style: resolve(__dirname, "src/styles/index.css"),
-        "inline-style": resolve(__dirname, "src/styles/inline.css"),
+        ...Object.fromEntries(
+          LIB_ENTRIES.js.map((entry) => [entry.name, resolve(__dirname, entry.src)]),
+        ),
+        ...Object.fromEntries(
+          LIB_ENTRIES.css.map((entry) => [entry.entryName, resolve(__dirname, entry.src)]),
+        ),
       },
       name: "YanivEditor",
       formats: ["es", "cjs"],
@@ -306,9 +355,9 @@ const libConfig: UserConfig = {
        * （Rollup 对共享 chunk 本来就自动用了 `.cjs`，只有入口被这里覆盖成了 `.js`。）
        */
       fileName: (format, entryName) => {
-        if (entryName === "index") return format === "es" ? "index.esm.js" : "index.cjs";
-        if (entryName === "inline") return format === "es" ? "inline.esm.js" : "inline.cjs";
-        if (entryName === "ai") return format === "es" ? "ai.esm.js" : "ai.cjs";
+        if (JS_ENTRY_NAMES.has(entryName)) {
+          return format === "es" ? `${entryName}.esm.js` : `${entryName}.cjs`;
+        }
         return `${entryName}.js`;
       },
     },
@@ -358,6 +407,9 @@ const libConfig: UserConfig = {
         "katex",
         "mammoth",
         "lowlight",
+        /^highlight\.js(?:\/.*)?$/,
+        "reka-ui",
+        /^reka-ui\/.*/,
         /^prosemirror-.*/,
       ],
       output: {

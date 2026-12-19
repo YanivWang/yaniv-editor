@@ -91,6 +91,23 @@ const ALLOWED: AllowedEntry[] = [
     name: "warnedAmbiguous",
     reason: "「多个宿主登记了 ai-config 却匿名查询」的告警去重，只提醒一次；不影响任何行为",
   },
+  {
+    file: "src/utils/optionalPeer.ts",
+    name: "cachedKatexApi",
+    reason:
+      "已动态加载的可选 peer `katex` 纯函数库缓存：库本身无任何实例状态，同页多实例共享避免重复 import()",
+  },
+  {
+    file: "src/utils/optionalPeer.ts",
+    name: "katexLoadPromise",
+    reason: "katex 首次异步加载的单飞去重 Promise，完成后按身份清空，不携带实例状态",
+  },
+  {
+    file: "src/utils/optionalPeer.ts",
+    name: "katexLoadedVersion",
+    reason:
+      "与 localeGeneration 同构的库就绪通知计数器，使先挂载的 MathNodeView 在 katex 落地后重算",
+  },
 ];
 
 type Finding = { file: string; line: number; name: string; kind: string };

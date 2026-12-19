@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as aiEntry from "@/ai";
+import * as contentEntry from "@/content";
 import * as mainEntry from "@/index";
 import * as inlineEntry from "@/inline";
 
@@ -136,6 +137,31 @@ describe("公开 API 表面", () => {
         "runAiSuggestionStream",
         "setHostAiConfig",
         "useAiConfig",
+      ]
+    `);
+  });
+
+  it("静态展示与清洗入口 @yanivjs/yaniv-editor/content", () => {
+    expect(runtimeExports(contentEntry)).toMatchInlineSnapshot(`
+      [
+        "YANIV_SANITIZE_POLICY_VERSION",
+        "normalizeSafeColwidthArray",
+        "normalizeSafeColwidthAttribute",
+        "normalizeSafeCssColor",
+        "normalizeSafeCssDimension",
+        "normalizeSafeFontFamily",
+        "normalizeSafeFontSize",
+        "normalizeSafeFrameUrl",
+        "normalizeSafeLineHeight",
+        "normalizeSafeMediaAlign",
+        "normalizeSafeMediaUrl",
+        "normalizeSafePixelDimension",
+        "normalizeSafeTextAlign",
+        "normalizeSafeUrl",
+        "normalizeSafeUrlForSink",
+        "sanitizeInlineStyleAttribute",
+        "sanitizeYanivHtml",
+        "stripUrlControlsAndTrim",
       ]
     `);
   });

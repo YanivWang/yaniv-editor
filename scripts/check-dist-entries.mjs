@@ -1,27 +1,52 @@
 #!/usr/bin/env node
 /**
- * 发布前产物自检：**真正加载**每个入口，而不是只看文件在不在。
- *
- * 起因：`exports.require` 长期指向 `dist/index.js`，而本包是 `"type": "module"`——
- * Node 把 `dist/*.js` 一律按 ESM 解析，CJS 代码里的 `exports` 在 ESM 作用域下不存在，
- * 任何 `require("@yanivjs/yaniv-editor")` 都会抛
- * `ReferenceError: exports is not defined in ES module scope`。
- * 而 CI 当时的断言只有 `test -s`（文件非空），三个入口全坏了照样绿。
- *
- * 因此这里按 `package.json#exports` 逐个条件解析，import 的 `import()`、
- * require 的 `require()`，并要求确实拿到导出——文件存在但加载即炸的情况必须被拦住。
- *
- * 需要在仓库内运行：入口对 vue / @tiptap/* 等 peer 依赖是 external，
- * 靠仓库的 node_modules 解析。
+ * 发布前产物全链路自检：
+ * 1. 真正加载 `package.json#exports` 的每个入口（ESM `import()` + CJS `require()`）与 CSS 资产；
+ * 2. 检验 `.d.ts` / `.d.cts` 非转发空壳，且零泄漏 optional peer（katex/docx/mammoth/file-saver）类型及跨入口 AI 增强泄漏；
+ * 3. 递归验证 `dist/content.*` 及 `dist/content.d.ts` 100% 零编辑器内核（@tiptap/* / prosemirror-* / reka-ui）与零 Node 内置模块依赖；
+ * 4. 在 Node 22 无 DOMParser/window/document 环境下实测 `dist/content.esm.js` 与 `dist/content.cjs` 同构 HTML 清洗输出逐字节一致（含红队 PoC）；
+ * 5. 在真实隔离发布包（仅物理拷贝 `package.json` + `dist/`，杜绝 `symlink` `realpath` 穿透源仓 `devDependencies`）下，
+ *    使用真实 `tsc`（`Node16` / `NodeNext` / `Bundler`，强制 `skipLibCheck: false`）
+ *    分别编译「全入口消费者」与「零 `@tiptap` 依赖的纯 `/content` 展示端消费者」`.mts` + `.cts` 探针。
  */
-import { createRequire } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { builtinModules, createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const require = createRequire(join(root, "dist/"));
+
+const OPTIONAL_PEERS = Object.entries(pkg.peerDependenciesMeta ?? {})
+  .filter(([, meta]) => meta?.optional === true)
+  .map(([name]) => name);
+
+const ESCAPED_BUILTINS = builtinModules
+  .map((mod) => mod.replace(/^node:/, ""))
+  .filter((value, index, list) => list.indexOf(value) === index)
+  .map((mod) => mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+
+const FORBIDDEN_CONTENT_MODULES_PART = `(?:@tiptap\\/|prosemirror-|reka-ui|ant-design-vue|@ant-design\\/|node:|(?:${ESCAPED_BUILTINS})(?:["'/]))`;
+
+const FORBIDDEN_IN_CONTENT_RE = new RegExp(
+  `(?:from\\s*["']|import\\s*["']|import\\s*\\(\\s*["']|require\\s*\\(\\s*["']|declare\\s+module\\s*["']|types\\s*=\\s*["'])${FORBIDDEN_CONTENT_MODULES_PART}`,
+);
+
+const AI_AUGMENTATION_IN_NON_AI_RE =
+  /\b(?:setAiHighlight|unsetAiHighlight|aiContinueWriting|aiCustomCommand|aiPolish|aiSummarize|aiTranslate)\s*:/;
 
 const failures = [];
 const fail = (msg) => {
@@ -30,7 +55,6 @@ const fail = (msg) => {
 };
 const pass = (msg) => console.log(`✓ ${msg}`);
 
-/** exports 里所有 (子路径, 条件) 组合，展开成待检清单 */
 function collectTargets() {
   const targets = [];
   for (const [subpath, value] of Object.entries(pkg.exports ?? {})) {
@@ -58,6 +82,336 @@ function collectTargets() {
   return targets;
 }
 
+/** 递归扫描 JS 或 .d.ts 产物文件及其相对 import/export 闭包 */
+function collectRelativeChunkClosure(entryAbs, visited = new Set()) {
+  if (visited.has(entryAbs) || !existsSync(entryAbs)) return visited;
+  visited.add(entryAbs);
+  const code = readFileSync(entryAbs, "utf8");
+  const relSpecifiers = [
+    ...code.matchAll(
+      /(?:from\s*|import\s*|import\s*\(\s*|require\s*\(\s*|path\s*=\s*)["'](\.[^"']+)["']/g,
+    ),
+  ].map((m) => m[1]);
+
+  for (const rel of relSpecifiers) {
+    const candidate = resolve(dirname(entryAbs), rel);
+    for (const ext of ["", ".d.ts", ".d.cts", ".js", ".cjs"]) {
+      if (existsSync(`${candidate}${ext}`)) {
+        collectRelativeChunkClosure(`${candidate}${ext}`, visited);
+      }
+    }
+  }
+  return visited;
+}
+
+function assertDeclarationQuality(label, subpath, typesPath) {
+  const typesAbs = resolve(root, typesPath);
+  if (!existsSync(typesAbs)) {
+    fail(`${label}: 类型声明缺失 ${typesPath}`);
+    return;
+  }
+
+  const content = readFileSync(typesAbs, "utf8");
+  if (/^export \* from ['"]\.\/src\//m.test(content)) {
+    fail(`${label}: ${typesPath} 是未打包的 ./src/ 转发空壳`);
+    return;
+  }
+  if (content.trim().length < 300) {
+    fail(`${label}: ${typesPath} 仅 ${content.length}B，疑似类型打包失效`);
+    return;
+  }
+
+  // 所有公开声明文件禁止引用 optional peer 类型
+  for (const optPkg of OPTIONAL_PEERS) {
+    const escaped = optPkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const leakRe = new RegExp(
+      `(?:from\\s*["']${escaped}(?:["'/])|import\\s*\\(\\s*["']${escaped}(?:["'/])|declare\\s+module\\s*["']${escaped}(?:["'/])|types\\s*=\\s*["']${escaped}["'])`,
+    );
+    if (leakRe.test(content)) {
+      fail(`${label}: ${typesPath} 泄漏了可选 peer 依赖 "${optPkg}" 的类型引用`);
+    }
+  }
+
+  // 非 /ai 入口的声明文件不得混入 /ai 子包专属 declare module 命令增强块
+  if (subpath !== "./ai") {
+    const declareBlocks = content.match(/^declare module "[^"]+" \{\n[\s\S]*?^\}/gm) ?? [];
+    if (declareBlocks.some((block) => AI_AUGMENTATION_IN_NON_AI_RE.test(block))) {
+      fail(`${label}: ${typesPath} 混入了 /ai 专属的 @tiptap/core 命令增强声明`);
+    }
+  }
+}
+
+async function verifyContentIsomorphicZeroKernel() {
+  for (const relFile of [
+    "dist/content.esm.js",
+    "dist/content.cjs",
+    "dist/content.d.ts",
+    "dist/content.d.cts",
+  ]) {
+    const abs = resolve(root, relFile);
+    if (!existsSync(abs)) {
+      fail(`content 零内核检查：缺少 ${relFile}`);
+      continue;
+    }
+    const closure = collectRelativeChunkClosure(abs);
+
+    let clean = true;
+    for (const chunkFile of closure) {
+      const text = readFileSync(chunkFile, "utf8");
+      const hit = FORBIDDEN_IN_CONTENT_RE.exec(text);
+      if (hit) {
+        clean = false;
+        fail(`${relFile} 可达闭包 (${chunkFile}) 含禁止的编辑器内核或 Node 专属依赖: ${hit[0]}`);
+      }
+    }
+    if (clean) {
+      pass(`${relFile} 可达闭包 (${closure.size} 文件) 零编辑器内核 & 零 Node 内置模块依赖`);
+    }
+  }
+
+  const savedGlobals = {
+    DOMParser: globalThis.DOMParser,
+    window: globalThis.window,
+    document: globalThis.document,
+  };
+  try {
+    delete globalThis.DOMParser;
+    delete globalThis.window;
+    delete globalThis.document;
+
+    const esmMod = await import(pathToFileURL(resolve(root, "dist/content.esm.js")).href);
+    const cjsMod = require(resolve(root, "dist/content.cjs"));
+
+    const probeInput = [
+      '<p id="clobber" style="color: #2563eb; position: fixed; inset: 0">Hello <strong>SSR</strong></p>',
+      "<p style=\"constructor: /* ' */; position: fixed; inset: 0; z-index: 999999; background: url(https://evil.example/steal); /* ' */\">desync</p>",
+      '<a href="java\tscript:80/%0aalert(1)">bad</a>',
+      '<a href="/\\evil.example/x">伪路径</a>',
+      '<a href="https:foo">假哨兵测试</a>',
+      '<a href="https://example.com/docs">docs</a>',
+      "<details open><summary>折叠标题</summary><p>折叠正文</p></details>",
+      '<svg onload="alert(1)"><script>alert(2)</script></svg>',
+      '<span class="katex-html">forged</span>',
+    ].join("");
+
+    const esmHtml = esmMod.sanitizeYanivHtml(probeInput);
+    const cjsHtml = cjsMod.sanitizeYanivHtml(probeInput);
+
+    if (typeof esmHtml !== "string" || esmHtml.length === 0) {
+      fail("content 同构探针：ESM sanitizeYanivHtml 返回空结果");
+    } else if (esmHtml !== cjsHtml) {
+      fail(`content 同构探针：ESM 与 CJS 输出不一致\n  ESM: ${esmHtml}\n  CJS: ${cjsHtml}`);
+    } else if (
+      esmHtml.includes("javascript:") ||
+      esmHtml.includes("evil.example") ||
+      esmHtml.includes("yaniv.local") ||
+      esmHtml.includes("position") ||
+      esmHtml.includes("constructor") ||
+      esmHtml.includes("<svg") ||
+      esmHtml.includes("<script") ||
+      esmHtml.includes('id="clobber"') ||
+      esmHtml.includes("katex-html") ||
+      !esmHtml.includes("<details open>")
+    ) {
+      fail(`content 同构探针：危险载荷未被清除或合法语义属性丢失: ${esmHtml}`);
+    } else {
+      pass(
+        "content 同构探针：无 DOMParser 纯 Node 22 下 ESM / CJS 输出逐字节一致且通过全部红队载荷",
+      );
+    }
+  } finally {
+    if (savedGlobals.DOMParser !== undefined) globalThis.DOMParser = savedGlobals.DOMParser;
+    if (savedGlobals.window !== undefined) globalThis.window = savedGlobals.window;
+    if (savedGlobals.document !== undefined) globalThis.document = savedGlobals.document;
+  }
+}
+
+function stagePublishedPackageInto(nmDir) {
+  const pkgTarget = join(nmDir, "@yanivjs/yaniv-editor");
+  mkdirSync(pkgTarget, { recursive: true });
+  // 仅真实拷贝发布态 package.json + dist/，杜绝 symlink realpath 回溯源仓 node_modules / src/
+  cpSync(resolve(root, "package.json"), join(pkgTarget, "package.json"));
+  cpSync(resolve(root, "dist"), join(pkgTarget, "dist"), { recursive: true });
+}
+
+function runTscMatrix(tscBin, probeRoot, suiteLabel) {
+  const modes = [
+    {
+      label: `${suiteLabel} — Node16 (ESM .mts + CJS .cts)`,
+      module: "Node16",
+      moduleResolution: "Node16",
+      files: ["consumer.mts", "consumer.cts"],
+    },
+    {
+      label: `${suiteLabel} — NodeNext (ESM .mts + CJS .cts)`,
+      module: "NodeNext",
+      moduleResolution: "NodeNext",
+      files: ["consumer.mts", "consumer.cts"],
+    },
+    {
+      label: `${suiteLabel} — Bundler (ESM .mts)`,
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      files: ["consumer.mts"],
+    },
+  ];
+
+  for (const mode of modes) {
+    const tsconfigPath = join(probeRoot, `tsconfig.${mode.moduleResolution.toLowerCase()}.json`);
+    writeFileSync(
+      tsconfigPath,
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: mode.module,
+            moduleResolution: mode.moduleResolution,
+            strict: true,
+            skipLibCheck: false,
+            noEmit: true,
+            types: [],
+          },
+          files: mode.files,
+        },
+        null,
+        2,
+      ),
+    );
+
+    try {
+      execFileSync(process.execPath, [tscBin, "-p", tsconfigPath], {
+        cwd: probeRoot,
+        stdio: "pipe",
+        encoding: "utf8",
+      });
+      pass(`真实 tsc 类型消费探针 [skipLibCheck: false] — ${mode.label}`);
+    } catch (err) {
+      const output = `${err.stdout ?? ""}\n${err.stderr ?? ""}`.trim();
+      fail(`真实 tsc 类型消费探针 [${mode.label}] 编译失败:\n${output}`);
+    }
+  }
+}
+
+function verifyRealTypeScriptConsumers() {
+  const tscBin = resolve(root, "node_modules/typescript/bin/tsc");
+  if (!existsSync(tscBin)) {
+    fail("找不到 node_modules/typescript/bin/tsc，无法运行真实 TS 消费探针");
+    return;
+  }
+
+  // 1) 全入口严格消费探针（仅提供必需依赖，不提供 optional peers 与 devDependencies）
+  const fullProbeRoot = mkdtempSync(join(tmpdir(), "yaniv-dts-full-probe-"));
+  try {
+    const nmDir = join(fullProbeRoot, "node_modules");
+    stagePublishedPackageInto(nmDir);
+
+    for (const dep of [
+      "vue",
+      "@vue",
+      "csstype",
+      "@tiptap",
+      "reka-ui",
+      "ant-design-vue",
+      "@ant-design",
+    ]) {
+      const srcDep = resolve(root, "node_modules", dep);
+      if (existsSync(srcDep)) {
+        symlinkSync(srcDep, join(nmDir, dep), "dir");
+      }
+    }
+
+    writeFileSync(
+      join(fullProbeRoot, "package.json"),
+      JSON.stringify({ name: "yaniv-dts-full-probe", private: true, type: "module" }, null, 2),
+    );
+
+    writeFileSync(
+      join(fullProbeRoot, "consumer.mts"),
+      [
+        'import { YanivEditor, resolveEditorProfile, type EditorRuntimeProfile } from "@yanivjs/yaniv-editor";',
+        'import { YanivInlineEditor, DEFAULT_INLINE_TOOLBAR, type InlineToolbarConfig } from "@yanivjs/yaniv-editor/inline";',
+        'import { createAiClient, AI_PROVIDERS } from "@yanivjs/yaniv-editor/ai";',
+        'import { sanitizeYanivHtml, normalizeSafeUrlForSink, type UrlSink } from "@yanivjs/yaniv-editor/content";',
+        "",
+        'const profile: EditorRuntimeProfile = resolveEditorProfile({ preset: "basic" });',
+        "const toolbar: InlineToolbarConfig = { ...DEFAULT_INLINE_TOOLBAR };",
+        'const sink: UrlSink = "a:href";',
+        'const safe = normalizeSafeUrlForSink("https://example.com", sink);',
+        'const html: string = sanitizeYanivHtml("<p>probe</p>");',
+        "void [YanivEditor, YanivInlineEditor, createAiClient, AI_PROVIDERS, profile, toolbar, safe, html];",
+        "",
+      ].join("\n"),
+    );
+
+    writeFileSync(
+      join(fullProbeRoot, "consumer.cts"),
+      [
+        'import mainPkg = require("@yanivjs/yaniv-editor");',
+        'import inlinePkg = require("@yanivjs/yaniv-editor/inline");',
+        'import aiPkg = require("@yanivjs/yaniv-editor/ai");',
+        'import contentPkg = require("@yanivjs/yaniv-editor/content");',
+        "",
+        'const profile = mainPkg.resolveEditorProfile({ preset: "basic" });',
+        "const toolbar = inlinePkg.DEFAULT_INLINE_TOOLBAR;",
+        "const providers = aiPkg.AI_PROVIDERS;",
+        'const clean: string = contentPkg.sanitizeYanivHtml("<p>cjs</p>");',
+        "void [profile, toolbar, providers, clean];",
+        "",
+      ].join("\n"),
+    );
+
+    runTscMatrix(tscBin, fullProbeRoot, "全入口");
+  } finally {
+    rmSync(fullProbeRoot, { recursive: true, force: true });
+  }
+
+  // 2) 零编辑器内核纯 `/content` 隔离消费探针（node_modules 内无任何 @tiptap / reka-ui / ant-design-vue）
+  const contentOnlyRoot = mkdtempSync(join(tmpdir(), "yaniv-dts-content-only-"));
+  try {
+    const nmDir = join(contentOnlyRoot, "node_modules");
+    stagePublishedPackageInto(nmDir);
+
+    for (const dep of ["vue", "@vue", "csstype"]) {
+      const srcDep = resolve(root, "node_modules", dep);
+      if (existsSync(srcDep)) {
+        symlinkSync(srcDep, join(nmDir, dep), "dir");
+      }
+    }
+
+    writeFileSync(
+      join(contentOnlyRoot, "package.json"),
+      JSON.stringify({ name: "yaniv-dts-content-only", private: true, type: "module" }, null, 2),
+    );
+
+    writeFileSync(
+      join(contentOnlyRoot, "consumer.mts"),
+      [
+        'import { sanitizeYanivHtml, normalizeSafeUrlForSink, YANIV_SANITIZE_POLICY_VERSION, type UrlSink } from "@yanivjs/yaniv-editor/content";',
+        'const sink: UrlSink = "img:src";',
+        'const url = normalizeSafeUrlForSink("https://example.com/a.png", sink, { surface: "static" });',
+        'const html: string = sanitizeYanivHtml("<p>zero-kernel</p>");',
+        "void [YANIV_SANITIZE_POLICY_VERSION, url, html];",
+        "",
+      ].join("\n"),
+    );
+
+    writeFileSync(
+      join(contentOnlyRoot, "consumer.cts"),
+      [
+        'import contentPkg = require("@yanivjs/yaniv-editor/content");',
+        'const html: string = contentPkg.sanitizeYanivHtml("<p>zero-kernel-cjs</p>");',
+        "void html;",
+        "",
+      ].join("\n"),
+    );
+
+    runTscMatrix(tscBin, contentOnlyRoot, "纯 /content 零内核");
+  } finally {
+    rmSync(contentOnlyRoot, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   for (const target of collectTargets()) {
     const label = `${pkg.name}${target.subpath.slice(1)} [${target.condition}]`;
@@ -68,25 +422,22 @@ async function main() {
       continue;
     }
 
-    // 声明文件：必须存在，且后缀要与条件匹配（require → .d.cts，否则 node16 解析会报
-    // “Masquerading as ESM”）
     if (target.types) {
-      const typesAbs = resolve(root, target.types);
-      if (!existsSync(typesAbs)) {
-        fail(`${label}: 类型声明缺失 ${target.types}`);
-      } else if (target.condition === "require" && !target.types.endsWith(".d.cts")) {
+      if (target.condition === "require" && !target.types.endsWith(".d.cts")) {
         fail(`${label}: "type":"module" 下 require 条件的类型必须是 .d.cts，实为 ${target.types}`);
-      } else if (readFileSync(typesAbs, "utf8").length < 2000) {
-        fail(`${label}: ${target.types} 过小，疑似类型打包失效`);
       }
+      assertDeclarationQuality(label, target.subpath, target.types);
     }
 
     if (target.kind === "asset") {
-      pass(`${label}: ${target.file}`);
+      if (readFileSync(abs, "utf8").trim().length === 0) {
+        fail(`${label}: 样式产物为空 ${target.file}`);
+      } else {
+        pass(`${label}: ${target.file}`);
+      }
       continue;
     }
 
-    // 后缀与条件必须自洽：本包是 "type":"module"，CJS 产物只能是 .cjs
     if (target.condition === "require" && !target.file.endsWith(".cjs")) {
       fail(`${label}: "type":"module" 下 CJS 产物必须用 .cjs 后缀，实为 ${target.file}`);
       continue;
@@ -106,7 +457,6 @@ async function main() {
     }
   }
 
-  // 传统字段同样要能解析（老打包器只看 main / module / types）
   for (const [field, value] of [
     ["main", pkg.main],
     ["module", pkg.module],
@@ -118,11 +468,14 @@ async function main() {
       : fail(`${field} 指向不存在的文件 ${value}`);
   }
 
+  await verifyContentIsomorphicZeroKernel();
+  verifyRealTypeScriptConsumers();
+
   if (failures.length) {
     console.error(`\n产物自检未通过：${failures.length} 项`);
     process.exit(1);
   }
-  console.log("\n产物自检通过：所有入口均可真实加载");
+  console.log("\n产物自检通过：所有入口均可真实加载并通过严格隔离 TS 与同构零内核探针");
 }
 
 await main();

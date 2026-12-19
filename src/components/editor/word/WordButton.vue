@@ -89,6 +89,7 @@ import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { Input as AInput, Modal as AModal, UploadDragger as AUploadDragger } from "@/shared/antd";
+import { isOptionalPeerMissingError } from "@/utils/optionalPeer";
 
 import type { Editor } from "@tiptap/vue-3";
 
@@ -181,7 +182,11 @@ async function runImport(pending: PendingImport) {
     pending.onSuccess?.({});
   } catch (err) {
     console.error("[WordButton] Import failed:", err);
-    feedback.toast(t("messages.wordImportFailed"), "error");
+    if (isOptionalPeerMissingError(err)) {
+      feedback.toast(t("messages.optionalPeerMissing", { pkg: err.peerName }), "error");
+    } else {
+      feedback.toast(t("messages.wordImportFailed"), "error");
+    }
     pending.onError?.(err);
   } finally {
     importing.value = false;
@@ -224,7 +229,11 @@ async function doExport() {
     feedback.toast(t("messages.wordExportSuccess"), "success");
   } catch (err) {
     console.error("[WordButton] Export failed:", err);
-    feedback.toast(t("messages.wordExportFailed"), "error");
+    if (isOptionalPeerMissingError(err)) {
+      feedback.toast(t("messages.optionalPeerMissing", { pkg: err.peerName }), "error");
+    } else {
+      feedback.toast(t("messages.wordExportFailed"), "error");
+    }
   } finally {
     exporting.value = false;
   }

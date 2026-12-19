@@ -21,7 +21,7 @@
         v-if="!isFull && inlineChrome?.showInlineToolbar"
         name="toolbar"
         :editor="editor"
-        :config="toolbarConfig"
+        :config="inlineToolbarConfig"
       />
 
       <EditorWorkspace
@@ -64,7 +64,8 @@ import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { getAppearanceClassName, useEditorAppearance } from "@/appearance";
 import { provideFindReplacePanel } from "@/components/editor/find-replace";
 import { provideOutlinePanel } from "@/components/editor/outline";
-import type { YanivInlineEditorProps } from "@/configs/inlineTypes";
+import { DEFAULT_INLINE_TOOLBAR } from "@/configs/inlineToolbar";
+import type { InlineToolbarConfig, YanivInlineEditorProps } from "@/configs/inlineTypes";
 import { provideEditorRoot, provideOverlayPortal, provideYanivEditor } from "@/core/editorContext";
 import type { YanivEditorProps, YanivEditorExpose } from "@/core/editorTypes";
 import { provideEditorLocale } from "@/core/infra/useEditorLocale";
@@ -95,6 +96,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   update: [content: JSONContent];
   "update:content": [content: string];
+}>();
+
+defineSlots<{
+  toolbar?: (props: {
+    editor: NonNullable<ReturnType<typeof useEditorSession>["editor"]["value"]> | null;
+    config: InlineToolbarConfig;
+  }) => unknown;
 }>();
 
 const isFull = computed(() => props.host === "full");
@@ -164,7 +172,7 @@ const runtime = isFull.value
       extraExtensions: computed(() => inlineProps.value?.extraExtensions),
     });
 
-const { profile, chrome, sessionKey, toolbarConfig } = runtime;
+const { profile, chrome, sessionKey } = runtime;
 
 const fullChrome = computed((): FullChromePolicy | null =>
   chrome.value.host === "full" ? chrome.value : null,
@@ -172,6 +180,10 @@ const fullChrome = computed((): FullChromePolicy | null =>
 
 const inlineChrome = computed((): InlineChromePolicy | null =>
   chrome.value.host === "inline" ? chrome.value : null,
+);
+
+const inlineToolbarConfig = computed<InlineToolbarConfig>(
+  () => inlineProps.value?.toolbar ?? DEFAULT_INLINE_TOOLBAR,
 );
 
 const appearanceClass = computed(() =>
@@ -203,6 +215,8 @@ const {
   profile,
   sessionKey,
   locale: localeContext.messages,
+  localeError: localeContext.error,
+  retryLocale: localeContext.retry,
   blockMenuHost,
   editorProps: inlineProps.value?.editorProps,
   buildCtx: () => ({
