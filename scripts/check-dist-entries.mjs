@@ -15,6 +15,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -24,6 +25,7 @@ import { builtinModules, createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -39,7 +41,7 @@ const ESCAPED_BUILTINS = builtinModules
   .map((mod) => mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
 
-const FORBIDDEN_CONTENT_MODULES_PART = `(?:@tiptap\\/|prosemirror-|reka-ui|ant-design-vue|@ant-design\\/|node:|(?:${ESCAPED_BUILTINS})(?:["'/]))`;
+const FORBIDDEN_CONTENT_MODULES_PART = `(?:@tiptap\\/|prosemirror-|reka-ui|node:|(?:${ESCAPED_BUILTINS})(?:["'/]))`;
 
 const FORBIDDEN_IN_CONTENT_RE = new RegExp(
   `(?:from\\s*["']|import\\s*["']|import\\s*\\(\\s*["']|require\\s*\\(\\s*["']|declare\\s+module\\s*["']|types\\s*=\\s*["'])${FORBIDDEN_CONTENT_MODULES_PART}`,
@@ -306,15 +308,7 @@ function verifyRealTypeScriptConsumers() {
     const nmDir = join(fullProbeRoot, "node_modules");
     stagePublishedPackageInto(nmDir);
 
-    for (const dep of [
-      "vue",
-      "@vue",
-      "csstype",
-      "@tiptap",
-      "reka-ui",
-      "ant-design-vue",
-      "@ant-design",
-    ]) {
+    for (const dep of ["vue", "@vue", "csstype", "@tiptap", "reka-ui"]) {
       const srcDep = resolve(root, "node_modules", dep);
       if (existsSync(srcDep)) {
         symlinkSync(srcDep, join(nmDir, dep), "dir");
@@ -366,7 +360,7 @@ function verifyRealTypeScriptConsumers() {
     rmSync(fullProbeRoot, { recursive: true, force: true });
   }
 
-  // 2) 零编辑器内核纯 `/content` 隔离消费探针（node_modules 内无任何 @tiptap / reka-ui / ant-design-vue）
+  // 2) 零编辑器内核纯 `/content` 隔离消费探针（node_modules 内无任何 @tiptap / reka-ui）
   const contentOnlyRoot = mkdtempSync(join(tmpdir(), "yaniv-dts-content-only-"));
   try {
     const nmDir = join(contentOnlyRoot, "node_modules");
@@ -470,12 +464,46 @@ async function main() {
 
   await verifyContentIsomorphicZeroKernel();
   verifyRealTypeScriptConsumers();
+  verifyGzipBudgets();
 
   if (failures.length) {
     console.error(`\n产物自检未通过：${failures.length} 项`);
     process.exit(1);
   }
-  console.log("\n产物自检通过：所有入口均可真实加载并通过严格隔离 TS 与同构零内核探针");
+  console.log("\n产物自检通过：所有入口均可真实加载并通过严格隔离 TS、体积预算与同构零内核探针");
+}
+
+function verifyGzipBudgets() {
+  const distDir = join(root, "dist");
+  const shellChunks = readdirSync(distDir).filter(
+    (name) => name.startsWith("EditorShell") && name.endsWith(".js"),
+  );
+  if (shellChunks.length === 0) {
+    fail("找不到 dist/EditorShell*.js 主 chunk");
+    return;
+  }
+
+  const budgets = [
+    { rel: `dist/${shellChunks[0]}`, limit: 46000, label: "主 chunk (ESM)" },
+    { rel: "dist/content.esm.js", limit: 90000, label: "content 入口 (ESM)" },
+    { rel: "dist/style.css", limit: 19000, label: "style.css" },
+    { rel: "dist/inline.css", limit: 10500, label: "inline.css" },
+    { rel: "dist/content.css", limit: 8500, label: "content.css" },
+  ];
+
+  for (const { rel, limit, label } of budgets) {
+    const abs = resolve(root, rel);
+    if (!existsSync(abs)) {
+      fail(`gzip 预算检查缺失文件: ${rel}`);
+      continue;
+    }
+    const size = gzipSync(readFileSync(abs)).byteLength;
+    if (size > limit) {
+      fail(`${label} (${rel}) gzip ${size}B 超出 CI 预算 ${limit}B`);
+    } else {
+      pass(`体积预算 [gzip]: ${label} = ${size}B <= ${limit}B`);
+    }
+  }
 }
 
 await main();

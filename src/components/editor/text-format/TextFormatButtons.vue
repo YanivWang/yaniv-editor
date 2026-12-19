@@ -16,17 +16,15 @@
  * TextFormatButtons - 文本格式按钮组
  * @description 可复用的文本格式按钮组件（粗体、斜体、下划线、删除线）
  */
-import {
-  BoldOutlined,
-  ItalicOutlined,
-  UnderlineOutlined,
-  StrikethroughOutlined,
-} from "@ant-design/icons-vue";
 import { computed } from "vue";
 
 import { ToolbarButton, ToolbarGroup } from "@/components/base";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { BoldOutlined } from "@/shared/icons/BoldOutlined";
+import { ItalicOutlined } from "@/shared/icons/ItalicOutlined";
+import { StrikethroughOutlined } from "@/shared/icons/StrikethroughOutlined";
+import { UnderlineOutlined } from "@/shared/icons/UnderlineOutlined";
 import "@/types/tiptapExtensions";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";

@@ -8,12 +8,13 @@
   </ToolbarGroup>
 
   <!-- 图库模态框 -->
-  <a-modal
+  <YeDialog
+    ref="dialogRef"
     v-model:open="galleryOpen"
     :title="t('editor.imageGallery')"
-    :footer="null"
-    width="720px"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :show-footer="false"
+    :width="720"
     wrap-class-name="yaniv-editor-modal"
   >
     <!-- 空状态 -->
@@ -51,11 +52,11 @@
           })
         }}
       </span>
-      <a-button type="primary" :disabled="selectedImages.size === 0" @click="insertSelected">
+      <YeButton variant="primary" :disabled="selectedImages.size === 0" @click="insertSelected">
         {{ t("editor.galleryInsert") }}
-      </a-button>
+      </YeButton>
     </div>
-  </a-modal>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
@@ -64,20 +65,22 @@
  * @description 传了 `images` prop 就展示外部图库，否则扫描当前文档里已有的图片（按 src 去重）；
  * 均支持多选后一次性插回文档。
  */
-import { AppstoreOutlined, FileImageOutlined, CheckCircleFilled } from "@ant-design/icons-vue";
 import { ref } from "vue";
 
 import { ToolbarGroup, ToolbarButton } from "@/components/base";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
+import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeButton from "@/components/primitives/YeButton.vue";
+import YeDialog from "@/components/primitives/YeDialog.vue";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Button as AButton, Modal as AModal } from "@/shared/antd";
+import { AppstoreOutlined } from "@/shared/icons/AppstoreOutlined";
+import { CheckCircleFilled } from "@/shared/icons/CheckCircleFilled";
+import { FileImageOutlined } from "@/shared/icons/FileImageOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 
 import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
-const getOverlayContainer = useOverlayMountTarget();
 
 interface GalleryImage {
   src: string;
@@ -102,6 +105,7 @@ const runCommand = createCommandRunner(editor);
 
 // ===== 状态 =====
 const galleryOpen = ref(false);
+const dialogRef = ref<YeOverlayExpose | null>(null);
 const selectedImages = ref<Set<number>>(new Set());
 const galleryImages = ref<GalleryImage[]>([]);
 
@@ -174,11 +178,18 @@ function insertSelected() {
     };
   });
 
-  if (contents.length > 0) {
-    runCommand((chain) => chain.insertContent(contents))();
+  if (dialogRef.value) {
+    dialogRef.value.runCommandAndClose(() => {
+      if (contents.length > 0) {
+        runCommand((chain) => chain.insertContent(contents))();
+      }
+    });
+  } else {
+    if (contents.length > 0) {
+      runCommand((chain) => chain.insertContent(contents))();
+    }
+    galleryOpen.value = false;
   }
-
-  galleryOpen.value = false;
 }
 </script>
 

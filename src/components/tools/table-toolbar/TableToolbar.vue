@@ -11,45 +11,44 @@
   >
     <div class="table-menu-content">
       <template v-for="item in menuTools" :key="item.key">
-        <a-tooltip :title="item.title" placement="bottom">
+        <YeTooltip :title="item.title" placement="bottom">
           <span class="table-menu-btn-trigger">
             <button
               class="table-menu-btn"
               :class="{ 'table-menu-btn--danger': item.danger }"
               :disabled="item.command ? !canExecute(item.command) : false"
+              @mousedown.prevent
               @click="item.action"
             >
               <component :is="item.icon" />
             </button>
           </span>
-        </a-tooltip>
+        </YeTooltip>
       </template>
     </div>
   </bubble-menu>
 </template>
 
 <script setup lang="ts">
-import {
-  InsertRowAboveOutlined,
-  InsertRowBelowOutlined,
-  InsertRowLeftOutlined,
-  InsertRowRightOutlined,
-  DeleteRowOutlined,
-  DeleteColumnOutlined,
-  MergeCellsOutlined,
-  SplitCellsOutlined,
-  TableOutlined,
-  DeleteOutlined,
-} from "@ant-design/icons-vue";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { computed } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
+import YeTooltip from "@/components/primitives/YeTooltip.vue";
 import { shouldShowTableBubbleMenu } from "@/composables/bubbleMenuShouldShow";
 import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Tooltip as ATooltip } from "@/shared/antd";
+import { DeleteColumnOutlined } from "@/shared/icons/DeleteColumnOutlined";
+import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
+import { DeleteRowOutlined } from "@/shared/icons/DeleteRowOutlined";
+import { InsertRowAboveOutlined } from "@/shared/icons/InsertRowAboveOutlined";
+import { InsertRowBelowOutlined } from "@/shared/icons/InsertRowBelowOutlined";
+import { InsertRowLeftOutlined } from "@/shared/icons/InsertRowLeftOutlined";
+import { InsertRowRightOutlined } from "@/shared/icons/InsertRowRightOutlined";
+import { MergeCellsOutlined } from "@/shared/icons/MergeCellsOutlined";
+import { SplitCellsOutlined } from "@/shared/icons/SplitCellsOutlined";
+import { TableOutlined } from "@/shared/icons/TableOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 

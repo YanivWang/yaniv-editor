@@ -9,11 +9,10 @@
  * ClearFormatButton - 清除格式按钮组件
  * @description 可复用的清除格式按钮组件
  */
-import { ClearOutlined } from "@ant-design/icons-vue";
-
 import { ToolbarGroup, ToolbarButton } from "@/components/base";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { ClearOutlined } from "@/shared/icons/ClearOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 
 import type { Editor } from "@tiptap/vue-3";

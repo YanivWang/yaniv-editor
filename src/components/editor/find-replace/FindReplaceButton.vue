@@ -9,10 +9,9 @@
  * 只负责打开面板：面板本体与 Ctrl/Cmd+F 快捷键都在 `FindReplaceDialog` 里，
  * 由 `gates.searchReplace` 控制挂载，因此本按钮不渲染时快捷键依然可用。
  */
-import { SearchOutlined } from "@ant-design/icons-vue";
-
 import { ToolbarButton } from "@/components/base";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { SearchOutlined } from "@/shared/icons/SearchOutlined";
 
 import { useFindReplacePanel } from "./useFindReplacePanel";
 

@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **61 条**（v0.3.2 基线为 58 条，v0.4.0 阶段 0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **65 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1833,6 +1833,38 @@ src/shared/
     `parseHTML`/`renderHTML`、`adaptJsonToSchema` 与 `appendTransaction` 补偿插件三处强制执行单属性文法与数值上限校验，
     严防外部 JSON 通过属性值拼接多重 CSS 声明（如 `"14px; position:fixed; inset:0"`）劫持宿主界面。
 
+62. **全仓零重型 UI 组件库依赖与单文件纯函数式 SVG 图标契约** —
+    编辑器及演示宿主严禁引入 `ant-design-vue`、`@ant-design/icons-vue` 等带全局样式/运行时状态的重型组件库
+    （护栏：`src/noAntdDependency.test.ts`）。所有交互控件统一基于标准上游无头原语 `reka-ui` 与
+    `--ye-*` 设计 token 封装于 `src/components/primitives/`；所有图标必须以独立单文件无状态纯函数组件
+    存放于 `src/shared/icons/<IconName>.ts`（确保按 chunk 精确 Tree-shake），且模态框必须携带 `aria-modal="true"`
+    与必填本地化 `closeLabel`（严禁硬编码英文无障碍回退）。
+
+63. **双模安全 Portal 挂载守卫（`isConnected === true`）与零 `document.body` 逃逸** —
+    所有 `reka-ui` `*Portal`（`DialogPortal`、`PopoverPortal`、`TooltipPortal`、`SelectPortal`、`DropdownMenuPortal`）
+    必须通过 `useResolvedPortalTarget` 解析目标容器，且模板必须同时绑定 `:to="portalTarget"` 与
+    `v-if="portalTarget..."` 门控（护栏：`src/portalOwnership.test.ts`）。`useResolvedPortalTarget`
+    必须校验目标元素 `el instanceof HTMLElement && el.isConnected === true`：在 `EditorShell` 内绑定至实例
+    `.yaniv-editor__overlay-portal`；在独立 `createApp` 浮层（如 AI 建议框）接受显式 `portalTarget`；
+    脱离 `EditorShell` 独立使用时回退至组件本地零尺寸锚点 `localHostRef`（继承当前 DOM 作用域 token），
+    任何生命周期阶段均 100% 阻断 `reka-ui` 默认回退 `"body"`。
+
+64. **针对标准上游 `reka-ui` 的五态编辑器焦点与选区恢复状态机** —
+    严禁依赖任何针对 `reka-ui` 的私有 patch。浮层交互由 `useEditorFocusRestore` 统一协调五种焦点迁移意图：
+    ① 打开浮层前记录触发器与 ProseMirror `SelectionBookmark`；② 执行编辑器命令关闭时，先恢复选区并将焦点移入
+    `editor.view.dom` 再执行命令与关闭，并拦截 `onCloseAutoFocus` 防止触发器抢回焦点；③ 按 `Esc` 或取消关闭时
+    将焦点归还触发器按钮；④ 点击浮层外部关闭时放行用户真实点击落点，不强拉焦点；⑤ 非模态浮动面板（如查找替换）
+    允许面板输入框与正文交替聚焦而不误清搜索高亮。
+
+65. **`appearance="shadcn"` 双代色值模式、明暗单源观测与自有内联变量精确回收** —
+    `appearance="shadcn"` 通过 `shadcnColorFormat` 同时支持 Tailwind v4 完整颜色值（`"css-color"`，默认）
+    与 v3 裸 HSL 通道（`"hsl-channels"`）。`colorMode="auto"` 由 `useResolvedColorMode` 单源驱动：优先沿宿主祖先链
+    （跳过编辑器根自身防自环）通过 `MutationObserver` 监听 `.dark` / `.light` / `[data-color-mode]` / `[data-theme]`，
+    无宿主标记时才回退 `prefers-color-scheme`；当显式指定 `light`/`dark` 且与宿主作用域相反时，设置
+    `data-shadcn-explicit-override="true"` 启用权威内置调色板以阻断宿主反向变量污染。`applyAppearance.ts`
+    通过元素非枚举 `Symbol("yanivOwnedCustomAppearanceVars")` 追踪编辑器写入的内联 CSS 变量，在删减键名或切换外观时
+    精确移除旧内联属性且不触碰宿主自有 `style`。
+
 ---
 
 ## CSS 分层
@@ -1846,9 +1878,9 @@ src/shared/
 | 功能 chrome | `src/styles/*.css`、工具组件 CSS、`overlay-portal.css` | 工具栏、菜单、拖拽手柄、浮层挂载容器等                                                                |
 | Appearance  | `src/appearance/styles/*.css`                          | 仅 token 与排版（margin / font-size / padding）                                                       |
 
-- 两个入口都以 `variables.css` 开头（token 必须最先）；`inline.css` 只引 Inline 用得到的子集，
-  不含 document-layout / 表格 / 拖拽手柄 / 大纲，也**不含任何 appearance 文件**。
-- 唯一的排序硬约束：`content.css` 必须排在 `appearance/styles/*.css` 之前（只有 `index.css` 引后者）。
+- 两个入口都以 `variables.css` 开头（token 必须最先）；`inline.css` 只引 Inline 用得到的子集与轻量主题 token（`inline-appearances.css` + `shadcn.css`），
+  不含 Full 专属的 document-layout / 拖拽手柄 / 大纲面板布局规则。
+- 唯一的排序硬约束：`content.css` 必须排在 `appearance/styles/*.css` 之前。
 - appearance 禁止对结构层已声明的选择器使用 `border` / `background` shorthand 重声明。
 - `block-hover.css` 打入 Full 包，选择器限定 `.appearance-notion`（Notion 块 hover 高亮）。
 - 浮层 z-index 基准 `--ye-z-base` 默认 `1000`，由 `zIndexBase` prop 写入根节点；详见 `docs/guide/z-index.md`。

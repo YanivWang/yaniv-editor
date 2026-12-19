@@ -66,7 +66,7 @@ export function installLayoutStubs(): void {
   }
 }
 
-/** Tiptap / ant-design-vue 在 jsdom 下缺失的浏览器 API */
+/** Tiptap / reka-ui 在 jsdom 下缺失的浏览器 API */
 export function installBrowserStubs(): void {
   if (!window.matchMedia) {
     Object.defineProperty(window, "matchMedia", {
@@ -88,6 +88,33 @@ export function installBrowserStubs(): void {
       unobserve() {}
       disconnect() {}
     };
+  }
+
+  if (!window.IntersectionObserver) {
+    window.IntersectionObserver = class implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "0px";
+      readonly thresholds = [0];
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+    };
+  }
+
+  if (!Element.prototype.hasPointerCapture) {
+    Element.prototype.hasPointerCapture = () => false;
+  }
+  if (!Element.prototype.setPointerCapture) {
+    Element.prototype.setPointerCapture = () => {};
+  }
+  if (!Element.prototype.releasePointerCapture) {
+    Element.prototype.releasePointerCapture = () => {};
+  }
+  if (!Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
   }
 }
 

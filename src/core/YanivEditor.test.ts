@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import YanivEditor from "@/core/YanivEditor.vue";
@@ -117,10 +117,19 @@ describe("YanivInlineEditor", () => {
  * 这个用例只断言用户能看见的结果：切完语言，人还在编辑器里，写的东西还在。
  */
 describe("切换语言不影响正在编辑的内容", () => {
-  async function settle(rounds = 50): Promise<void> {
-    for (let i = 0; i < rounds; i += 1) {
+  async function settle(w?: VueWrapper): Promise<void> {
+    for (let i = 0; i < 15; i += 1) {
       await nextTick();
       await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    if (w) {
+      await vi.waitFor(
+        () => {
+          expect(editorOf(w)).not.toBeNull();
+        },
+        { timeout: 5000, interval: 10 },
+      );
+      await nextTick();
     }
   }
 
@@ -139,7 +148,7 @@ describe("切换语言不影响正在编辑的内容", () => {
     expect(before.getHTML()).toContain("用户写的内容");
 
     await wrapper.setProps({ locale: "en-US" });
-    await settle();
+    await settle(wrapper);
 
     const after = editorOf(wrapper);
     expect(after).not.toBeNull();
@@ -167,7 +176,7 @@ describe("切换语言不影响正在编辑的内容", () => {
 
     // preset 变 → gates 变 → sessionKey 变 → 重建；initialContent 同时换新
     await wrapper.setProps({ preset: "notion", initialContent: "<p>新的示例内容</p>" });
-    await settle();
+    await settle(wrapper);
 
     expect(editorOf(wrapper)!.getHTML()).toContain("新的示例内容");
   });
@@ -181,7 +190,7 @@ describe("切换语言不影响正在编辑的内容", () => {
     expect(before.isDestroyed).toBe(false);
 
     await wrapper.setProps({ locale: "en-US" });
-    await settle();
+    await settle(wrapper);
 
     expect(editorOf(wrapper)).not.toBe(before);
     expect(before.isDestroyed).toBe(true);

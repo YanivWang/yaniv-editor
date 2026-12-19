@@ -5,21 +5,18 @@
     </div>
     <div class="demo-inline-panel__row">
       <span class="demo-inline-panel__field-label">模式</span>
-      <Segmented v-model:value="mode" :options="INLINE_MODE_OPTIONS" size="small" />
+      <YeSegmented v-model="mode" :options="INLINE_MODE_OPTIONS" aria-label="模式" />
     </div>
     <div class="demo-inline-panel__row">
       <span class="demo-inline-panel__field-label">颜色</span>
-      <Segmented v-model:value="colorMode" :options="COLOR_MODE_OPTIONS" size="small" />
+      <YeSegmented v-model="colorMode" :options="COLOR_MODE_OPTIONS" aria-label="颜色" />
     </div>
     <div class="demo-inline-panel__toggles">
-      <label
-        v-for="item in INLINE_TOOLBAR_TOGGLES"
-        :key="item.key"
-        class="demo-inline-panel__check"
-      >
-        <Checkbox v-model:checked="toolbarEnabled[item.key]" />
-        <span>{{ item.label }}</span>
-      </label>
+      <div v-for="item in INLINE_TOOLBAR_TOGGLES" :key="item.key" class="demo-inline-panel__check">
+        <YeCheckbox v-model="toolbarEnabled[item.key]">
+          {{ item.label }}
+        </YeCheckbox>
+      </div>
     </div>
     <ul class="demo-inline-panel__hints">
       <li v-for="h in INLINE_HINTS" :key="h.id">
@@ -30,8 +27,10 @@
 </template>
 
 <script setup lang="ts">
-import { Checkbox, Segmented } from "ant-design-vue";
 import { reactive, watch } from "vue";
+
+import YeCheckbox from "@/components/primitives/YeCheckbox.vue";
+import YeSegmented from "@/components/primitives/YeSegmented.vue";
 
 import { COLOR_MODE_OPTIONS } from "../config/demoFullEditor";
 import {

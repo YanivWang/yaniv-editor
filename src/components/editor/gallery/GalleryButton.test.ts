@@ -234,10 +234,15 @@ describe("插入", () => {
     expect(target.getHTML()).not.toContain("height=");
   });
 
-  /**
-   * ⚠️ 没有「插入后弹窗关闭」这条用例：antd 关闭弹窗依赖 CSS 过渡结束事件，
-   * jsdom 不触发它——关闭后 `.ant-modal-wrap` 的 class 与 style 一个字都不变
-   * （实测），从 DOM 上根本观察不到。与其留一条恒真的断言，不如说明它在这里测不了。
-   * 「插入之后还能重新打开、且选中被清空」由上面那条覆盖，那条能真正转红。
-   */
+  it("插入后图库对话框立即关闭并从 DOM 卸载", async () => {
+    await mountGallery("<p>空</p>", [{ src: "https://host.example.com/y.png" }]);
+    await open();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    items()[0].click();
+    await nextTick();
+    insertButton().click();
+    await nextTick();
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

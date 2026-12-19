@@ -5,23 +5,25 @@
       <span class="demo-overrides__sub">覆盖当前 preset 的能力开关，对应 :features prop</span>
     </div>
     <div class="demo-overrides__grid">
-      <label v-for="item in FEATURE_OVERRIDE_ITEMS" :key="item.key" class="demo-overrides__item">
+      <div v-for="item in FEATURE_OVERRIDE_ITEMS" :key="item.key" class="demo-overrides__item">
         <span class="demo-overrides__label">{{ item.label }}</span>
-        <Select
-          v-model:value="state[item.key]"
+        <YeSelect
+          v-model="state[item.key]"
           :options="OVERRIDE_MODE_OPTIONS"
           size="small"
+          :aria-label="item.label"
           style="width: 96px"
         />
-      </label>
+      </div>
     </div>
     <pre v-if="featuresSnippet" class="demo-overrides__code">{{ featuresSnippet }}</pre>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Select } from "ant-design-vue";
 import { computed } from "vue";
+
+import YeSelect from "@/components/primitives/YeSelect.vue";
 
 import {
   buildFeatureConfig,

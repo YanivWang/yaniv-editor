@@ -8,12 +8,13 @@
   </ToolbarGroup>
 
   <!-- 模板选择模态框 -->
-  <a-modal
+  <YeDialog
+    ref="dialogRef"
     v-model:open="templateModalOpen"
     :title="t('editor.insertTemplate')"
-    :footer="null"
-    width="640px"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :show-footer="false"
+    :width="640"
     wrap-class-name="yaniv-editor-modal"
   >
     <div class="template-list">
@@ -33,7 +34,7 @@
         </div>
       </button>
     </div>
-  </a-modal>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
@@ -41,14 +42,15 @@
  * TemplateButton - 模板插入按钮
  * @description 支持从内置模板和自定义模板中选择并插入到编辑器
  */
-import { SnippetsOutlined, FileTextOutlined } from "@ant-design/icons-vue";
 import { computed, ref } from "vue";
 
 import { ToolbarGroup, ToolbarButton } from "@/components/base";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
+import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeDialog from "@/components/primitives/YeDialog.vue";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Modal as AModal } from "@/shared/antd";
+import { FileTextOutlined } from "@/shared/icons/FileTextOutlined";
+import { SnippetsOutlined } from "@/shared/icons/SnippetsOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 
 import { builtinTemplates } from "./templates";
@@ -57,7 +59,6 @@ import type { TemplateItem } from "./templates";
 import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
-const getOverlayContainer = useOverlayMountTarget();
 
 // ===== Props =====
 interface Props {
@@ -73,19 +74,20 @@ const props = withDefaults(defineProps<Props>(), {
 const editor = useYanivEditor(() => props.editor);
 const runCommand = createCommandRunner(editor);
 
-// ===== 状态 =====
 const templateModalOpen = ref(false);
+const dialogRef = ref<YeOverlayExpose | null>(null);
 
-// ===== 合并模板列表 =====
 const allTemplates = computed(() => [...builtinTemplates, ...props.customTemplates]);
 
-/**
- * 插入模板内容到编辑器
- */
 function insertTemplate(tpl: TemplateItem) {
-  // 不需要预处理空单元格：tableCell 的 schema 是 `block+`，ProseMirror 会自己补 paragraph
-  runCommand((chain) => chain.insertContent(tpl.content))();
-  templateModalOpen.value = false;
+  if (dialogRef.value) {
+    dialogRef.value.runCommandAndClose(() => {
+      runCommand((chain) => chain.insertContent(tpl.content))();
+    });
+  } else {
+    runCommand((chain) => chain.insertContent(tpl.content))();
+    templateModalOpen.value = false;
+  }
 }
 </script>
 

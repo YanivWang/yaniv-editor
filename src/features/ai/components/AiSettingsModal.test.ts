@@ -220,16 +220,15 @@ async function mountForm(): Promise<FormHarness> {
       await settle(4);
     },
     async pickOption(index: number, optionText: string) {
-      const selector = portal.querySelectorAll<HTMLElement>(".ant-select-selector")[index];
-      selector.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      const selector = portal.querySelectorAll<HTMLElement>('[role="combobox"]')[index];
       selector.click();
       await settle();
 
-      const option = [...portal.querySelectorAll<HTMLElement>(".ant-select-item-option")].find(
+      const option = [...portal.querySelectorAll<HTMLElement>('[role="option"]')].find(
         (el) => el.textContent?.trim() === optionText,
       );
       if (!option) {
-        const seen = [...portal.querySelectorAll(".ant-select-item-option")].map((el) =>
+        const seen = [...portal.querySelectorAll('[role="option"]')].map((el) =>
           el.textContent?.trim(),
         );
         throw new Error(`下拉里没有「${optionText}」，现有：${seen.join(" / ")}`);
@@ -238,7 +237,7 @@ async function mountForm(): Promise<FormHarness> {
       await settle();
     },
     selectedTexts: () =>
-      [...portal.querySelectorAll(".ant-select-selection-item")].map((el) =>
+      [...portal.querySelectorAll(".ye-select-trigger__value")].map((el) =>
         (el.textContent ?? "").trim(),
       ),
     saveDisabled: () =>
@@ -262,7 +261,9 @@ describe("AiSettingsModal 打开时的表单初始化", () => {
     expect(form.input("模型").value).toBe("seed-model");
     expect(form.selectedTexts()).toEqual(["DeepSeek", "本地存储（仅调试）"]);
     expect(form.input("API Key").value).toBe("sk-seed");
-    expect(form.portal.querySelector(".ant-switch")?.getAttribute("aria-checked")).toBe("false");
+    expect(form.portal.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe(
+      "false",
+    );
 
     // 改了却没保存就关掉，再打开必须回到已保存的值
     form.input("模型").value = "临时改的";

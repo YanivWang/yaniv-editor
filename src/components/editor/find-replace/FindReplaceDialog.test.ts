@@ -89,7 +89,7 @@ async function openPanel(): Promise<void> {
 }
 
 function inputs(): HTMLInputElement[] {
-  return [...document.querySelectorAll<HTMLInputElement>(".ant-modal input[type='text']")];
+  return [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="text"]')];
 }
 
 async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
@@ -182,7 +182,7 @@ describe("输入与扩展状态的同步", () => {
     await nextTick();
     expect(storage(target).resultIndex).toBeGreaterThan(0);
 
-    const checkbox = document.querySelector<HTMLInputElement>(".ant-modal input[type='checkbox']")!;
+    const checkbox = document.querySelector<HTMLElement>('[role="dialog"] [role="checkbox"]')!;
     checkbox.click();
     await nextTick();
     await nextTick();
@@ -268,7 +268,7 @@ describe("弹窗皮肤", () => {
     await mountDialog();
     await openPanel();
 
-    const wrap = document.querySelector(".ant-modal-wrap")!;
+    const wrap = document.querySelector(".ye-dialog-positioner")!;
     expect(wrap.className).toContain("yaniv-editor-modal");
     expect(wrap.className).not.toContain("yaniv-find-replace-modal");
   });
@@ -277,7 +277,7 @@ describe("弹窗皮肤", () => {
     await mountDialog("<p>甲</p>", "notion");
     await openPanel();
 
-    const wrap = document.querySelector(".ant-modal-wrap")!;
+    const wrap = document.querySelector(".ye-dialog-positioner")!;
     expect(wrap.className).toContain("yaniv-find-replace-modal");
   });
 });
@@ -289,7 +289,7 @@ describe("关闭", () => {
     await typeInto(inputs()[0], "乙");
     expect(storage(target).searchTerm).toBe("乙");
 
-    document.querySelector<HTMLElement>(".ant-modal-close")!.click();
+    document.querySelector<HTMLElement>(".ye-dialog-close")!.click();
     await nextTick();
     await nextTick();
 

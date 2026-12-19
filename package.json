@@ -133,12 +133,10 @@
     "reka-ui": "^2.10.5"
   },
   "peerDependencies": {
-    "@ant-design/icons-vue": "^7.0.1",
     "@tiptap/core": "^3.30.5",
     "@tiptap/pm": "^3.30.5",
     "@tiptap/starter-kit": "^3.30.5",
     "@tiptap/vue-3": "^3.30.5",
-    "ant-design-vue": "^4.2.6",
     "docx": "^9.0.0",
     "file-saver": "^2.0.0",
     "katex": ">=0.16.0 <0.19.0",
@@ -146,7 +144,6 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@ant-design/icons-vue": "^7.0.1",
     "@commitlint/cli": "^21.2.2",
     "@commitlint/config-conventional": "^21.2.2",
     "@eslint/js": "^9.39.5",
@@ -162,7 +159,6 @@
     "@vitejs/plugin-vue": "^6.0.8",
     "@vitest/coverage-v8": "4.1.11",
     "@vue/test-utils": "^2.4.6",
-    "ant-design-vue": "^4.2.6",
     "docx": "^9.7.1",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",

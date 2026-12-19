@@ -3,7 +3,7 @@
  * @description Full Editor public API types
  */
 import type { TemplateItem } from "@/components/editor/template/templates";
-import type { EditorAppearance, EditorColorMode } from "@/configs/editorConfig";
+import type { EditorAppearance, EditorColorMode, ShadcnColorFormat } from "@/configs/editorConfig";
 import type { MentionItem } from "@/extensions/mention";
 import type { AiProvider, AiStorageMode } from "@/features/ai/config/types";
 
@@ -92,6 +92,8 @@ export interface YanivEditorProps {
   preset?: EditorPreset;
   /** 视觉外观 */
   appearance?: EditorAppearance;
+  /** `appearance="shadcn"` 时消费宿主 CSS 变量的颜色格式，默认 `"css-color"` */
+  shadcnColorFormat?: ShadcnColorFormat;
   /** custom 外观的 CSS 变量（实例级，不污染全局） */
   customAppearanceVars?: Record<string, string>;
   /**

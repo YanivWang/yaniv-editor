@@ -82,7 +82,9 @@ function menuButton(title: string): HTMLButtonElement {
 }
 
 function previewSrc(): string | null {
-  return document.querySelector<HTMLVideoElement>(".ant-modal video")?.getAttribute("src") ?? null;
+  return (
+    document.querySelector<HTMLVideoElement>('[role="dialog"] video')?.getAttribute("src") ?? null
+  );
 }
 
 /** antd 的弹窗要经 Portal + 过渡才渲染出内容，一两个 tick 等不到 */
@@ -145,7 +147,7 @@ describe("预览", () => {
      * 只断言 `previewSrc()` 为 null 不够：弹窗里的 `<video>` 有 `v-if="currentVideoSrc"`，
      * 「弹窗开着但地址为空」同样拿不到元素——那样的断言分不出「没开」和「开了但空」。
      */
-    expect(document.querySelector(".ant-modal-wrap"), "弹窗不该被打开").toBeNull();
+    expect(document.querySelector('[role="dialog"]'), "弹窗不该被打开").toBeNull();
     expect(previewSrc()).toBeNull();
   });
 
@@ -155,11 +157,11 @@ describe("预览", () => {
     menuButton("预览").click();
     await waitFor(() => previewSrc() !== null, "预览弹窗");
 
-    const video = document.querySelector<HTMLVideoElement>(".ant-modal video")!;
+    const video = document.querySelector<HTMLVideoElement>('[role="dialog"] video')!;
     const pause = vi.spyOn(video, "pause");
     video.currentTime = 12;
 
-    const close = document.querySelector<HTMLElement>(".ant-modal-close")!;
+    const close = document.querySelector<HTMLElement>(".ye-dialog-close")!;
     close.click();
     await nextTick();
 

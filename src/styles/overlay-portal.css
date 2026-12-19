@@ -1,5 +1,5 @@
 /**
- * 编辑器浮层挂载点（BubbleMenu / teleport / Ant Design getPopupContainer 目标）
+ * 编辑器浮层挂载点（BubbleMenu / reka-ui Portal 目标）
  * 位于 .yaniv-editor 内，继承 --ye-z-* token，禁止挂 document.body。
  */
 
@@ -26,35 +26,35 @@
   z-index: var(--ye-z-floating-menu);
 }
 
-/* Ant Design 浮层（挂到 portal 后需显式 token，否则走 antd 默认全局层级） */
-.yaniv-editor__overlay-portal .ant-dropdown,
-.yaniv-editor__overlay-portal .ant-select-dropdown,
+/* 无头浮层（挂到 portal 后统一消费派生 --ye-z-* token） */
+.yaniv-editor__overlay-portal .ye-dropdown-content,
+.yaniv-editor__overlay-portal .ye-select-content,
 .yaniv-editor__overlay-portal .ye-dropdown-overlay {
-  z-index: var(--ye-z-dropdown) !important;
+  z-index: var(--ye-z-dropdown);
 }
 
-.yaniv-editor__overlay-portal .ant-popover,
+.yaniv-editor__overlay-portal .ye-popover-content,
 .yaniv-editor__overlay-portal .ye-color-picker-popover,
 .yaniv-editor__overlay-portal .ai-suggestion-popover,
 .yaniv-editor__overlay-portal .custom-ai-popover {
-  z-index: var(--ye-z-picker-menu) !important;
+  z-index: var(--ye-z-popover);
 }
 
-.yaniv-editor__overlay-portal .ant-modal-root,
-.yaniv-editor__overlay-portal .ant-modal-wrap,
+.yaniv-editor__overlay-portal .ye-dialog-overlay,
+.yaniv-editor__overlay-portal .ye-dialog-positioner,
 .yaniv-editor__overlay-portal .yaniv-editor-modal {
-  z-index: var(--ye-z-modal) !important;
+  z-index: var(--ye-z-modal);
 }
 
-.yaniv-editor__overlay-portal .ant-tooltip {
-  z-index: var(--ye-z-tooltip) !important;
+.yaniv-editor__overlay-portal .ye-tooltip-content {
+  z-index: var(--ye-z-tooltip);
 }
 
 .yaniv-editor__overlay-portal .drag-handle-menu {
   z-index: var(--ye-z-drag-menu);
 }
 
-/* 自建 toast / notice（替代 antd 静态 message / notification） */
+/* 实例作用域 toast / notice */
 .yaniv-editor__overlay-portal > .ye-overlay-toast-host,
 .yaniv-editor__overlay-portal > .ye-overlay-notice-host {
   position: fixed;

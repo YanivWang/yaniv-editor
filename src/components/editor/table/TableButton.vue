@@ -1,10 +1,10 @@
 <template>
   <ToolbarGroup>
-    <Popover
+    <YePopover
+      ref="popoverRef"
       v-model:open="tableDropdownOpen"
-      trigger="click"
       placement="bottomLeft"
-      :get-popup-container="getPopupContainer"
+      :trap-open-focus="false"
     >
       <template #content>
         <div class="table-insert-panel">
@@ -35,9 +35,7 @@
           </div>
           <div class="attrs">
             <div class="attr-row">
-              <a-checkbox v-model:checked="tableWithHeader">{{
-                t("editor.includeHeader")
-              }}</a-checkbox>
+              <YeCheckbox v-model="tableWithHeader">{{ t("editor.includeHeader") }}</YeCheckbox>
             </div>
 
             <!-- 表格操作工具栏 -->
@@ -91,23 +89,20 @@
               </div>
             </div>
 
-            <a-button
-              type="primary"
+            <YeButton
+              variant="primary"
               danger
               block
               :disabled="!editor?.isActive('table')"
-              @click="
-                deleteTable();
-                tableDropdownOpen = false;
-              "
-              >{{ t("editor.deleteTable") }}</a-button
+              @click="onDeleteTableClick"
+              >{{ t("editor.deleteTable") }}</YeButton
             >
           </div>
         </div>
       </template>
 
       <ToolbarButton :icon="TableOutlined" :title="t('editor.insertTable')" />
-    </Popover>
+    </YePopover>
   </ToolbarGroup>
 </template>
 
@@ -116,31 +111,30 @@
  * TableButton - 表格按钮组件
  * @description 提供表格插入面板，支持自定义行列与表头，以及删除表格功能
  */
-import {
-  TableOutlined,
-  InsertRowAboveOutlined,
-  InsertRowBelowOutlined,
-  InsertRowLeftOutlined,
-  InsertRowRightOutlined,
-  DeleteRowOutlined,
-  DeleteColumnOutlined,
-  MergeCellsOutlined,
-  SplitCellsOutlined,
-} from "@ant-design/icons-vue";
 import { computed, ref } from "vue";
 
 import { ToolbarGroup, ToolbarButton } from "@/components/base";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
+import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeButton from "@/components/primitives/YeButton.vue";
+import YeCheckbox from "@/components/primitives/YeCheckbox.vue";
+import YePopover from "@/components/primitives/YePopover.vue";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Button as AButton, Checkbox as ACheckbox, Popover } from "@/shared/antd";
+import { DeleteColumnOutlined } from "@/shared/icons/DeleteColumnOutlined";
+import { DeleteRowOutlined } from "@/shared/icons/DeleteRowOutlined";
+import { InsertRowAboveOutlined } from "@/shared/icons/InsertRowAboveOutlined";
+import { InsertRowBelowOutlined } from "@/shared/icons/InsertRowBelowOutlined";
+import { InsertRowLeftOutlined } from "@/shared/icons/InsertRowLeftOutlined";
+import { InsertRowRightOutlined } from "@/shared/icons/InsertRowRightOutlined";
+import { MergeCellsOutlined } from "@/shared/icons/MergeCellsOutlined";
+import { SplitCellsOutlined } from "@/shared/icons/SplitCellsOutlined";
+import { TableOutlined } from "@/shared/icons/TableOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 
 import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
-const getPopupContainer = useOverlayMountTarget();
 
 // ===== Props =====
 interface Props {
@@ -241,6 +235,7 @@ const cellTools = computed(() => [
 
 // ===== 响应式状态 =====
 const tableDropdownOpen = ref(false);
+const popoverRef = ref<YeOverlayExpose | null>(null);
 const tableWithHeader = ref(true);
 const gridRows = 10;
 const gridCols = 10;
@@ -272,10 +267,29 @@ function resetGridHover() {
 function applyCreateTable(rows: number, cols: number) {
   const r = Math.max(1, Number(rows));
   const c = Math.max(1, Number(cols));
-  runCommand((chain) =>
-    chain.insertTable({ rows: r, cols: c, withHeaderRow: tableWithHeader.value }),
-  )();
-  tableDropdownOpen.value = false;
+  if (popoverRef.value) {
+    popoverRef.value.runCommandAndClose(() => {
+      runCommand((chain) =>
+        chain.insertTable({ rows: r, cols: c, withHeaderRow: tableWithHeader.value }),
+      )();
+    });
+  } else {
+    runCommand((chain) =>
+      chain.insertTable({ rows: r, cols: c, withHeaderRow: tableWithHeader.value }),
+    )();
+    tableDropdownOpen.value = false;
+  }
+}
+
+function onDeleteTableClick() {
+  if (popoverRef.value) {
+    popoverRef.value.runCommandAndClose(() => {
+      deleteTable();
+    });
+  } else {
+    deleteTable();
+    tableDropdownOpen.value = false;
+  }
 }
 
 /**

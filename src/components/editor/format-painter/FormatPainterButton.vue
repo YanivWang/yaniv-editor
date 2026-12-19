@@ -15,7 +15,6 @@
  * @description 可复用的格式刷按钮组件，提供格式采样和应用功能
  * 支持单击单次模式和双击连续模式
  */
-import { FormatPainterOutlined } from "@ant-design/icons-vue";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 
 import { ToolbarButton } from "@/components/base";
@@ -23,6 +22,7 @@ import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import type { FormatPainterStorage } from "@/extensions/formatPainter";
+import { FormatPainterOutlined } from "@/shared/icons/FormatPainterOutlined";
 
 import type { Editor } from "@tiptap/vue-3";
 

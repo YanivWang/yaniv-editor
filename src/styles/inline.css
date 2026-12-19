@@ -14,6 +14,7 @@
 
 /* Base editor and content primitives. */
 @import "./base.css";
+@import "./primitives.css";
 
 /* Toolbar primitives used by inline controls. */
 @import "./toolbar.css";
@@ -30,6 +31,8 @@
 
 /* Inline content area typography and focus reset. */
 @import "./inline-content.css";
+@import "../appearance/styles/inline-appearances.css";
+@import "../appearance/styles/shadcn.css";
 
 /* Inline shell + toolbar layout (YanivInlineEditor). */
 .yaniv-inline-editor {

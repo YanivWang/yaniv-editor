@@ -206,6 +206,7 @@ export const zhCN: TiptapLocale = {
     officePasteImageTitle: "检测到来自 Office/WPS 的含图粘贴",
     officePasteImageBody:
       "内联图片已替换为占位符，并尽可能保留 HTML 样式。若要嵌入原图，请通过「插入图片」上传，或粘贴图片更少的内容后再试。",
+    officePasteImageBatchHint: "本次会话已合并 {count} 次含本地图片的粘贴提示。",
     officePasteImagePlaceholder: "[图片将由文档 HTML 带入]",
 
     enterValidLink: "请输入有效的链接地址",
@@ -265,6 +266,9 @@ export const zhCN: TiptapLocale = {
     aiPromptPlaceholder: "请输入 AI 指令，例如：优化这段文字、翻译成英文...",
     customAiCommand: "自定义 AI 指令",
     execute: "执行",
+    confirm: "确定",
+    close: "关闭",
+    clearInput: "清空输入",
     cancel: "取消",
     reject: "拒绝",
     accept: "接受",

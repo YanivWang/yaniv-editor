@@ -45,9 +45,8 @@ export default defineConfig({
           if (id.includes("/vue/") || id.includes("/@vue/")) {
             return "vendor-vue";
           }
-          // ant-design-vue submodules have circular deps; splitting them breaks runtime init.
-          if (id.includes("/ant-design-vue/") || id.includes("/@ant-design/")) {
-            return "vendor-antd";
+          if (id.includes("/reka-ui/") || id.includes("/@floating-ui/")) {
+            return "vendor-ui";
           }
 
           return "vendor-misc";

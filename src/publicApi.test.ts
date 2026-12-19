@@ -37,8 +37,10 @@ describe("公开 API 表面", () => {
         "applyGatesToToolbarConfig",
         "applyPhaseTransition",
         "buildExtensions",
+        "clearCustomAppearanceInlineVars",
         "computeSessionKey",
         "createI18n",
+        "detectHostScopeColorMode",
         "editorAppearanceInjectionKey",
         "ensureLocalesLoaded",
         "findLinkHrefInSelection",
@@ -76,6 +78,7 @@ describe("公开 API 表面", () => {
         "useResolvedColorMode",
         "useRovingTabindex",
         "useYanivEditor",
+        "watchHostScopeColorMode",
         "watchSystemColorMode",
       ]
     `);

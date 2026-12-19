@@ -9,64 +9,71 @@
   </ToolbarGroup>
 
   <!-- 导入 Word 文件（拖拽上传） -->
-  <a-modal
+  <YeDialog
     v-model:open="importModalOpen"
     :title="t('editor.importWord')"
-    :footer="null"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :show-footer="false"
     wrap-class-name="yaniv-editor-modal"
   >
-    <a-upload-dragger
-      :show-upload-list="false"
-      :custom-request="handleImport"
+    <YeUploadDropzone
       accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       :disabled="importing"
+      :aria-label="t('editor.importWord')"
+      @select-file="handleImport"
     >
-      <p class="ant-upload-drag-icon">
+      <p class="ye-upload-dropzone__icon">
         <InboxOutlined />
       </p>
-      <p class="ant-upload-text">{{ t("editor.clickOrDragUploadWord") }}</p>
-      <p class="ant-upload-hint">{{ t("editor.onlySupportDocx") }}</p>
-    </a-upload-dragger>
-    <div v-if="importing" style="margin-top: 12px; color: #999; text-align: center">
+      <p class="ye-upload-dropzone__text">{{ t("editor.clickOrDragUploadWord") }}</p>
+      <p class="ye-upload-dropzone__hint">{{ t("editor.onlySupportDocx") }}</p>
+    </YeUploadDropzone>
+    <div
+      v-if="importing"
+      style="margin-top: 12px; color: var(--ye-text-secondary); text-align: center"
+    >
       {{ t("editor.importing") }}
     </div>
-  </a-modal>
+  </YeDialog>
 
   <!-- 覆盖确认：导入会替换整个文档，当前内容全部丢失 -->
-  <a-modal
+  <YeDialog
     v-model:open="replaceConfirmOpen"
     :title="t('editor.importWordReplaceTitle')"
+    :close-label="t('editor.close')"
     :ok-text="t('editor.importWordReplaceConfirm')"
     :cancel-text="t('editor.cancel')"
-    :ok-button-props="{ danger: true }"
-    :get-container="getOverlayContainer"
+    :ok-danger="true"
     wrap-class-name="yaniv-editor-modal"
     @ok="confirmReplaceImport"
     @cancel="cancelReplaceImport"
   >
     {{ t("editor.importWordReplaceHint") }}
-  </a-modal>
+  </YeDialog>
 
   <!-- 导出文件名输入框 -->
-  <a-modal
+  <YeDialog
     v-model:open="exportModalOpen"
     :title="t('editor.exportWord')"
-    :ok-button-props="{ disabled: exporting }"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :ok-disabled="exporting"
     wrap-class-name="yaniv-editor-modal"
     @ok="doExport"
   >
-    <a-input
-      v-model:value="exportFilename"
+    <YeInput
+      v-model="exportFilename"
       :placeholder="t('editor.exportFilenamePlaceholder')"
+      :aria-label="t('editor.exportWord')"
       :disabled="exporting"
-      @keyup.enter="doExport"
+      @press-enter="doExport"
     />
-    <div v-if="exporting" style="margin-top: 12px; color: #999; text-align: center">
+    <div
+      v-if="exporting"
+      style="margin-top: 12px; color: var(--ye-text-secondary); text-align: center"
+    >
       {{ t("editor.exporting") }}
     </div>
-  </a-modal>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
@@ -74,27 +81,25 @@
  * WordButton - Word 导入/导出按钮组件
  * @description 支持 .docx 文件的导入和导出
  */
-import {
-  FileWordOutlined,
-  ImportOutlined,
-  ExportOutlined,
-  InboxOutlined,
-} from "@ant-design/icons-vue";
 import { computed, ref } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
+import YeDialog from "@/components/primitives/YeDialog.vue";
+import YeInput from "@/components/primitives/YeInput.vue";
+import YeUploadDropzone from "@/components/primitives/YeUploadDropzone.vue";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Input as AInput, Modal as AModal, UploadDragger as AUploadDragger } from "@/shared/antd";
+import { ExportOutlined } from "@/shared/icons/ExportOutlined";
+import { FileWordOutlined } from "@/shared/icons/FileWordOutlined";
+import { ImportOutlined } from "@/shared/icons/ImportOutlined";
+import { InboxOutlined } from "@/shared/icons/InboxOutlined";
 import { isOptionalPeerMissingError } from "@/utils/optionalPeer";
 
 import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
-const getOverlayContainer = useOverlayMountTarget();
 const feedback = useOverlayFeedback();
 
 // ===== Props =====
@@ -118,12 +123,7 @@ const exporting = ref(false);
  * 文档非空时先确认——空文档没什么可覆盖的，直接导入，不打断用户。
  */
 const replaceConfirmOpen = ref(false);
-type PendingImport = {
-  file: File;
-  onSuccess?: (body: unknown) => void;
-  onError?: (error: unknown) => void;
-};
-let pendingImport: PendingImport | null = null;
+let pendingImportFile: File | null = null;
 
 /** `props.editor` 是 @tiptap/vue-3 的 Editor，而 useYanivEditor 交出的是 core 的（同 FormatPainterButton） */
 type BoundEditor = NonNullable<typeof editor.value>;
@@ -134,17 +134,14 @@ function documentHasContent(e: BoundEditor): boolean {
 
 function confirmReplaceImport() {
   replaceConfirmOpen.value = false;
-  const pending = pendingImport;
-  pendingImport = null;
-  if (pending) void runImport(pending);
+  const file = pendingImportFile;
+  pendingImportFile = null;
+  if (file) void runImport(file);
 }
 
 function cancelReplaceImport() {
   replaceConfirmOpen.value = false;
-  const pending = pendingImport;
-  pendingImport = null;
-  // 让 antd 的上传项落到「失败」而不是永远转圈
-  pending?.onError?.(new Error("import cancelled"));
+  pendingImportFile = null;
 }
 
 // ===== 菜单项 =====
@@ -169,17 +166,16 @@ const menuItems = computed<MenuItemConfig[]>(() => [
 ]);
 
 /** 真正执行导入（已确认或无需确认） */
-async function runImport(pending: PendingImport) {
+async function runImport(file: File) {
   const e = editor.value;
   if (!e) return;
 
   importing.value = true;
   try {
     const { importWordFile } = await import("./wordImport");
-    await importWordFile(e, pending.file);
+    await importWordFile(e, file);
     importModalOpen.value = false;
     feedback.toast(t("messages.wordImportSuccess"), "success");
-    pending.onSuccess?.({});
   } catch (err) {
     console.error("[WordButton] Import failed:", err);
     if (isOptionalPeerMissingError(err)) {
@@ -187,7 +183,6 @@ async function runImport(pending: PendingImport) {
     } else {
       feedback.toast(t("messages.wordImportFailed"), "error");
     }
-    pending.onError?.(err);
   } finally {
     importing.value = false;
   }
@@ -198,18 +193,16 @@ async function runImport(pending: PendingImport) {
  *
  * 文档非空时先弹确认：导入是 `setContent`，会把当前内容整份换掉。
  */
-async function handleImport(options: any) {
-  const { file, onSuccess, onError } = options || {};
+async function handleImport(file: File) {
   const e = editor.value;
   if (!e) return;
 
-  const pending: PendingImport = { file: file as File, onSuccess, onError };
   if (documentHasContent(e)) {
-    pendingImport = pending;
+    pendingImportFile = file;
     replaceConfirmOpen.value = true;
     return;
   }
-  await runImport(pending);
+  await runImport(file);
 }
 
 /**

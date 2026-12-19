@@ -120,7 +120,7 @@ describe("扫描器自检", () => {
   });
 
   test("抓到普通 .css 里作为后代出现的 :deep()", () => {
-    expect(findMisscopedPseudos("a.css", ".btn :deep(.anticon) { font-size: 13px; }")).toHaveLength(
+    expect(findMisscopedPseudos("a.css", ".btn :deep(.ye-icon) { font-size: 13px; }")).toHaveLength(
       1,
     );
   });

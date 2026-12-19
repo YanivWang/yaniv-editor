@@ -14,6 +14,10 @@ export type HeadingValue = "paragraph" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
 
 export type AlignValue = "left" | "center" | "right" | "justify";
 
+export interface DropdownSelectInfo {
+  key: string | number;
+}
+
 export interface MenuItemConfig {
   key: string;
   type?: "divider";

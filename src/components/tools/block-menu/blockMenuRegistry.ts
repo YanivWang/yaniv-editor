@@ -1,24 +1,21 @@
-import {
-  CheckSquareOutlined,
-  CodeOutlined,
-  ColumnWidthOutlined,
-  FileTextOutlined,
-  FontSizeOutlined,
-  FunctionOutlined,
-  InfoCircleOutlined,
-  LineOutlined,
-  LinkOutlined,
-  MinusOutlined,
-  OrderedListOutlined,
-  PictureOutlined,
-  RightOutlined,
-  TableOutlined,
-  UnorderedListOutlined,
-  UserOutlined,
-  VideoCameraOutlined,
-} from "@ant-design/icons-vue";
-
 import type { ExtensionGates } from "@/core/runtime/types";
+import { CheckSquareOutlined } from "@/shared/icons/CheckSquareOutlined";
+import { CodeOutlined } from "@/shared/icons/CodeOutlined";
+import { ColumnWidthOutlined } from "@/shared/icons/ColumnWidthOutlined";
+import { FileTextOutlined } from "@/shared/icons/FileTextOutlined";
+import { FontSizeOutlined } from "@/shared/icons/FontSizeOutlined";
+import { FunctionOutlined } from "@/shared/icons/FunctionOutlined";
+import { InfoCircleOutlined } from "@/shared/icons/InfoCircleOutlined";
+import { LineOutlined } from "@/shared/icons/LineOutlined";
+import { LinkOutlined } from "@/shared/icons/LinkOutlined";
+import { MinusOutlined } from "@/shared/icons/MinusOutlined";
+import { OrderedListOutlined } from "@/shared/icons/OrderedListOutlined";
+import { PictureOutlined } from "@/shared/icons/PictureOutlined";
+import { RightOutlined } from "@/shared/icons/RightOutlined";
+import { TableOutlined } from "@/shared/icons/TableOutlined";
+import { UnorderedListOutlined } from "@/shared/icons/UnorderedListOutlined";
+import { UserOutlined } from "@/shared/icons/UserOutlined";
+import { VideoCameraOutlined } from "@/shared/icons/VideoCameraOutlined";
 
 import type { BlockMenuGroupDef, BlockMenuGroupId, BlockMenuItemId } from "./types";
 import type { Schema } from "@tiptap/pm/model";

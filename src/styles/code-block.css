@@ -112,24 +112,15 @@
 
 .code-block-language-badge__select {
   min-width: 120px;
-}
-
-.code-block-language-badge__select.ant-select .ant-select-selector {
-  height: 26px !important;
-  min-height: 26px;
-  padding: 0 8px !important;
+  height: 26px;
+  padding: 0 8px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.92) !important;
-  background: rgba(0, 0, 0, 0.5) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: rgb(255 255 255 / 92%);
+  background: rgb(0 0 0 / 50%);
+  border: 1px solid rgb(255 255 255 / 22%);
   border-radius: 4px;
 }
 
-.code-block-language-badge__select.ant-select .ant-select-selection-item {
-  line-height: 24px !important;
-  color: rgba(255, 255, 255, 0.92) !important;
-}
-
-.code-block-language-badge__select.ant-select .ant-select-arrow {
-  color: rgba(255, 255, 255, 0.7);
+.code-block-language-badge__select .ye-select-trigger__arrow {
+  color: rgb(255 255 255 / 70%);
 }

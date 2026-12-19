@@ -20,12 +20,13 @@
  * UndoRedoButton - 撤销/重做按钮组件
  * @description 可复用的撤销/重做按钮组件，提供撤销和重做功能
  */
-import { UndoOutlined, RedoOutlined } from "@ant-design/icons-vue";
 import { onBeforeUnmount, ref, watch } from "vue";
 
 import { ToolbarButton, ToolbarGroup } from "@/components/base";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { RedoOutlined } from "@/shared/icons/RedoOutlined";
+import { UndoOutlined } from "@/shared/icons/UndoOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 
 import type { Editor } from "@tiptap/vue-3";

@@ -1,0 +1,831 @@
+/**
+ * Yaniv Editor Headless Primitives Styles (`reka-ui` wrappers)
+ *
+ * 100% 基于 `--ye-*` 设计 token，零外部组件库样式依赖。
+ * 间距严格使用既有阶梯（0 / 1 / 2 / 4 / 6 / 8 / 10 / 12 / 14 / 16 / 24px）。
+ */
+
+/* 本地 Portal 兜底挂载锚点（仅在脱离 EditorShell 且未传 portalTarget 时启用） */
+.ye-local-portal-host {
+  display: contents;
+}
+
+/* 屏幕阅读器可见、视觉隐藏（用于无可见描述弹窗的 DialogDescription 等） */
+.ye-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* ========== YeButton ========== */
+.ye-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ye-text);
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+  user-select: none;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+  transition:
+    background-color var(--ye-transition-fast),
+    border-color var(--ye-transition-fast),
+    color var(--ye-transition-fast),
+    opacity var(--ye-transition-fast);
+}
+
+.ye-btn:hover:not(:disabled) {
+  background: var(--ye-bg-hover);
+  border-color: var(--ye-border-hover);
+}
+
+.ye-btn:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
+}
+
+.ye-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ye-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.ye-btn--icon {
+  width: 32px;
+  padding: 0;
+}
+
+.ye-btn--icon.ye-btn--sm {
+  width: 28px;
+  padding: 0;
+}
+
+.ye-btn--primary {
+  color: var(--ye-primary-foreground);
+  background: var(--ye-primary);
+  border-color: var(--ye-primary);
+}
+
+.ye-btn--primary:hover:not(:disabled) {
+  color: var(--ye-primary-foreground);
+  background: var(--ye-primary-hover);
+  border-color: var(--ye-primary-hover);
+}
+
+.ye-btn--text,
+.ye-btn--ghost {
+  color: var(--ye-text);
+  background: transparent;
+  border-color: transparent;
+}
+
+.ye-btn--text:hover:not(:disabled),
+.ye-btn--ghost:hover:not(:disabled) {
+  background: var(--ye-toolbar-btn-hover);
+  border-color: transparent;
+}
+
+.ye-btn--danger {
+  color: var(--ye-danger);
+  background: var(--ye-bg);
+  border-color: var(--ye-danger);
+}
+
+.ye-btn--danger:hover:not(:disabled) {
+  color: #ffffff;
+  background: var(--ye-danger);
+  border-color: var(--ye-danger);
+}
+
+.ye-btn--danger.ye-btn--primary {
+  color: #ffffff;
+  background: var(--ye-danger);
+  border-color: var(--ye-danger);
+}
+
+.ye-btn--danger.ye-btn--primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.ye-btn--block {
+  width: 100%;
+}
+
+/* ========== YeTooltip ========== */
+.ye-tooltip-content {
+  z-index: var(--ye-z-tooltip, 1080);
+  max-width: 260px;
+  padding: 6px 10px;
+  font-family: var(--ye-font-family);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ffffff;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  background: rgb(24 24 27 / 92%);
+  border-radius: var(--ye-radius-sm);
+  box-shadow: var(--ye-shadow-md);
+}
+
+[data-color-mode="dark"] .ye-tooltip-content {
+  color: #f5f5f5;
+  background: rgb(38 38 42 / 96%);
+  border: 1px solid var(--ye-border);
+}
+
+/* ========== YePopover ========== */
+.ye-popover-content {
+  z-index: var(--ye-z-popover, 1075);
+  box-sizing: border-box;
+  padding: 12px;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-bubble-shadow);
+}
+
+.ye-popover-content:focus {
+  outline: none;
+}
+
+/* ========== YeDialog / Modal ========== */
+.ye-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ye-z-modal, 1060);
+  background: rgb(0 0 0 / 45%);
+}
+
+.ye-dialog-positioner {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ye-z-modal, 1060);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.ye-dialog-positioner--modal {
+  pointer-events: auto;
+}
+
+.ye-dialog-content {
+  position: relative;
+  z-index: var(--ye-z-modal, 1060);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  padding: 16px 24px;
+  font-family: var(--ye-font-family);
+  font-size: 14px;
+  color: var(--ye-text);
+  pointer-events: auto;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-lg);
+  box-shadow: var(--ye-bubble-shadow);
+}
+
+.ye-dialog-content:focus {
+  outline: none;
+}
+
+.ye-dialog-content--non-modal {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  margin: 0;
+}
+
+.ye-dialog-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+
+.ye-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ye-text);
+}
+
+.ye-dialog-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--ye-text-secondary);
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--ye-radius-sm);
+  transition:
+    background-color var(--ye-transition-fast),
+    color var(--ye-transition-fast);
+}
+
+.ye-dialog-close:hover {
+  color: var(--ye-text);
+  background: var(--ye-bg-hover);
+}
+
+.ye-dialog-close:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
+}
+
+.ye-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  line-height: 1.6;
+  color: var(--ye-text);
+}
+
+.ye-dialog-description {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ye-text-secondary);
+}
+
+.ye-dialog-footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 16px;
+}
+
+/* ========== YeInput & YeTextarea ========== */
+.ye-input-wrap {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+  transition: border-color var(--ye-transition-fast);
+}
+
+.ye-input-wrap:hover:not(.is-disabled) {
+  border-color: var(--ye-border-hover);
+}
+
+.ye-input-wrap:focus-within:not(.is-disabled) {
+  border-color: var(--ye-primary);
+  box-shadow: 0 0 0 2px var(--ye-primary-light);
+}
+
+.ye-input-wrap.is-disabled {
+  cursor: not-allowed;
+  background: var(--ye-bg-secondary);
+  opacity: 0.65;
+}
+
+.ye-input-wrap--sm {
+  min-height: 28px;
+  padding: 0 8px;
+}
+
+.ye-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0;
+  font: inherit;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ye-text);
+  appearance: none;
+  outline: none;
+  background: transparent;
+  border: none;
+}
+
+.ye-input::placeholder,
+.ye-textarea::placeholder {
+  color: var(--ye-placeholder-color);
+}
+
+.ye-input:disabled {
+  cursor: not-allowed;
+}
+
+.ye-input-clear {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--ye-text-muted);
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+}
+
+.ye-input-clear:hover {
+  color: var(--ye-text);
+}
+
+.ye-textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ye-text);
+  resize: vertical;
+  outline: none;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+  transition: border-color var(--ye-transition-fast);
+}
+
+.ye-textarea:hover:not(:disabled) {
+  border-color: var(--ye-border-hover);
+}
+
+.ye-textarea:focus:not(:disabled) {
+  border-color: var(--ye-primary);
+  box-shadow: 0 0 0 2px var(--ye-primary-light);
+}
+
+.ye-textarea:disabled {
+  cursor: not-allowed;
+  background: var(--ye-bg-secondary);
+  opacity: 0.65;
+}
+
+/* ========== YeSelect ========== */
+.ye-select-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ye-text);
+  text-align: left;
+  appearance: none;
+  cursor: pointer;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+  transition:
+    border-color var(--ye-transition-fast),
+    background-color var(--ye-transition-fast);
+}
+
+.ye-select-trigger:hover:not(:disabled) {
+  border-color: var(--ye-border-hover);
+}
+
+.ye-select-trigger:focus-visible {
+  outline: 2px solid var(--ye-primary-light);
+  border-color: var(--ye-primary);
+}
+
+.ye-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ye-select-trigger--sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.ye-select-trigger__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ye-select-trigger__arrow {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--ye-text-secondary);
+}
+
+.ye-select-content {
+  z-index: var(--ye-z-dropdown, 1070);
+  box-sizing: border-box;
+  min-width: var(--reka-select-trigger-width, 140px);
+  max-height: 300px;
+  padding: 4px;
+  overflow-y: auto;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-toolbar-dropdown-shadow);
+}
+
+.ye-select-item {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ye-text);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  border-radius: var(--ye-radius-sm);
+}
+
+.ye-select-item[data-highlighted] {
+  background: var(--ye-bg-hover);
+}
+
+.ye-select-item[data-state="checked"] {
+  font-weight: 500;
+  color: var(--ye-primary);
+  background: var(--ye-primary-light);
+}
+
+.ye-select-item[data-disabled] {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.ye-select-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ye-select-item__desc {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ye-text-muted);
+}
+
+.ye-select-item__check {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ye-primary);
+}
+
+/* ========== YeCheckbox ========== */
+.ye-checkbox-label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ye-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ye-checkbox-label.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ye-checkbox-root {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--ye-primary-foreground);
+  appearance: none;
+  cursor: inherit;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border-hover);
+  border-radius: 4px;
+  transition:
+    background-color var(--ye-transition-fast),
+    border-color var(--ye-transition-fast);
+}
+
+.ye-checkbox-root[data-state="checked"] {
+  background: var(--ye-primary);
+  border-color: var(--ye-primary);
+}
+
+.ye-checkbox-root:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
+}
+
+.ye-checkbox-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* ========== YeSwitch ========== */
+.ye-switch-root {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  appearance: none;
+  cursor: pointer;
+  background: var(--ye-border-hover);
+  border: none;
+  border-radius: 999px;
+  transition: background-color var(--ye-transition-normal);
+}
+
+.ye-switch-root[data-state="checked"] {
+  background: var(--ye-primary);
+}
+
+.ye-switch-root:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 2px;
+}
+
+.ye-switch-root:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ye-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform var(--ye-transition-normal);
+}
+
+.ye-switch-thumb[data-state="checked"] {
+  background: var(--ye-primary-foreground);
+  transform: translateX(16px);
+}
+
+/* ========== YeSegmented ========== */
+.ye-segmented {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  background: var(--ye-bg-secondary);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+}
+
+.ye-segmented__item {
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ye-text-secondary);
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--ye-radius-sm) - 1px);
+  transition:
+    background-color var(--ye-transition-fast),
+    color var(--ye-transition-fast),
+    box-shadow var(--ye-transition-fast);
+}
+
+.ye-segmented__item:hover:not(:disabled) {
+  color: var(--ye-text);
+}
+
+.ye-segmented__item.is-active {
+  color: var(--ye-text);
+  background: var(--ye-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.ye-segmented__item:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: -1px;
+}
+
+.ye-segmented__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ========== YeUploadDropzone ========== */
+.ye-upload-dropzone {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 24px 16px;
+  font: inherit;
+  color: var(--ye-text);
+  text-align: center;
+  appearance: none;
+  cursor: pointer;
+  background: var(--ye-bg-secondary);
+  border: 1px dashed var(--ye-border-hover);
+  border-radius: var(--ye-radius-md);
+  transition:
+    border-color var(--ye-transition-fast),
+    background-color var(--ye-transition-fast);
+}
+
+.ye-upload-dropzone:hover:not(:disabled),
+.ye-upload-dropzone.is-dragover:not(:disabled) {
+  background: var(--ye-primary-light);
+  border-color: var(--ye-primary);
+}
+
+.ye-upload-dropzone:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 2px;
+}
+
+.ye-upload-dropzone:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ye-upload-dropzone__input {
+  display: none;
+}
+
+.ye-upload-dropzone__icon {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1;
+  color: var(--ye-primary);
+}
+
+.ye-upload-dropzone__text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ye-text);
+}
+
+.ye-upload-dropzone__hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ye-text-secondary);
+}
+
+/* ========== DropdownMenu (reka-ui DropdownMenuContent / Item / Sub) ========== */
+.ye-dropdown-content {
+  z-index: var(--ye-z-dropdown, 1070);
+  box-sizing: border-box;
+  min-width: 160px;
+  max-height: 360px;
+  padding: 4px;
+  overflow-y: auto;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-toolbar-dropdown-shadow);
+}
+
+.ye-dropdown-content:focus {
+  outline: none;
+}
+
+.ye-dropdown-item {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ye-text);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
+}
+
+.ye-dropdown-item[data-highlighted]:not([data-disabled]) {
+  background: var(--ye-bg-hover);
+}
+
+.ye-dropdown-item.is-selected {
+  font-weight: 500;
+  color: var(--ye-primary);
+  background: var(--ye-primary-light);
+}
+
+.ye-dropdown-item.is-selected[data-highlighted]:not([data-disabled]) {
+  background: var(--ye-primary-light);
+}
+
+.ye-dropdown-item.is-danger {
+  color: var(--ye-danger);
+}
+
+.ye-dropdown-item.is-danger[data-highlighted]:not([data-disabled]) {
+  color: var(--ye-danger);
+  background: var(--ye-danger-bg);
+}
+
+.ye-dropdown-item[data-disabled] {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.ye-dropdown-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--ye-border);
+}

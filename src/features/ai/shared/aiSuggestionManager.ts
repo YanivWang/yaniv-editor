@@ -620,11 +620,9 @@ class AiSuggestionManager {
     const isCustom = this.mode === "custom";
     // 晚绑定：读的是**调用时**的解析器，而不是挂载那一刻的快照
     const translate = (key: string) => this.getLocaleText(key);
-    const getPopupContainer = () => overlayPortal;
 
     // 弹层跑在独立 app 里，继承不到 EditorShell 的 provide。
-    // 依赖显式作为 prop 传入 —— 不伪造 provide(editorLocaleKey)：
-    // 那样 locale / messages 只能填假值，任何读它们的组件都会拿到错的实例语言。
+    // 显式传入当前实例已连接的 overlayPortal 与实例级 translate，对齐双模安全 Portal 契约。
     this.popoverApp = createApp({
       render: () => {
         if (isCustom) {
@@ -636,7 +634,7 @@ class AiSuggestionManager {
             isStreaming: this.isStreamingRef.value,
             isExecuting: this.isExecutingRef.value,
             position,
-            getPopupContainer,
+            portalTarget: overlayPortal,
             "onUpdate:visible": (val: boolean) => {
               this.visibleRef.value = val;
             },
@@ -657,7 +655,7 @@ class AiSuggestionManager {
           suggestedText: this.suggestedTextRef.value,
           isStreaming: this.isStreamingRef.value,
           position,
-          getPopupContainer,
+          portalTarget: overlayPortal,
           "onUpdate:visible": (val: boolean) => {
             this.visibleRef.value = val;
           },

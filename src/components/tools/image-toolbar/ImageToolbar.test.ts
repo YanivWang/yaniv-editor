@@ -185,11 +185,11 @@ describe("预览与删除", () => {
     menuButton("预览").click();
     for (let attempt = 0; attempt < 60; attempt += 1) {
       await nextTick();
-      if (document.querySelector(".ant-modal img")) break;
+      if (document.querySelector('[role="dialog"] img')) break;
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
 
-    expect(document.querySelector(".ant-modal img")?.getAttribute("src")).toBe(
+    expect(document.querySelector('[role="dialog"] img')?.getAttribute("src")).toBe(
       "https://a.example.com/x.png",
     );
   });
@@ -203,6 +203,6 @@ describe("预览与删除", () => {
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(document.querySelector(".ant-modal-wrap")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

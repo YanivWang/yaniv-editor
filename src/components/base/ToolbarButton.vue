@@ -1,5 +1,5 @@
 <template>
-  <a-tooltip :title="title" placement="top" :get-popup-container="getPopupContainer">
+  <YeTooltip :title="title" placement="top">
     <button
       :class="[
         'ye-toolbar-button',
@@ -21,12 +21,11 @@
         <slot />
       </span>
     </button>
-  </a-tooltip>
+  </YeTooltip>
 </template>
 
 <script setup lang="ts">
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
-import { Tooltip as ATooltip } from "@/shared/antd";
+import YeTooltip from "@/components/primitives/YeTooltip.vue";
 
 import type { Component } from "vue";
 
@@ -45,8 +44,6 @@ const props = withDefaults(defineProps<Props>(), {
   danger: false,
   size: "medium",
 });
-
-const getPopupContainer = useOverlayMountTarget();
 
 /** 透传原生事件：调用方需要 `detail` 才能识别双击序列里的第二次 click（约定 33） */
 const emit = defineEmits<{
@@ -70,9 +67,6 @@ function onDblClick(event: MouseEvent) {
  * 刻意不加 scoped：`.ye-toolbar-button` 是基础组件对外的样式钩子，
  * 外观样式表与宿主覆盖都按这个类名书写，加了 scoped 会给它挂上作用域属性、
  * 抬高特异性。
- *
- * （注：与深色模式无关——主题全部走 `--ye-*` 变量，祖先上的
- * `[data-color-mode]` 在 scoped 下同样能匹配。原注释的理由是错的。）
  */
 .ye-toolbar-button {
   display: inline-flex;
@@ -80,6 +74,7 @@ function onDblClick(event: MouseEvent) {
   justify-content: center;
   min-width: 32px;
   padding: 0 6px;
+  font: inherit;
   line-height: 1;
   color: var(--ye-toolbar-btn-text);
   cursor: pointer;
@@ -145,7 +140,7 @@ function onDblClick(event: MouseEvent) {
   height: 100%;
 }
 
-.ye-toolbar-button__content .anticon {
+.ye-toolbar-button__content .ye-icon {
   display: flex;
   align-items: center;
   justify-content: center;

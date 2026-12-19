@@ -3,28 +3,30 @@
     <section class="demo-multi-panel__section">
       <h3 class="demo-multi-panel__title">编辑器 A</h3>
       <div class="demo-multi-panel__row">
-        <label class="demo-multi-panel__field">
+        <div class="demo-multi-panel__field">
           <span>语言</span>
-          <Segmented v-model:value="localeA" :options="localeOptions" size="small" />
-        </label>
-        <label class="demo-multi-panel__field">
+          <YeSegmented v-model="localeA" :options="localeOptions" aria-label="编辑器 A 语言" />
+        </div>
+        <div class="demo-multi-panel__field">
           <span>外观</span>
-          <Select
-            v-model:value="appearanceA"
+          <YeSelect
+            v-model="appearanceA"
             :options="appearanceOptions"
             size="small"
+            aria-label="编辑器 A 外观"
             style="min-width: 108px"
           />
-        </label>
-        <label class="demo-multi-panel__field">
+        </div>
+        <div class="demo-multi-panel__field">
           <span>颜色</span>
-          <Select
-            v-model:value="colorModeA"
+          <YeSelect
+            v-model="colorModeA"
             :options="colorModeOptions"
             size="small"
+            aria-label="编辑器 A 颜色"
             style="min-width: 108px"
           />
-        </label>
+        </div>
       </div>
       <p class="demo-multi-panel__probe">
         探测：<code>data-color-mode={{ probeA.colorMode ?? "—" }}</code> ·
@@ -35,28 +37,30 @@
     <section class="demo-multi-panel__section">
       <h3 class="demo-multi-panel__title">编辑器 B</h3>
       <div class="demo-multi-panel__row">
-        <label class="demo-multi-panel__field">
+        <div class="demo-multi-panel__field">
           <span>语言</span>
-          <Segmented v-model:value="localeB" :options="localeOptions" size="small" />
-        </label>
-        <label class="demo-multi-panel__field">
+          <YeSegmented v-model="localeB" :options="localeOptions" aria-label="编辑器 B 语言" />
+        </div>
+        <div class="demo-multi-panel__field">
           <span>外观</span>
-          <Select
-            v-model:value="appearanceB"
+          <YeSelect
+            v-model="appearanceB"
             :options="appearanceOptions"
             size="small"
+            aria-label="编辑器 B 外观"
             style="min-width: 108px"
           />
-        </label>
-        <label class="demo-multi-panel__field">
+        </div>
+        <div class="demo-multi-panel__field">
           <span>颜色</span>
-          <Select
-            v-model:value="colorModeB"
+          <YeSelect
+            v-model="colorModeB"
             :options="colorModeOptions"
             size="small"
+            aria-label="编辑器 B 颜色"
             style="min-width: 108px"
           />
-        </label>
+        </div>
       </div>
       <p class="demo-multi-panel__probe">
         探测：<code>data-color-mode={{ probeB.colorMode ?? "—" }}</code> ·
@@ -72,7 +76,8 @@
 </template>
 
 <script setup lang="ts">
-import { Segmented, Select } from "ant-design-vue";
+import YeSegmented from "@/components/primitives/YeSegmented.vue";
+import YeSelect from "@/components/primitives/YeSelect.vue";
 
 import { APPEARANCE_OPTIONS, COLOR_MODE_OPTIONS } from "../config/demoFullEditor";
 

@@ -35,13 +35,13 @@
 }
 
 /* ===== 暗黑模式按钮样式 ===== */
-[data-color-mode="dark"] .footer-nav-container .ant-btn {
+[data-color-mode="dark"] .footer-nav-container .ye-btn {
   color: var(--ye-text);
   background: transparent;
   border-color: var(--ye-border);
 }
 
-[data-color-mode="dark"] .footer-nav-container .ant-btn:hover {
+[data-color-mode="dark"] .footer-nav-container .ye-btn:hover:not(:disabled) {
   color: var(--ye-text);
   background: var(--ye-bg-tertiary);
   border-color: var(--ye-border);

@@ -16,16 +16,14 @@
  * ListTools - 列表工具组
  * @description 可复用的列表工具组件（无序列表、有序列表、任务列表）
  */
-import {
-  UnorderedListOutlined,
-  OrderedListOutlined,
-  CheckSquareOutlined,
-} from "@ant-design/icons-vue";
 import { computed } from "vue";
 
 import { ToolbarButton, ToolbarGroup } from "@/components/base";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { CheckSquareOutlined } from "@/shared/icons/CheckSquareOutlined";
+import { OrderedListOutlined } from "@/shared/icons/OrderedListOutlined";
+import { UnorderedListOutlined } from "@/shared/icons/UnorderedListOutlined";
 import "@/types/tiptapExtensions";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";

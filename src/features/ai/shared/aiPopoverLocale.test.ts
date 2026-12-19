@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 
@@ -53,6 +53,7 @@ describe("AI 弹层的文案来源", () => {
           t: (key: string) => `T:${key}`,
         },
       });
+      await flushPromises();
       await nextTick();
 
       expect(document.body.textContent).toContain("T:editor.");
@@ -76,6 +77,7 @@ describe("AI 弹层的文案来源", () => {
       });
 
       const wrapper = mount(Host, { attachTo: portal });
+      await flushPromises();
       await nextTick();
 
       // 未传 t 时不应抛「must be used within EditorShell」，也不该出现 prop 的标记

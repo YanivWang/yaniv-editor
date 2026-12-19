@@ -64,10 +64,11 @@ describe("getYeZIndex", () => {
       "--ye-z-picker-menu": 30,
       "--ye-z-drag-menu": 40,
       "--ye-z-drag-submenu": 41,
-      "--ye-z-dropdown": 50,
-      "--ye-z-tooltip": 60,
-      "--ye-z-toast": 80,
-      "--ye-z-modal": 100,
+      "--ye-z-modal": 60,
+      "--ye-z-dropdown": 70,
+      "--ye-z-popover": 75,
+      "--ye-z-tooltip": 80,
+      "--ye-z-toast": 100,
     });
   });
 });

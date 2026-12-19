@@ -44,12 +44,12 @@
     </div>
 
     <!-- 图片预览模态框 -->
-    <a-modal
+    <YeDialog
       v-model:open="previewVisible"
-      :footer="null"
+      :title="t('editor.mediaPreview')"
+      :close-label="t('editor.close')"
+      :show-footer="false"
       :width="800"
-      centered
-      :get-container="getOverlayContainer"
       wrap-class-name="yaniv-editor-modal"
       @cancel="previewVisible = false"
     >
@@ -59,7 +59,7 @@
         :alt="t('editor.mediaPreview')"
         style="width: 100%; height: auto"
       />
-    </a-modal>
+    </YeDialog>
   </bubble-menu>
 </template>
 
@@ -68,22 +68,20 @@
  * ImageToolbar - 图片工具栏组件
  * @description 提供图片对齐、预览、删除等功能的气泡菜单
  */
-import {
-  AlignLeftOutlined,
-  AlignCenterOutlined,
-  AlignRightOutlined,
-  EyeOutlined,
-  DeleteOutlined,
-} from "@ant-design/icons-vue";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { computed, ref } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
+import YeDialog from "@/components/primitives/YeDialog.vue";
 import { shouldShowImageBubbleMenu } from "@/composables/bubbleMenuShouldShow";
-import { useOverlayBubbleMenu, useOverlayMountTarget } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Modal as AModal } from "@/shared/antd";
+import { AlignCenterOutlined } from "@/shared/icons/AlignCenterOutlined";
+import { AlignLeftOutlined } from "@/shared/icons/AlignLeftOutlined";
+import { AlignRightOutlined } from "@/shared/icons/AlignRightOutlined";
+import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
+import { EyeOutlined } from "@/shared/icons/EyeOutlined";
 import { createCommandRunner, type EditorChain } from "@/utils/editorCommands";
 
 import { applyImageAlign, findSelectedImage } from "./imageToolbarActions";
@@ -169,7 +167,6 @@ const bubbleBindings = useOverlayBubbleMenu({
   placement: "top",
   offset: 16,
 });
-const getOverlayContainer = useOverlayMountTarget();
 
 /**
  * 设置图片对齐方式

@@ -12,6 +12,7 @@
   --ye-primary: #3370ff;
   --ye-primary-hover: #1456f0;
   --ye-primary-light: rgb(51 112 255 / 10%);
+  --ye-primary-foreground: #ffffff;
 
   /*
    * 文本选中底色：主色的半透明版，**只给背景、不动文字颜色**。
@@ -202,17 +203,18 @@
   --ye-z-editor-rail: 30;
   --ye-z-chrome: 40;
 
-  /* overlay portal 内浮层：基于 base 偏移 */
+  /* overlay portal 内浮层：基于 base 偏移（瞬态 dropdown/popover/tooltip/toast 须高于 modal，支持弹窗内唤起下拉与提示） */
   --ye-z-overlay-backdrop: var(--ye-z-base);
   --ye-z-bubble-menu: calc(var(--ye-z-base) + 10);
   --ye-z-floating-menu: calc(var(--ye-z-base) + 20);
   --ye-z-picker-menu: calc(var(--ye-z-base) + 30);
   --ye-z-drag-menu: calc(var(--ye-z-base) + 40);
   --ye-z-drag-submenu: calc(var(--ye-z-base) + 41);
-  --ye-z-dropdown: calc(var(--ye-z-base) + 50);
-  --ye-z-tooltip: calc(var(--ye-z-base) + 60);
-  --ye-z-toast: calc(var(--ye-z-base) + 80);
-  --ye-z-modal: calc(var(--ye-z-base) + 100);
+  --ye-z-modal: calc(var(--ye-z-base) + 60);
+  --ye-z-dropdown: calc(var(--ye-z-base) + 70);
+  --ye-z-popover: calc(var(--ye-z-base) + 75);
+  --ye-z-tooltip: calc(var(--ye-z-base) + 80);
+  --ye-z-toast: calc(var(--ye-z-base) + 100);
 }
 
 /* ===== Dark Mode（唯一约定：data-color-mode="dark"） ===== */
@@ -220,6 +222,7 @@
   --ye-primary: #4c88ff;
   --ye-primary-hover: #6b9bff;
   --ye-primary-light: rgb(76 136 255 / 15%);
+  --ye-primary-foreground: #ffffff;
   --ye-selection: rgb(76 136 255 / 40%);
   --ye-danger: #f87171;
   --ye-danger-bg: #3f1d1d;

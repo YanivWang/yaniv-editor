@@ -42,16 +42,23 @@
 </template>
 
 <script setup lang="ts">
-import { ApartmentOutlined } from "@ant-design/icons-vue";
 import { EditorContent } from "@tiptap/vue-3";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 
-import { CodeBlockLanguageBadge } from "@/components/editor/code-block";
-import { OutlinePanel, useOutlinePanel } from "@/components/editor/outline";
+import { useOutlinePanel } from "@/components/editor/outline/useOutlinePanel";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { useEditorRuntimeContext } from "@/core/runtime/editorRuntimeContext";
 import type { FullChromePolicy } from "@/core/runtime/types";
+import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
+import { ApartmentOutlined } from "@/shared/icons/ApartmentOutlined";
+
+const OutlinePanel = defineGatedAsyncComponent("OutlinePanel", () =>
+  import("@/components/editor/outline").then((m) => m.OutlinePanel),
+);
+const CodeBlockLanguageBadge = defineGatedAsyncComponent("CodeBlockLanguageBadge", () =>
+  import("@/components/editor/code-block").then((m) => m.CodeBlockLanguageBadge),
+);
 
 defineProps<{
   chrome: FullChromePolicy;

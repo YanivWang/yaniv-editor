@@ -63,13 +63,39 @@ export function useEditorColorState(editor: MaybeRefOrGetter<Editor | null>) {
     detachEditorListeners(toValue(editor));
   });
 
+  /**
+   * 当用户正在颜色选择器高级面板的 `<input>` / `<textarea>` 内键入（如逐字输入 `#ff0066`）时，
+   * 仅派发选区染色事务而不调用 `.focus()` 抢走输入框 DOM 焦点，防止后续键入字符打进并覆盖编辑器正文；
+   * 点击色板色块或清空按钮时则正常调用 `.focus()` 将焦点归还编辑器。
+   */
+  function isTypingInExternalInput(e: Editor): boolean {
+    if (typeof document === "undefined") return false;
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
+      return false;
+    }
+    return !e.view.dom.contains(active);
+  }
+
   const setTextColor = (color: string) => {
     currentTextColor.value = color;
+    const e = toValue(editor);
+    if (!e) return;
+    if (isTypingInExternalInput(e)) {
+      e.chain().setColor(color).run();
+      return;
+    }
     runCommand((chain) => chain.setColor(color))();
   };
 
   const setHighlight = (color: string) => {
     currentBgColor.value = color;
+    const e = toValue(editor);
+    if (!e) return;
+    if (isTypingInExternalInput(e)) {
+      e.chain().setHighlight({ color }).run();
+      return;
+    }
     runCommand((chain) => chain.setHighlight({ color }))();
   };
 

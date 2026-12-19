@@ -62,7 +62,6 @@
 /**
  * FloatingMenu - 选中文本时的浮动工具栏
  */
-import { ThunderboltOutlined } from "@ant-design/icons-vue";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { computed } from "vue";
 
@@ -79,6 +78,7 @@ import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { AiMenuButton } from "@/features/ai";
 import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
+import { ThunderboltOutlined } from "@/shared/icons/ThunderboltOutlined";
 
 /**
  * 与 ToolbarNav 同款：ColorPicker 是主 chunk 里最大的单个文件（1008 行，两套色板）。

@@ -5,22 +5,22 @@
       <span class="demo-integration__sub">对应 YanivEditor props，可随时开关对比默认行为</span>
     </div>
     <div class="demo-integration__switches">
-      <label class="demo-integration__item">
-        <Switch v-model:checked="flags.customUpload" size="small" />
+      <div class="demo-integration__item">
+        <YeSwitch v-model="flags.customUpload" aria-label="uploadImage / uploadVideo" />
         <span class="demo-integration__label">uploadImage / uploadVideo</span>
-      </label>
-      <label class="demo-integration__item">
-        <Switch v-model:checked="flags.galleryImages" size="small" />
+      </div>
+      <div class="demo-integration__item">
+        <YeSwitch v-model="flags.galleryImages" aria-label="galleryImages" />
         <span class="demo-integration__label">galleryImages</span>
-      </label>
-      <label class="demo-integration__item">
-        <Switch v-model:checked="flags.customTemplates" size="small" />
+      </div>
+      <div class="demo-integration__item">
+        <YeSwitch v-model="flags.customTemplates" aria-label="customTemplates" />
         <span class="demo-integration__label">customTemplates</span>
-      </label>
-      <label class="demo-integration__item">
-        <Switch v-model:checked="flags.aiConfig" size="small" />
+      </div>
+      <div class="demo-integration__item">
+        <YeSwitch v-model="flags.aiConfig" aria-label="ai-config" />
         <span class="demo-integration__label">ai-config</span>
-      </label>
+      </div>
     </div>
     <ul class="demo-integration__hints">
       <li v-if="flags.customUpload">
@@ -42,8 +42,9 @@
 </template>
 
 <script setup lang="ts">
-import { Switch } from "ant-design-vue";
 import { computed } from "vue";
+
+import YeSwitch from "@/components/primitives/YeSwitch.vue";
 
 import type { DemoIntegrationFlags } from "../config/demoIntegration";
 

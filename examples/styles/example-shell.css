@@ -422,15 +422,30 @@ body,
   color: #64748b;
 }
 
-.demo-hints :deep(.ant-collapse-header) {
-  padding: 8px 0 !important;
-  font-size: 15px;
-  font-weight: 600;
-  color: #475569 !important;
+/* 原生折叠面板（替代原外部组件库 Collapse） */
+.demo-collapse {
+  border-bottom: 1px solid #f1f5f9;
 }
 
-.demo-hints :deep(.ant-collapse-content-box) {
-  padding: 0 0 8px !important;
+.demo-collapse:last-child {
+  border-bottom: none;
+}
+
+.demo-collapse__header {
+  padding: 8px 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+}
+
+.demo-collapse__header:hover {
+  color: #1e293b;
+}
+
+.demo-collapse__body {
+  padding: 0 4px 10px;
 }
 
 /* 集成方 API 开关 */

@@ -168,7 +168,7 @@
 }
 
 /* 图标样式 */
-.table-menu-btn .anticon {
+.table-menu-btn .ye-icon {
   font-size: var(--ye-btn-icon-size);
 }
 
@@ -204,7 +204,7 @@
     height: 26px;
   }
 
-  .table-menu-btn .anticon {
+  .table-menu-btn .ye-icon {
     font-size: 13px;
   }
 }

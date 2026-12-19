@@ -9,36 +9,36 @@
   </ToolbarGroup>
 
   <!-- 链接输入模态框 -->
-  <a-modal
+  <YeDialog
+    ref="dialogRef"
     v-model:open="linkModalOpen"
     :title="t('editor.insertLink')"
-    width="400px"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :width="400"
     wrap-class-name="yaniv-editor-modal"
     @ok="applyLink"
   >
-    <a-input
-      v-model:value="linkUrl"
+    <YeInput
+      ref="inputRef"
+      v-model="linkUrl"
       :placeholder="t('editor.linkPlaceholder')"
-      @keyup.enter="applyLink"
+      :aria-label="t('editor.insertLink')"
+      @press-enter="applyLink"
     />
-  </a-modal>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
-/**
- * LinkButton - 链接按钮
- * @description 可复用的链接按钮组件，包含链接插入/编辑功能
- */
-import { LinkOutlined } from "@ant-design/icons-vue";
-import { ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 
 import { ToolbarButton, ToolbarGroup } from "@/components/base";
+import type { YeInputExpose, YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeDialog from "@/components/primitives/YeDialog.vue";
+import YeInput from "@/components/primitives/YeInput.vue";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Input as AInput, Modal as AModal } from "@/shared/antd";
+import { LinkOutlined } from "@/shared/icons/LinkOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 import { normalizeSafeUrl } from "@/utils/safeUrl";
@@ -48,10 +48,8 @@ import { applyLinkToEditor } from "./linkActions";
 import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
-const getOverlayContainer = useOverlayMountTarget();
 const feedback = useOverlayFeedback();
 
-// ===== Props =====
 interface Props {
   editor?: Editor | null;
 }
@@ -59,23 +57,24 @@ interface Props {
 const props = defineProps<Props>();
 const editor = useYanivEditor(() => props.editor);
 
-// ===== 响应式状态 =====
 const linkModalOpen = ref(false);
 const linkUrl = ref("");
+const dialogRef = ref<YeOverlayExpose | null>(null);
+const inputRef = ref<YeInputExpose | null>(null);
 
-// ===== 工具函数 =====
 const runCommand = createCommandRunner(editor);
 const { isActive } = createStateCheckers(editor);
 
-// ===== 方法 =====
-/**
- * 处理链接按钮点击
- */
+watch(linkModalOpen, (opened) => {
+  if (opened) {
+    void nextTick(() => inputRef.value?.focus());
+  }
+});
+
 function handleClick() {
   const e = editor.value;
   if (!e) return;
 
-  // 如果已经是链接，获取当前链接地址
   if (e.isActive("link")) {
     linkUrl.value = e.getAttributes("link")?.href ?? "";
   } else {
@@ -85,19 +84,22 @@ function handleClick() {
   linkModalOpen.value = true;
 }
 
-/**
- * 应用链接
- */
 function applyLink() {
   const rawUrl = linkUrl.value.trim();
   const e = editor.value;
   if (!e) return;
 
-  // 如果 URL 为空，移除链接
   if (!rawUrl) {
-    runCommand((chain) => chain.unsetLink())();
-    linkModalOpen.value = false;
-    linkUrl.value = "";
+    if (dialogRef.value) {
+      dialogRef.value.runCommandAndClose(() => {
+        runCommand((chain) => chain.unsetLink())();
+        linkUrl.value = "";
+      });
+    } else {
+      runCommand((chain) => chain.unsetLink())();
+      linkModalOpen.value = false;
+      linkUrl.value = "";
+    }
     return;
   }
 
@@ -107,9 +109,15 @@ function applyLink() {
     return;
   }
 
-  applyLinkToEditor(e, safeUrl);
-
-  linkModalOpen.value = false;
-  linkUrl.value = "";
+  if (dialogRef.value) {
+    dialogRef.value.runCommandAndClose(() => {
+      applyLinkToEditor(e, safeUrl);
+      linkUrl.value = "";
+    });
+  } else {
+    applyLinkToEditor(e, safeUrl);
+    linkModalOpen.value = false;
+    linkUrl.value = "";
+  }
 }
 </script>

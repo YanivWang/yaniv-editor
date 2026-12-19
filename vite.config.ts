@@ -127,8 +127,11 @@ function consolidateLibCssPlugin(): Plugin {
         for (const fileName of ordered) {
           const asset = bundle[fileName];
           if (!asset || asset.type !== "asset") continue;
-          const source = getAssetSource(asset);
-          if (isKatexCss(source)) continue;
+          const source = getAssetSource(asset)
+            .replace(/@charset\s+["']UTF-8["']\s*;/gi, "")
+            .replace(/\/\*\$vite\$:\d+\*\//g, "")
+            .trim();
+          if (!source || isKatexCss(source)) continue;
           parts.push(source);
         }
 
@@ -400,8 +403,6 @@ const libConfig: UserConfig = {
         "@tiptap/starter-kit",
         /^@tiptap\/.*/,
         "linkifyjs",
-        "ant-design-vue",
-        "@ant-design/icons-vue",
         "docx",
         "file-saver",
         "katex",
@@ -418,7 +419,7 @@ const libConfig: UserConfig = {
          *
          * Rollup 默认是 `"default"`——即假定 external 是纯 CJS、`module.exports` 本身就是
          * 默认导出，于是 `import X from "pkg"` 直接编译成 `const X = require("pkg")`。
-         * 但 `@tiptap/*`、`ant-design-vue` 等依赖的 CJS 产物都带 `__esModule: true`，
+         * 但 `@tiptap/*` 等依赖的 CJS 产物都带 `__esModule: true`，
          * 默认导出挂在 `.default` 上，于是 `X.configure(...)` 在 require 侧直接抛
          * `TypeError: X.configure is not a function`（ESM 侧完全正常，因此一直没被发现）。
          *

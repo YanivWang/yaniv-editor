@@ -16,13 +16,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 
 import { ToolbarDropdownButton } from "@/components/base";
-import type { MenuItemConfig } from "@/configs/toolbarTypes";
+import type { DropdownSelectInfo, MenuItemConfig } from "@/configs/toolbarTypes";
 import { provideEditorRoot, provideOverlayPortal } from "@/core/editorContext";
 import { EDITOR_ROOT_CLASS, OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
 import { installBrowserStubs, installLayoutStubs } from "@/testing/mountEditor";
 
 import type { VueWrapper } from "@vue/test-utils";
-import type { MenuInfo } from "ant-design-vue/es/menu/src/interface";
 
 beforeAll(() => {
   installBrowserStubs();
@@ -63,7 +62,7 @@ async function mountButton(items: MenuItemConfig[]): Promise<void> {
 interface SplitSlotProps {
   item: MenuItemConfig;
   onPrimaryClick: () => void;
-  onChildSelect: (info: MenuInfo) => void;
+  onChildSelect: (info: DropdownSelectInfo | string) => void;
 }
 
 let slotProps: SplitSlotProps | null = null;
@@ -189,7 +188,7 @@ describe("普通菜单项", () => {
     ]);
     await openMenu();
 
-    const item = document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")[0];
+    const item = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0];
     item.click();
     await settle();
 
@@ -202,7 +201,7 @@ describe("普通菜单项", () => {
     await mountButton(plainItems);
     await openMenu();
 
-    document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")[0].click();
+    document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0].click();
     await settle();
 
     expect(events).toContain("select:a");
@@ -250,7 +249,7 @@ describe("分裂菜单项（split-hover）", () => {
     expect(slotProps, "插槽应拿到分裂项与两个回调").not.toBeNull();
     expect(slotProps!.item.key).toBe("translate");
 
-    slotProps!.onChildSelect({ key: "t-ja" } as MenuInfo);
+    slotProps!.onChildSelect({ key: "t-ja" });
     await settle();
 
     expect(events).toContain("select:t-ja");
@@ -271,7 +270,7 @@ describe("分裂菜单项（split-hover）", () => {
     await mountSplitWithSlot(splitItems());
     await openMenu();
 
-    expect(() => slotProps!.onChildSelect({ key: "不存在" } as MenuInfo)).not.toThrow();
+    expect(() => slotProps!.onChildSelect({ key: "不存在" })).not.toThrow();
     await settle();
 
     expect(events.filter((e) => e.startsWith("select:"))).toEqual([]);
@@ -288,7 +287,7 @@ describe("分裂菜单项（split-hover）", () => {
     await mountButton(splitItems());
     await openMenu();
 
-    const row = [...document.querySelectorAll<HTMLElement>(".ant-dropdown-menu-item")].find((el) =>
+    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
       el.textContent?.includes("翻译"),
     )!;
     row.click();
@@ -348,6 +347,31 @@ describe("子菜单的悬停开合", () => {
     splitRow().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     await settle();
 
+    expect(splitOverlayOpen()).toBe(true);
+  });
+
+  it("已选过子项后悬停箭头展开子菜单，鼠标移出后同样在延时后自动收起而不滞留", async () => {
+    await mountButton(splitItems("t-en"));
+    await openMenu();
+
+    const arrow = document.querySelector<HTMLElement>(".ye-dropdown-split__arrow")!;
+    arrow.dispatchEvent(new MouseEvent("mouseenter"));
+    await settle();
+    expect(splitOverlayOpen()).toBe(true);
+
+    splitRow().dispatchEvent(new MouseEvent("mouseleave"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settle();
+    expect(splitOverlayOpen()).toBe(false);
+  });
+
+  it("外层分裂菜单项按 ArrowRight 键盘展开子菜单", async () => {
+    await mountButton(splitItems("t-en"));
+    await openMenu();
+
+    const row = document.querySelector<HTMLElement>('[data-split-item-key="translate"]')!;
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await settle();
     expect(splitOverlayOpen()).toBe(true);
   });
 

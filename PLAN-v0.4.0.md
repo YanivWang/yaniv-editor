@@ -149,7 +149,7 @@ flowchart TB
 ## 五、分阶段落地执行进度追踪
 
 - [x] **阶段 0：契约冻结、最小探针验证与底层缺陷清理**（`LIB_ENTRIES` 4 JS + 3 CSS 统一注册表、`prose-entry.css` → `dist/content.css`、真实隔离 `tsc` `Node16`/`NodeNext`/`Bundler` `skipLibCheck: false` + 零内核 `content-only` 探针、Node 22 无 `DOMParser` 纯数据 HAST 同构验证、三级依赖分层与 optional peer / `lowlight` 动态隔离及空 shim 守卫、`safeUrl` 控制字符/伪相对路径/Sink 分级、全通路 CSS 单属性文法与官方样式扩展/表格 `colwidth` 守卫、`video.ts` `data-align` 与 `style` 尺寸回读、`loadLocale` 失败缓存自愈与 Session 候选实例销毁、`ARCHITECTURE.md` 61 条不变量同步；通过独立红队审查并全量复验全绿）
-- [ ] **阶段 1：UI 底座彻底无头化**（`reka-ui` 双模安全 Portal + 五态焦点状态机 + 65 枚单文件函数式 SVG 图标 + `appearance="shadcn"` 双色值模式与明暗单源同步 + `src/`、`examples/`、`package.json` 100% 清退 `ant-design-vue` / `@ant-design/icons-vue`）
+- [x] **阶段 1：UI 底座彻底无头化**（`reka-ui` 双模安全 Portal + 五态焦点状态机 + 65 枚单文件函数式 SVG 图标 + `appearance="shadcn"` 双色值模式与明暗单源同步 + `src/`、`examples/`、`package.json` 100% 清退 `ant-design-vue` / `@ant-design/icons-vue`；通过独立红队审查并全量复验全绿）
 - [ ] **阶段 2：同构零内核静态展示层**（`@yanivjs/yaniv-editor/content` & `content.css` + Full/Inline/Static 三份 CSS 正逆序共存零覆盖 + HAST 三阶段隔离流水线 + `<YanivContentView>` + `toPortableHtml`）
 - [ ] **阶段 3：Inline 评论扩展、历史根因治理与 Full 受控表单升级**（Registry `hosts`/`kind`/`ui-only` + `InlineChromePolicy` 五项显隐 + `emoji`/`image`/`mention`/`maxLength` + `Mention` 实例级键盘所有权与去假数据 + `PasteImage` 统一上传管线 + `doc.eq` 受控同步 + `lastGoodSnapshot` 两阶段提交与递归子扩展/原子节点守卫 + 安全 `editorProps` 与动态 `placeholder`）
 - [ ] **阶段 4：两大企业实战样板、独立消费者 `.tgz`/SSR 验收与文档同步**（电商详情 & 论坛 120 条复杂块静态评论压测 Demo + 全套递归图与安全保真静态护栏正反变异自检 + 干净外部 `.tgz` Node 22 SSR/水合/ESM/CJS/严格 TS 验证 + 全量中英文文档同步）

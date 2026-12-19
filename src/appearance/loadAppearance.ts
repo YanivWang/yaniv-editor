@@ -9,7 +9,7 @@ import type { EditorAppearance } from "@/configs/editorConfig";
  * 这是唯一定义，`EDITOR_APPEARANCES` 是它的公开别名 —— 此前两处各写一份，
  * 值相同、顺序还不一样，改一处漏一处只是时间问题。
  */
-export const LOADABLE_APPEARANCES = ["default", "notion", "word"] as const;
+export const LOADABLE_APPEARANCES = ["default", "notion", "word", "shadcn"] as const;
 export type LoadableAppearance = (typeof LOADABLE_APPEARANCES)[number];
 
 export function isLoadableAppearance(

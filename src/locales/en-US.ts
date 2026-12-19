@@ -212,6 +212,8 @@ export const enUS: TiptapLocale = {
     officePasteImageTitle: "Paste from Office/WPS with images detected",
     officePasteImageBody:
       "Inline images were replaced by placeholders while keeping HTML styles where possible. To embed originals, upload via Insert Image, or paste content with fewer images and try again.",
+    officePasteImageBatchHint:
+      "Merged {count} paste notifications containing local images in this session.",
     officePasteImagePlaceholder: "[Image will be carried in by the document HTML]",
 
     enterValidLink: "Please enter a valid link URL",
@@ -271,6 +273,9 @@ export const enUS: TiptapLocale = {
     aiPromptPlaceholder: "Enter AI instruction, e.g.: Optimize this text, Translate to English...",
     customAiCommand: "Custom AI Command",
     execute: "Execute",
+    confirm: "OK",
+    close: "Close",
+    clearInput: "Clear input",
     cancel: "Cancel",
     reject: "Reject",
     accept: "Accept",

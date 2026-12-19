@@ -9,13 +9,14 @@
     - 预览区域根据类型显示文字颜色或背景颜色效果
 -->
 <template>
-  <!-- 使用 Ant Design Popover 组件实现弹出层 -->
-  <Popover
+  <YePopover
     v-model:open="showPicker"
-    trigger="click"
     placement="bottomLeft"
-    overlay-class-name="ye-color-picker-popover"
-    :get-popup-container="getPopupContainer"
+    content-class="ye-color-picker-popover"
+    :content-style="{ padding: '0' }"
+    :trap-open-focus="false"
+    :tooltip="buttonTitle"
+    tooltip-placement="top"
   >
     <!-- Popover 内容：颜色选择面板 -->
     <template #content>
@@ -27,6 +28,7 @@
             class="ye-color-picker-preview-btn"
             type="button"
             :title="t('editor.showAdvanced')"
+            @mousedown.prevent
             @click.stop="showAdvancedPicker = true"
           >
             <div class="ye-color-picker-preview">
@@ -53,6 +55,7 @@
             class="ye-color-clear-btn"
             type="button"
             :title="t('editor.clearColor')"
+            @mousedown.prevent
             @click.stop="clearColor"
           >
             <StopOutlined class="ye-color-clear-icon" />
@@ -77,6 +80,7 @@
               }"
               type="button"
               :title="color"
+              @mousedown.prevent
               @click="handleSelectColor(color)"
             />
           </div>
@@ -100,6 +104,7 @@
               }"
               type="button"
               :title="color"
+              @mousedown.prevent
               @click="handleSelectColor(color)"
             />
           </div>
@@ -113,6 +118,7 @@
               class="ye-color-picker-advanced-close"
               type="button"
               :title="t('editor.hideAdvanced')"
+              @mousedown.prevent
               @click.stop="showAdvancedPicker = false"
             >
               ×
@@ -127,47 +133,45 @@
               @change="handleAdvancedColorChange"
             />
             <input
+              ref="hexTextInputRef"
               v-model="advancedColor"
               type="text"
               class="ye-color-picker-color-text"
               placeholder="#000000"
               :aria-label="t('editor.colorHexInput')"
               @input="handleAdvancedColorInput"
+              @blur="handleAdvancedColorBlur"
+              @keydown.enter.prevent="handleAdvancedColorBlur"
             />
           </div>
         </div>
       </div>
     </template>
     <!-- Popover 触发器：颜色选择按钮 -->
-    <Tooltip
-      :title="buttonTitle"
-      placement="top"
-      :open="showPicker ? false : undefined"
-      :get-popup-container="getPopupContainer"
+    <button
+      type="button"
+      class="ye-color-current-btn"
+      :class="{
+        'has-icon': icon,
+        'is-text': icon && type === 'text',
+        'is-background': icon && type === 'background',
+      }"
+      :aria-label="buttonTitle"
+      @mousedown.prevent
     >
-      <div
-        class="ye-color-current-btn"
-        :class="{
-          'has-icon': icon,
-          'is-text': icon && type === 'text',
-          'is-background': icon && type === 'background',
-        }"
-      >
-        <!-- 如果提供了图标，显示图标；否则显示颜色预览 -->
-        <template v-if="icon">
-          <span class="ye-color-icon-wrap">
-            <component :is="icon" />
-          </span>
-          <span class="ye-color-indicator" :style="indicatorBarStyle" />
-        </template>
-        <div v-else class="ye-color-current-preview" />
-      </div>
-    </Tooltip>
-  </Popover>
+      <!-- 如果提供了图标，显示图标；否则显示颜色预览 -->
+      <template v-if="icon">
+        <span class="ye-color-icon-wrap">
+          <component :is="icon" />
+        </span>
+        <span class="ye-color-indicator" :style="indicatorBarStyle" />
+      </template>
+      <div v-else class="ye-color-current-preview" />
+    </button>
+  </YePopover>
 </template>
 
 <script setup lang="ts">
-import { StopOutlined } from "@ant-design/icons-vue";
 import { ref, computed, watch } from "vue";
 
 import {
@@ -176,14 +180,13 @@ import {
   NOTION_DEFAULT_TEXT,
   NOTION_TEXT_COLORS,
 } from "@/appearance/notionColors";
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
+import YePopover from "@/components/primitives/YePopover.vue";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Popover, Tooltip } from "@/shared/antd";
+import { StopOutlined } from "@/shared/icons/StopOutlined";
 import { normalizeColor } from "@/utils/color";
 
 import type { Component } from "vue";
 
-const getPopupContainer = useOverlayMountTarget();
 const t = useEditorT();
 
 /**
@@ -445,6 +448,7 @@ const showPicker = ref(false);
  * 高级颜色选择器显示/隐藏状态
  */
 const showAdvancedPicker = ref(false);
+const hexTextInputRef = ref<HTMLInputElement | null>(null);
 
 /**
  * 高级颜色选择器的颜色值
@@ -500,37 +504,54 @@ const handleAdvancedColorChange = (e: Event) => {
 };
 
 /**
- * 处理高级颜色选择器的文本输入
+ * 处理高级颜色选择器的文本输入：
+ * 用户聚焦正在逐字输入期间不反向覆写 `advancedColor`（例如输入 `#ff0` 准备继续敲 `066` 时，
+ * 不篡改输入框文本也不移动光标），待失焦或按回车时再统一规范化展示。
  */
 const handleAdvancedColorInput = (e: Event) => {
   const target = e.target as HTMLInputElement;
   let color = target.value.trim();
 
-  // 如果输入的值不是以 # 开头，自动添加
   if (color && !color.startsWith("#")) {
     color = "#" + color;
   }
 
-  // 验证颜色格式
   if (/^#[0-9A-Fa-f]{6}$/.test(color) || /^#[0-9A-Fa-f]{3}$/.test(color)) {
     const normalized = normalizeColor(color);
-    advancedColor.value = normalized;
+    const isActivelyEditingHex =
+      typeof document !== "undefined" && document.activeElement === target;
+    if (!isActivelyEditingHex) {
+      advancedColor.value = normalized;
+    }
     updateColor(normalized);
   }
 };
 
-// 监听 normalizedColor 变化，同步到 advancedColor
-watch(normalizedColor, (newColor) => {
-  if (showAdvancedPicker.value) {
-    advancedColor.value = newColor;
+const handleAdvancedColorBlur = () => {
+  let color = advancedColor.value.trim();
+  if (color && !color.startsWith("#")) {
+    color = "#" + color;
   }
+  if (/^#[0-9A-Fa-f]{6}$/.test(color) || /^#[0-9A-Fa-f]{3}$/.test(color)) {
+    advancedColor.value = normalizeColor(color);
+  }
+};
+
+// 监听 normalizedColor 变化，同步到 advancedColor（当用户正在 Hex 文本框键入时不打断其输入）
+watch(normalizedColor, (newColor) => {
+  if (!showAdvancedPicker.value) return;
+  if (
+    typeof document !== "undefined" &&
+    hexTextInputRef.value &&
+    document.activeElement === hexTextInputRef.value
+  ) {
+    return;
+  }
+  advancedColor.value = newColor;
 });
 </script>
 
 <style lang="scss" scoped>
-// Dark 模式选择器变量（用于统一管理暗色样式）
-$dark-selector: '[data-color-mode="dark"] &';
-
 /* ===== 颜色选择按钮 ===== */
 .ye-color-current-btn {
   position: relative;
@@ -560,14 +581,12 @@ $dark-selector: '[data-color-mode="dark"] &';
   }
 }
 
-/* 颜色预览区域（无图标时显示） */
 .ye-color-current-preview {
   width: 100%;
   height: 100%;
   border-radius: 2px;
 }
 
-/* 图标区域：固定尺寸，保证文字/背景色按钮上下对齐 */
 .ye-color-icon-wrap {
   display: flex;
   flex-shrink: 0;
@@ -588,14 +607,13 @@ $dark-selector: '[data-color-mode="dark"] &';
   }
 
   :deep(.color-icon--text) {
-    font-family:
-      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--ye-font-family);
     font-size: 16px;
     font-weight: 600;
     line-height: 1;
   }
 
-  :deep(.color-icon--background .anticon) {
+  :deep(.color-icon--background .ye-icon) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -603,39 +621,29 @@ $dark-selector: '[data-color-mode="dark"] &';
     line-height: 0;
   }
 
-  :deep(.color-icon--background .anticon svg) {
+  :deep(.color-icon--background .ye-icon svg) {
     display: block;
   }
 }
 
-/* 图标下方的当前色条 */
 .ye-color-indicator {
   display: block;
   flex-shrink: 0;
   width: 16px;
   height: 3px;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
-
-  #{$dark-selector} {
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-  }
+  box-shadow: inset 0 0 0 1px var(--ye-border-hover);
 }
 
-/* ===== Popover 内容区域 ===== */
+/* ===== Popover 内容区域（100% 消费 --ye-* 设计 token，自动适配亮暗与全外观皮肤） ===== */
 .ye-color-picker-content {
-  min-width: 280px; /* 适配 10 列布局（10 × 20px + 9 × 6px + padding） */
+  min-width: 280px;
   max-width: 320px;
   padding: 10px 12px;
-  background: #fff;
-  border-radius: 8px;
-
-  #{$dark-selector} {
-    background: #1f1f1f;
-  }
+  background: var(--ye-bubble-bg);
+  border-radius: var(--ye-radius-md);
 }
 
-/* 头部区域：颜色预览、标题、清空按钮 */
 .ye-color-picker-header {
   display: flex;
   gap: 8px;
@@ -643,80 +651,53 @@ $dark-selector: '[data-color-mode="dark"] &';
   margin-bottom: 10px;
 }
 
-/* 当前颜色预览方块容器 */
 .ye-color-picker-preview {
   flex-shrink: 0;
   width: 40px;
   min-width: 40px;
   height: 24px;
   overflow: hidden;
-  border: var(--ye-border-width) solid rgba(0, 0, 0, 0.08);
-  border-radius: 4px;
-
-  #{$dark-selector} {
-    border-color: rgba(255, 255, 255, 0.15);
-  }
+  border: var(--ye-border-width) solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
 }
 
-/* 当前颜色预览方块 */
 .ye-color-picker-preview-color {
   width: 100%;
   height: 100%;
 }
 
-/* 分隔线 */
 .ye-color-picker-separator {
   width: 1px;
   height: 20px;
-  background: rgba(0, 0, 0, 0.08);
-
-  #{$dark-selector} {
-    background: rgba(255, 255, 255, 0.15);
-  }
+  background: var(--ye-border);
 }
 
-/* 标题文字 */
 .ye-color-picker-title {
   flex: 1;
   font-size: 14px;
   font-weight: 500;
-  color: #262626;
-
-  #{$dark-selector} {
-    color: #f0f0f0;
-  }
+  color: var(--ye-text);
 }
 
-/* 预览文字（显示文字颜色或背景颜色效果） */
 .ye-color-picker-preview-text {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--ye-font-family);
   font-size: 18px;
   font-weight: 700;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); /* 文字阴影增强可读性 */
-  background: #fff;
-  border: 1.5px solid rgba(0, 0, 0, 0.15);
-  border-radius: 4px;
-  transition: all 0.2s;
+  background: var(--ye-bg);
+  border: 1.5px solid var(--ye-border-hover);
+  border-radius: var(--ye-radius-sm);
+  transition: all var(--ye-transition-normal);
 
-  #{$dark-selector} {
-    background: #1f1f1f;
-    border-color: rgba(255, 255, 255, 0.25);
-  }
-
-  /* 背景颜色模式：确保文字清晰可见 */
   &.is-background {
     border-width: 2px;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
   }
 }
 
-/* 清空颜色按钮 */
 .ye-color-clear-btn {
   display: flex;
   align-items: center;
@@ -728,30 +709,14 @@ $dark-selector: '[data-color-mode="dark"] &';
   cursor: pointer;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
 
   &:hover {
-    background: rgba(0, 0, 0, 0.06);
-
-    #{$dark-selector} {
-      background: rgba(255, 255, 255, 0.1);
-    }
+    background: var(--ye-bg-hover);
 
     .ye-color-clear-icon {
-      color: #1677ff;
-
-      #{$dark-selector} {
-        color: #4fc3f7;
-      }
-    }
-  }
-
-  &:active {
-    background: rgba(0, 0, 0, 0.1);
-
-    #{$dark-selector} {
-      background: rgba(255, 255, 255, 0.15);
+      color: var(--ye-primary);
     }
   }
 }
@@ -759,15 +724,10 @@ $dark-selector: '[data-color-mode="dark"] &';
 .ye-color-clear-icon {
   font-size: 18px;
   line-height: 1;
-  color: #8c8c8c;
-  transition: color 0.2s;
-
-  #{$dark-selector} {
-    color: #999;
-  }
+  color: var(--ye-text-secondary);
+  transition: color var(--ye-transition-fast);
 }
 
-/* ===== 颜色区域 ===== */
 .ye-color-picker-section {
   margin-bottom: 12px;
 
@@ -776,91 +736,55 @@ $dark-selector: '[data-color-mode="dark"] &';
   }
 }
 
-/* 区域标题 */
 .ye-color-picker-section-title {
   margin-bottom: 6px;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.5;
-  color: #8c8c8c;
-
-  #{$dark-selector} {
-    color: #999;
-  }
+  color: var(--ye-text-secondary);
 }
 
-/* ===== 颜色网格 ===== */
 .ye-color-picker-grid {
   display: grid;
-  gap: 6px; /* 统一颜色块间距为 6px */
+  gap: 6px;
   justify-content: start;
   width: 100%;
   margin-bottom: 0;
 }
 
-/* 颜色块样式 */
 .ye-color-picker__item {
   position: relative;
   padding: 0;
   cursor: pointer;
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 50%; /* 圆形 */
-  transition: transform 0.2s;
+  border-radius: 50%;
+  transition: transform var(--ye-transition-normal);
 
-  /* 选中状态：蓝色边框和阴影，轻微放大 */
   &.is-selected {
-    border-color: rgba(22, 119, 255, 0.8);
-    box-shadow:
-      0 0 0 2px rgba(22, 119, 255, 0.4),
-      0 2px 8px rgba(0, 0, 0, 0.15);
+    border-color: var(--ye-primary);
+    box-shadow: 0 0 0 2px var(--ye-primary-light);
     transform: scale(1.1);
-
-    #{$dark-selector} {
-      border-color: rgba(79, 195, 247, 0.8);
-      box-shadow:
-        0 0 0 2px rgba(79, 195, 247, 0.4),
-        0 2px 8px rgba(0, 0, 0, 0.5);
-    }
   }
 
-  /* 悬停状态：放大效果，阴影 */
   &:hover:not(.is-selected) {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--ye-shadow-md);
     transform: scale(1.2);
-
-    #{$dark-selector} {
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-    }
   }
 }
 
-/* 预览方块按钮（可点击） */
 .ye-color-picker-preview-btn {
   padding: 0;
   cursor: pointer;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
 
   &:hover {
-    background: rgba(0, 0, 0, 0.06);
-
-    #{$dark-selector} {
-      background: rgba(255, 255, 255, 0.1);
-    }
-  }
-
-  &:active {
-    background: rgba(0, 0, 0, 0.1);
-
-    #{$dark-selector} {
-      background: rgba(255, 255, 255, 0.15);
-    }
+    background: var(--ye-bg-hover);
   }
 }
 
-/* 高级颜色选择器 */
 .ye-color-picker-advanced {
   padding-top: 12px;
   margin-top: 12px;
@@ -877,11 +801,7 @@ $dark-selector: '[data-color-mode="dark"] &';
 .ye-color-picker-advanced-title {
   font-size: 12px;
   font-weight: 500;
-  color: #8c8c8c;
-
-  #{$dark-selector} {
-    color: #999;
-  }
+  color: var(--ye-text-secondary);
 }
 
 .ye-color-picker-advanced-close {
@@ -891,30 +811,18 @@ $dark-selector: '[data-color-mode="dark"] &';
   width: 20px;
   height: 20px;
   padding: 0;
-
-  /* <button>，需重置浏览器默认按钮样式：按钮不继承 font-family，`×` 会退回 Arial */
   font: inherit;
   font-size: 18px;
   line-height: 1;
-  color: #8c8c8c;
+  color: var(--ye-text-secondary);
   cursor: pointer;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
-
-  #{$dark-selector} {
-    color: #999;
-  }
+  border-radius: var(--ye-radius-sm);
 
   &:hover {
-    color: #262626;
-    background: rgba(0, 0, 0, 0.06);
-
-    #{$dark-selector} {
-      color: #f0f0f0;
-      background: rgba(255, 255, 255, 0.1);
-    }
+    color: var(--ye-text);
+    background: var(--ye-bg-hover);
   }
 }
 
@@ -929,81 +837,36 @@ $dark-selector: '[data-color-mode="dark"] &';
   height: 32px;
   padding: 0;
   cursor: pointer;
+  background: var(--ye-bg);
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 4px;
+  border-radius: var(--ye-radius-sm);
 
-  #{$dark-selector} {
-    background: #1f1f1f;
-  }
-
-  &:hover {
-    border-color: #1677ff;
-
-    #{$dark-selector} {
-      border-color: #4fc3f7;
-    }
-  }
-
+  &:hover,
   &:focus {
     outline: none;
-    border-color: #1677ff;
-    box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.2);
-
-    #{$dark-selector} {
-      border-color: #4fc3f7;
-      box-shadow: 0 0 0 2px rgba(79, 195, 247, 0.2);
-    }
+    border-color: var(--ye-primary);
   }
 }
 
 .ye-color-picker-color-text {
   flex: 1;
   height: 32px;
-  padding: 4px 11px;
+  padding: 4px 10px;
+  font: inherit;
   font-size: 14px;
-  color: #262626;
-  background: #fff;
+  color: var(--ye-text);
+  background: var(--ye-bg);
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: var(--ye-radius-sm);
 
-  #{$dark-selector} {
-    color: #f0f0f0;
-    background: #1f1f1f;
-  }
-
-  &:hover {
-    border-color: #1677ff;
-
-    #{$dark-selector} {
-      border-color: #4fc3f7;
-    }
-  }
-
+  &:hover,
   &:focus {
     outline: none;
-    border-color: #1677ff;
-    box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.2);
-
-    #{$dark-selector} {
-      border-color: #4fc3f7;
-      box-shadow: 0 0 0 2px rgba(79, 195, 247, 0.2);
-    }
+    border-color: var(--ye-primary);
   }
 
   &::placeholder {
-    color: #bfbfbf;
-
-    #{$dark-selector} {
-      color: #666;
-    }
-  }
-}
-
-/* 覆盖 Ant Design Popover 的默认内边距 */
-:deep(.ye-color-picker-popover) {
-  .ant-popover-inner {
-    padding: 0; /* 移除 Popover 默认内边距，使用组件内部 padding */
+    color: var(--ye-placeholder-color);
   }
 }
 </style>

@@ -63,11 +63,16 @@ export function useEditorRootOptional(): Ref<HTMLElement | null> | null {
 }
 
 export function useOverlayPortal(): Ref<HTMLElement | null> {
-  const portal = inject(OVERLAY_PORTAL_KEY, null);
+  const portal = useOverlayPortalOptional();
   if (!portal) {
     throw new Error("useOverlayPortal() must be used within EditorShell");
   }
   return portal;
+}
+
+/** 宽松版：脱离 EditorShell 时返回 null（供双模原语与独立挂载浮层按契约回退） */
+export function useOverlayPortalOptional(): Ref<HTMLElement | null> | null {
+  return inject(OVERLAY_PORTAL_KEY, null);
 }
 
 export function useYanivEditor(

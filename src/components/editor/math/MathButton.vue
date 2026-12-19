@@ -3,13 +3,13 @@
 </template>
 
 <script setup lang="ts">
-import { FunctionOutlined } from "@ant-design/icons-vue";
 import { computed } from "vue";
 
 import ToolbarDropdownButton from "@/components/base/ToolbarDropdownButton.vue";
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { FunctionOutlined } from "@/shared/icons/FunctionOutlined";
 
 import type { Editor } from "@tiptap/vue-3";
 

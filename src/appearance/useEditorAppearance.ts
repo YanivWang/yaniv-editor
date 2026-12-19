@@ -1,13 +1,13 @@
-import { provide, watch, type ComputedRef, type Ref } from "vue";
+import { computed, onWatcherCleanup, provide, watch, type ComputedRef, type Ref } from "vue";
 
-import type { EditorAppearance, EditorColorMode } from "@/configs/editorConfig";
+import type { EditorAppearance, EditorColorMode, ShadcnColorFormat } from "@/configs/editorConfig";
 
 import {
   editorAppearanceInjectionKey,
   type EditorAppearanceContext,
   type ResolvedColorMode,
 } from "./appearanceContext";
-import { applyAppearanceToElement } from "./applyAppearance";
+import { applyAppearanceToElement, watchHostScopeColorMode } from "./applyAppearance";
 import { loadAppearance } from "./loadAppearance";
 import { useResolvedColorMode } from "./useResolvedColorMode";
 
@@ -15,6 +15,7 @@ export interface UseEditorAppearanceOptions {
   rootRef: Ref<HTMLElement | null | undefined>;
   appearance: Ref<EditorAppearance>;
   colorMode: Ref<EditorColorMode>;
+  shadcnColorFormat?: Ref<ShadcnColorFormat | undefined>;
   customAppearanceVars?: Ref<Record<string, string> | undefined>;
 }
 
@@ -27,12 +28,15 @@ export interface UseEditorAppearanceReturn {
 export function useEditorAppearance(
   options: UseEditorAppearanceOptions,
 ): UseEditorAppearanceReturn {
-  const { rootRef, appearance, colorMode, customAppearanceVars } = options;
+  const { rootRef, appearance, colorMode, shadcnColorFormat, customAppearanceVars } = options;
 
   const customAppearances = new Map<string, Record<string, string>>();
   let activeCustomName = "custom";
 
-  const resolvedMode = useResolvedColorMode(colorMode);
+  const resolvedMode = useResolvedColorMode(colorMode, rootRef);
+  const normalizedShadcnFormat = computed<ShadcnColorFormat>(
+    () => shadcnColorFormat?.value ?? "css-color",
+  );
 
   const registerCustomAppearance = (name: string, vars: Record<string, string>): void => {
     activeCustomName = name;
@@ -43,6 +47,7 @@ export function useEditorAppearance(
   const appearanceContext: EditorAppearanceContext = {
     appearance,
     colorMode,
+    shadcnColorFormat: normalizedShadcnFormat,
     resolvedMode,
     registerCustom: registerCustomAppearance,
   };
@@ -57,20 +62,39 @@ export function useEditorAppearance(
       customAppearanceVars?.value ??
       customAppearances.get("custom") ??
       customAppearances.get(activeCustomName);
-    applyAppearanceToElement(el, appearance.value, colorMode.value, vars);
+    applyAppearanceToElement(el, appearance.value, colorMode.value, vars, {
+      shadcnColorFormat: normalizedShadcnFormat.value,
+      resolvedColorMode: resolvedMode.value,
+    });
   };
 
-  // customAppearanceVars 是**可选**参数，不能直接放进 watch 源数组：
-  // 省略时数组里就是一个 undefined，Vue 会报 `Invalid watch source`（实测）。
-  // 包成 getter 后既是合法的 watch 源，也能正确处理「没有这个 ref」的情况。
-  /**
-   * 系统明暗只由 `resolvedMode` 这一个源带进来，**不要**在这里再绑一次
-   * `watchSystemColorMode`：`useResolvedColorMode` 内部在 `auto` 时已经绑了一个。
-   * 依据见 `useEditorAppearance.test.ts`。
-   */
   watch(
-    [rootRef, appearance, colorMode, resolvedMode, () => customAppearanceVars?.value],
+    [
+      rootRef,
+      appearance,
+      colorMode,
+      resolvedMode,
+      () => shadcnColorFormat?.value,
+      () => customAppearanceVars?.value,
+    ],
     syncDom,
+    { immediate: true },
+  );
+
+  // 当 appearance="shadcn" 且显式指定 colorMode="light" | "dark" 时，
+  // 宿主运行期动态切换祖先 .dark / data-theme 仍需重算 data-shadcn-explicit-override。
+  watch(
+    [rootRef, appearance, colorMode],
+    ([el, app, mode]) => {
+      if (!el || app !== "shadcn" || mode === "auto") return;
+      const stop = watchHostScopeColorMode(
+        () => rootRef.value,
+        () => {
+          void syncDom();
+        },
+      );
+      onWatcherCleanup(stop);
+    },
     { immediate: true },
   );
 

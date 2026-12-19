@@ -24,7 +24,7 @@ async function openFindReplace(page: import("@playwright/test").Page) {
 
   await page.keyboard.press("Control+f");
   const dialog = page
-    .locator(".ant-modal")
+    .locator('[role="dialog"]')
     .filter({ has: page.locator('input[placeholder="查找"]') });
   await expect(dialog).toBeVisible();
   await dialog.locator('input[placeholder="查找"]').fill(SEARCH_TERM);

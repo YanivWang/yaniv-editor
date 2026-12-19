@@ -12,46 +12,20 @@
   font-size: 14px;
 }
 
-.ye-heading-dropdown-overlay .ant-menu {
+.ye-heading-dropdown-overlay {
   min-width: 180px;
   padding: 4px;
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-toolbar-dropdown-shadow);
 }
 
-.ye-heading-dropdown-overlay .ant-menu-item {
-  height: auto;
-  padding: 0 !important;
-  margin: 0;
-  margin-block: 0;
-  line-height: normal;
+.ye-heading-dropdown-overlay .ye-dropdown-item {
+  padding: 4px 10px;
   border-radius: 6px;
-}
-
-.ye-heading-dropdown-overlay .ant-menu-item + .ant-menu-item {
-  margin-top: 0;
-}
-
-.ye-heading-dropdown-overlay .ant-menu-item:not(.ant-menu-item-disabled):hover {
-  background: var(--ye-toolbar-btn-hover);
-}
-
-.ye-heading-dropdown-overlay .ant-menu-item-selected,
-.ye-heading-dropdown-overlay .ant-menu-item.ant-menu-item-selected {
-  color: inherit !important;
-  background: var(--ye-primary-light) !important;
-}
-
-.ye-heading-dropdown-overlay .ant-menu-item-selected:hover {
-  background: var(--ye-primary-light) !important;
 }
 
 .ye-heading-dropdown-overlay .ye-dropdown-menu-item {
   gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 4px 10px;
   font-size: 14px;
 }
 

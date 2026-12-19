@@ -51,3 +51,64 @@
     border-bottom-color: var(--ye-ai-highlight-border);
   }
 }
+
+/* AI 建议与自定义指令浮层共用原文/新文对比块样式 */
+:is(.ai-suggestion-content, .custom-ai-content) .ai-loading-icon {
+  font-size: 14px;
+  color: var(--ye-primary);
+}
+
+:is(.ai-suggestion-content, .custom-ai-content)
+  :is(.custom-ai-selected-text, .original-text, .suggested-text) {
+  padding: 8px;
+  border-radius: 4px;
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) :is(.custom-ai-selected-text, .original-text) {
+  background-color: #fff2e8;
+  border: 1px solid #ffbb96;
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) .suggested-text {
+  background-color: #e6f7ff;
+  border: 1px solid #91d5ff;
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) .text-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ye-text-secondary);
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) .text-content {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ye-text);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) .arrow-icon {
+  align-self: center;
+  margin: 4px 0;
+  font-size: 16px;
+  color: var(--ye-primary);
+}
+
+:is(.ai-suggestion-content, .custom-ai-content) .footer-right {
+  display: flex;
+  gap: 8px;
+}
+
+[data-color-mode="dark"]
+  :is(.ai-suggestion-content, .custom-ai-content)
+  :is(.custom-ai-selected-text, .original-text) {
+  background-color: rgb(250 173 20 / 15%);
+  border-color: rgb(250 173 20 / 30%);
+}
+
+[data-color-mode="dark"] :is(.ai-suggestion-content, .custom-ai-content) .suggested-text {
+  background-color: rgb(24 144 255 / 15%);
+  border-color: rgb(24 144 255 / 30%);
+}

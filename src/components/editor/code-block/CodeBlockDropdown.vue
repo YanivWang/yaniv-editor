@@ -14,7 +14,6 @@
 /**
  * CodeBlockDropdown - 代码块与语言选择（含行内代码、退出代码块）
  */
-import { CodeOutlined } from "@ant-design/icons-vue";
 import { computed } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
@@ -22,6 +21,7 @@ import { CODE_LANGUAGES, DEFAULT_CODE_BLOCK_LANGUAGE } from "@/configs/editorCon
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { CodeOutlined } from "@/shared/icons/CodeOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 

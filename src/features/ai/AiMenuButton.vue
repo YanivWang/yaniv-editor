@@ -16,20 +16,18 @@
 </template>
 
 <script setup lang="ts">
-import {
-  ThunderboltOutlined,
-  EditOutlined,
-  FileTextOutlined,
-  BulbOutlined,
-  TranslationOutlined,
-  SettingOutlined,
-} from "@ant-design/icons-vue";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import { ToolbarDropdownButton } from "@/components/base";
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivAiShowSettings } from "@/core/aiContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { BulbOutlined } from "@/shared/icons/BulbOutlined";
+import { EditOutlined } from "@/shared/icons/EditOutlined";
+import { FileTextOutlined } from "@/shared/icons/FileTextOutlined";
+import { SettingOutlined } from "@/shared/icons/SettingOutlined";
+import { ThunderboltOutlined } from "@/shared/icons/ThunderboltOutlined";
+import { TranslationOutlined } from "@/shared/icons/TranslationOutlined";
 import { isValidSelection } from "@/utils/prosemirrorUtils";
 
 import AiSettingsModal from "./components/AiSettingsModal.vue";

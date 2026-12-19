@@ -23,6 +23,7 @@ const TOKEN_FILES = [
   "src/appearance/styles/default.css",
   "src/appearance/styles/notion.css",
   "src/appearance/styles/word.css",
+  "src/appearance/styles/shadcn.css",
 ];
 
 /** 先掩掉注释，再切规则块——否则注释里的示例代码会被当成声明 */
@@ -30,9 +31,42 @@ function maskComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, (m) => " ".repeat(m.length));
 }
 
-/** `#rgb` / `#rrggbb` / `rgb(r g b / a)` / `rgb(r, g, b)` → [r, g, b] */
+function hslToRgb(h: number, sPct: number, lPct: number): [number, number, number] {
+  const s = sPct / 100;
+  const l = lPct / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (h >= 0 && h < 60) [r1, g1, b1] = [c, x, 0];
+  else if (h < 120) [r1, g1, b1] = [x, c, 0];
+  else if (h < 180) [r1, g1, b1] = [0, c, x];
+  else if (h < 240) [r1, g1, b1] = [0, x, c];
+  else if (h < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [Math.round((r1 + m) * 255), Math.round((g1 + m) * 255), Math.round((b1 + m) * 255)];
+}
+
+/** `#rgb` / `#rrggbb` / `rgb(r g b / a)` / `var(--x, fallback)` / `hsl(var(--x, H S% L%) ...)` → [r, g, b] */
 export function parseRgb(value: string): [number, number, number] | null {
-  const hex = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  const trimmed = value.trim();
+  const varWithFallback = trimmed.match(/^var\(\s*--[\w-]+\s*,\s*(.+)\)$/);
+  if (varWithFallback) {
+    return parseRgb(varWithFallback[1]);
+  }
+  const hslVarFallback = trimmed.match(
+    /^hsl\(\s*var\(\s*--[\w-]+\s*,\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*\)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i,
+  );
+  if (hslVarFallback) {
+    return hslToRgb(
+      Number(hslVarFallback[1]),
+      Number(hslVarFallback[2]),
+      Number(hslVarFallback[3]),
+    );
+  }
+  const hex = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (hex) {
     const h = hex[1];
     const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
@@ -98,6 +132,7 @@ describe("选中底色与品牌主色同源", () => {
     expect(counts["src/styles/variables.css"]).toBe(2); // 亮 + 暗（= default 外观基线）
     expect(counts["src/appearance/styles/notion.css"]).toBe(2);
     expect(counts["src/appearance/styles/word.css"]).toBe(2);
+    expect(counts["src/appearance/styles/shadcn.css"]).toBeGreaterThanOrEqual(2);
   });
 
   test("有 ::selection 规则真正消费这个 token", () => {

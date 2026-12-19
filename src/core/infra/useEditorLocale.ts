@@ -81,8 +81,12 @@ export function provideEditorLocale(
   return ctx;
 }
 
+export function useEditorLocaleOptional(): EditorLocaleContext | null {
+  return inject(editorLocaleKey, null);
+}
+
 export function useEditorLocaleContext(): EditorLocaleContext {
-  const ctx = inject(editorLocaleKey);
+  const ctx = useEditorLocaleOptional();
   if (!ctx) {
     throw new Error("[useEditorLocale] must be used within EditorShell");
   }

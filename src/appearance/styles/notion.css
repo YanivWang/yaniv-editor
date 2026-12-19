@@ -323,44 +323,28 @@
   color: #953800;
 }
 
-.yaniv-editor.appearance-notion:not([data-color-mode="dark"])
-  .code-block-language-badge__select.ant-select
-  .ant-select-selector {
-  color: rgba(55, 53, 47, 0.65) !important;
-  background: rgba(15, 15, 15, 0.06) !important;
-  border: 1px solid rgba(55, 53, 47, 0.16) !important;
+.yaniv-editor.appearance-notion:not([data-color-mode="dark"]) .code-block-language-badge__select {
+  color: rgb(55 53 47 / 65%);
+  background: rgb(15 15 15 / 6%);
+  border: 1px solid rgb(55 53 47 / 16%);
 }
 
 .yaniv-editor.appearance-notion:not([data-color-mode="dark"])
-  .code-block-language-badge__select.ant-select
-  .ant-select-selection-item {
-  color: rgba(55, 53, 47, 0.65) !important;
+  .code-block-language-badge__select
+  .ye-select-trigger__arrow {
+  color: rgb(55 53 47 / 45%);
 }
 
-.yaniv-editor.appearance-notion:not([data-color-mode="dark"])
-  .code-block-language-badge__select.ant-select
-  .ant-select-arrow {
-  color: rgba(55, 53, 47, 0.45);
-}
-
-.yaniv-editor.appearance-notion[data-color-mode="dark"]
-  .code-block-language-badge__select.ant-select
-  .ant-select-selector {
-  color: rgba(255, 255, 255, 0.72) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+.yaniv-editor.appearance-notion[data-color-mode="dark"] .code-block-language-badge__select {
+  color: rgb(255 255 255 / 72%);
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 14%);
 }
 
 .yaniv-editor.appearance-notion[data-color-mode="dark"]
-  .code-block-language-badge__select.ant-select
-  .ant-select-selection-item {
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-
-.yaniv-editor.appearance-notion[data-color-mode="dark"]
-  .code-block-language-badge__select.ant-select
-  .ant-select-arrow {
-  color: rgba(255, 255, 255, 0.45);
+  .code-block-language-badge__select
+  .ye-select-trigger__arrow {
+  color: rgb(255 255 255 / 45%);
 }
 
 /* ===== Notion 风格 - 引用（结构见 content.css，此处仅排版） ===== */
@@ -498,190 +482,26 @@
 .yaniv-editor.appearance-notion .drag-handle:hover,
 .yaniv-editor.appearance-notion .drag-handle-plus:hover,
 .yaniv-editor.appearance-notion .drag-handle.is-dragging {
-  background: rgb(55 53 47 / 8%);
+  background: var(--ye-bg-hover);
 }
 
 .yaniv-editor.appearance-notion .drag-handle__dot {
   background: #c4c4c4;
 }
 
-.drag-handle-menu.appearance-notion {
-  color: rgb(55 53 47);
-  background: #fff;
-  border: var(--ye-border-width) solid rgb(55 53 47 / 9%);
-  border-radius: 6px;
-  box-shadow:
-    rgb(15 15 15 / 5%) 0 0 0 1px,
-    rgb(15 15 15 / 10%) 0 3px 6px,
-    rgb(15 15 15 / 20%) 0 9px 24px;
-}
-
-.drag-handle-menu.appearance-notion .drag-handle-menu__item {
-  color: rgb(55 53 47);
-  border-radius: 4px;
-}
-
-.drag-handle-menu.appearance-notion .drag-handle-menu__item:hover {
-  background: rgb(55 53 47 / 8%);
-}
-
-.drag-handle-menu.appearance-notion .drag-handle-menu__arrow {
-  color: rgb(120 119 116);
-}
-
-.drag-handle-menu.appearance-notion .drag-handle-menu__submenu {
-  background: #fff;
-  border: var(--ye-border-width) solid rgb(55 53 47 / 9%);
-  border-radius: 6px;
-  box-shadow:
-    rgb(15 15 15 / 5%) 0 0 0 1px,
-    rgb(15 15 15 / 10%) 0 3px 6px,
-    rgb(15 15 15 / 20%) 0 9px 24px;
-}
-
-.drag-handle-menu.appearance-notion .drag-handle-menu__divider {
-  background: rgb(15 23 42 / 8%);
-}
-
-.yaniv-editor.appearance-notion .prosemirror-dropcursor-block::before {
-  background-color: rgb(35 131 226);
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] {
-  color: #f3f4f6;
-  background: #1f1f1f;
-  border-color: rgb(255 255 255 / 12%);
-  box-shadow:
-    0 12px 32px rgb(0 0 0 / 35%),
-    0 2px 8px rgb(0 0 0 / 25%);
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] .drag-handle-menu__item {
-  color: #f3f4f6;
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] .drag-handle-menu__item:hover {
-  background: rgb(255 255 255 / 10%);
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] .drag-handle-menu__arrow {
-  color: #a3a3a3;
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] .drag-handle-menu__submenu {
-  background: #1f1f1f;
-  border-color: rgb(255 255 255 / 12%);
-}
-
-.drag-handle-menu.appearance-notion[data-color-mode="dark"] .drag-handle-menu__divider {
-  background: rgb(255 255 255 / 10%);
-}
-
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .drag-handle-plus:hover,
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .drag-handle:hover,
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .drag-handle.is-dragging {
-  background: rgb(255 255 255 / 10%);
-}
-
-/* ===== Notion 块选择菜单 ===== */
-.block-picker-menu.appearance-notion {
-  color: var(--ye-text);
-  scrollbar-color: #bfbfbf transparent;
-  background: var(--ye-bubble-bg);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-bubble-shadow);
-}
-
-.block-picker-menu.appearance-notion::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
-}
-
-.block-picker-menu.appearance-notion::-webkit-scrollbar-thumb:hover {
-  background: #bfbfbf;
-}
-
-.block-picker-menu.appearance-notion .block-picker-group-title {
-  color: var(--ye-text-muted);
-}
-
-.block-picker-menu.appearance-notion .block-picker-item {
-  color: var(--ye-text);
-}
-
-.block-picker-menu.appearance-notion .block-picker-item:hover,
-.block-picker-menu.appearance-notion .block-picker-item.active {
-  background: var(--ye-bg-hover);
-}
-
+/* ===== Notion 块选择菜单（仅保留与结构层 block-picker.css 不同的紧凑图标底色微调） ===== */
 .block-picker-menu.appearance-notion .block-picker-item-icon {
-  color: var(--ye-text-secondary);
   background: var(--ye-bg-hover);
 }
 
-.block-picker-menu.appearance-notion .block-picker-item.active .block-picker-item-icon,
-.block-picker-menu.appearance-notion .block-picker-item:hover .block-picker-item-icon {
-  color: var(--ye-primary);
-  background: var(--ye-primary-light);
-}
-
-.block-picker-menu.appearance-notion .block-picker-item-title {
-  color: var(--ye-text);
-}
-
-.block-picker-menu.appearance-notion .block-picker-item-desc,
-.block-picker-menu.appearance-notion .block-picker-empty {
-  color: var(--ye-text-muted);
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item {
-  color: #e8e8e8;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item:hover,
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item.active {
-  background: #2a2a2a;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item-icon {
-  color: #a8a8a8;
-  background: #2a2a2a;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item-title {
-  color: #e8e8e8;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-item-desc,
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-empty {
-  color: #808080;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"] .block-picker-group-title {
-  color: #808080;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"]::-webkit-scrollbar-thumb {
-  background: #434343;
-}
-
-.block-picker-menu.appearance-notion[data-color-mode="dark"]::-webkit-scrollbar-thumb:hover {
-  background: #595959;
-}
-
-/* ===== Notion 浮动工具栏 ===== */
+/* ===== Notion 浮动工具栏（紧凑 2px 间距与细描边） ===== */
 .floating-menu.appearance-notion {
-  --ye-toolbar-btn-text: rgb(55 53 47);
-  --ye-toolbar-btn-hover: rgb(55 53 47 / 8%);
-  --ye-toolbar-btn-active: rgb(55 53 47 / 12%);
+  --ye-toolbar-btn-text: var(--ye-text);
+  --ye-toolbar-btn-hover: var(--ye-bg-hover);
+  --ye-toolbar-btn-active: var(--ye-border-hover);
 
   padding: 2px;
-  background: #fff;
-  border: var(--ye-border-width) solid rgb(55 53 47 / 9%);
-  border-radius: 6px;
-  box-shadow:
-    rgb(15 15 15 / 5%) 0 0 0 1px,
-    rgb(15 15 15 / 10%) 0 3px 6px,
-    rgb(15 15 15 / 20%) 0 9px 24px;
+  border: var(--ye-border-width) solid var(--ye-border);
 }
 
 .floating-menu.appearance-notion .menu-content {
@@ -690,96 +510,42 @@
 
 .floating-menu.appearance-notion .menu-group {
   padding: 0 2px;
-  border-right-color: rgb(55 53 47 / 9%);
-}
-
-.floating-menu.appearance-notion[data-color-mode="dark"] {
-  --ye-toolbar-btn-text: rgba(255, 255, 255, 0.75);
-  --ye-toolbar-btn-hover: rgb(255 255 255 / 10%);
-  --ye-toolbar-btn-active: rgb(255 255 255 / 14%);
-
-  background: #252525;
-  border-color: rgb(255 255 255 / 12%);
-  box-shadow:
-    0 12px 32px rgb(0 0 0 / 35%),
-    0 2px 8px rgb(0 0 0 / 25%);
-}
-
-.floating-menu.appearance-notion[data-color-mode="dark"] .menu-group {
-  border-right-color: rgb(255 255 255 / 12%);
 }
 
 /* ===== Notion 链接悬浮框 ===== */
 .link-bubble-menu-content.appearance-notion {
   padding: 6px 8px;
-  background: #fff;
-  border: var(--ye-border-width) solid rgb(55 53 47 / 9%);
-  border-radius: 6px;
-  box-shadow:
-    rgb(15 15 15 / 5%) 0 0 0 1px,
-    rgb(15 15 15 / 10%) 0 3px 6px,
-    rgb(15 15 15 / 20%) 0 9px 24px;
+  background: var(--ye-bubble-bg);
+  border: var(--ye-border-width) solid var(--ye-border);
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-bubble-shadow);
 }
 
 .link-bubble-menu-content.appearance-notion .link-url-text {
-  color: rgb(55 53 47);
+  color: var(--ye-text);
 }
 
 .link-bubble-menu-content.appearance-notion .link-divider {
-  background: rgb(55 53 47 / 12%);
+  background: var(--ye-border-hover);
 }
 
 .link-bubble-menu-content.appearance-notion .link-action-btn {
   width: 28px;
   height: 28px;
-  color: rgb(55 53 47);
-  border-radius: 4px;
+  color: var(--ye-text);
+  border-radius: var(--ye-radius-sm);
 }
 
 .link-bubble-menu-content.appearance-notion .link-action-btn:hover:not(:disabled) {
-  background: rgb(55 53 47 / 8%);
+  background: var(--ye-bg-hover);
 }
 
 .link-bubble-menu-content.appearance-notion .link-action-btn--danger {
-  color: #eb5757;
+  color: var(--ye-code-text);
 }
 
 .link-bubble-menu-content.appearance-notion .link-action-btn--danger:hover:not(:disabled) {
-  background: rgb(235 87 87 / 10%);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"] {
-  background: #252525;
-  border-color: rgb(255 255 255 / 12%);
-  box-shadow:
-    0 12px 32px rgb(0 0 0 / 35%),
-    0 2px 8px rgb(0 0 0 / 25%);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"] .link-url-text {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"] .link-divider {
-  background: rgb(255 255 255 / 12%);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"] .link-action-btn {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"]
-  .link-action-btn:hover:not(:disabled) {
-  background: rgb(255 255 255 / 10%);
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"] .link-action-btn--danger {
-  color: #ff7369;
-}
-
-.link-bubble-menu-content.appearance-notion[data-color-mode="dark"]
-  .link-action-btn--danger:hover:not(:disabled) {
-  background: rgb(255 115 105 / 12%);
+  background: var(--ye-danger-bg);
 }
 
 /* ===== Notion 移动端 padding ===== */
@@ -876,36 +642,12 @@
 }
 
 /* ===== Notion 查找替换弹窗 ===== */
-.yaniv-find-replace-modal .ant-modal-content {
+.yaniv-find-replace-modal .ye-dialog-content {
   background: var(--ye-bubble-bg);
   border-radius: var(--ye-radius-md);
   box-shadow: var(--ye-bubble-shadow);
 }
 
-.yaniv-find-replace-modal .ant-modal-header {
-  background: transparent;
+.yaniv-find-replace-modal .ye-dialog-header {
   border-bottom: var(--ye-border-width) solid var(--ye-border);
-}
-
-.yaniv-find-replace-modal .ant-modal-title {
-  color: var(--ye-text);
-}
-
-.yaniv-find-replace-modal .ant-input,
-.yaniv-find-replace-modal .ant-checkbox-wrapper {
-  color: var(--ye-text);
-}
-
-/* ===== Notion @ 提及菜单 ===== */
-.mention-suggestion-menu.appearance-notion {
-  color: var(--ye-text);
-  background: var(--ye-bubble-bg);
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-bubble-shadow);
-}
-
-.mention-suggestion-menu.appearance-notion .mention-suggestion-menu__item:hover,
-.mention-suggestion-menu.appearance-notion .mention-suggestion-menu__item.is-active {
-  background: var(--ye-bg-hover);
 }

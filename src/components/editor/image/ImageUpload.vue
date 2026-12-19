@@ -9,37 +9,43 @@
   </ToolbarGroup>
 
   <!-- 网络上传图片模态框 -->
-  <a-modal
+  <YeDialog
+    ref="imageDialogRef"
     v-model:open="imageModalOpen"
     :title="t('editor.insertImage')"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
     wrap-class-name="yaniv-editor-modal"
     @ok="applyImage"
   >
-    <a-input v-model:value="imageUrl" :placeholder="t('editor.imagePlaceholder')" />
-  </a-modal>
+    <YeInput
+      v-model="imageUrl"
+      :placeholder="t('editor.imagePlaceholder')"
+      :aria-label="t('editor.insertImage')"
+      @press-enter="applyImage"
+    />
+  </YeDialog>
 
   <!-- 本地上传图片（拖拽上传，支持批量） -->
-  <a-modal
+  <YeDialog
     v-model:open="localUploadOpen"
     :title="t('editor.localUploadImage')"
-    :footer="null"
-    :get-container="getOverlayContainer"
+    :close-label="t('editor.close')"
+    :show-footer="false"
     wrap-class-name="yaniv-editor-modal"
   >
-    <a-upload-dragger
-      :show-upload-list="false"
-      :custom-request="handleLocalUpload"
+    <YeUploadDropzone
       accept="image/*"
       multiple
+      :aria-label="t('editor.localUploadImage')"
+      @select-file="handleLocalUpload"
     >
-      <p class="ant-upload-drag-icon">
+      <p class="ye-upload-dropzone__icon">
         <InboxOutlined />
       </p>
-      <p class="ant-upload-text">{{ t("editor.clickOrDragUpload") }}</p>
-      <p class="ant-upload-hint">{{ t("editor.onlySupportImage") }}</p>
-    </a-upload-dragger>
-  </a-modal>
+      <p class="ye-upload-dropzone__text">{{ t("editor.clickOrDragUpload") }}</p>
+      <p class="ye-upload-dropzone__hint">{{ t("editor.onlySupportImage") }}</p>
+    </YeUploadDropzone>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
@@ -47,22 +53,23 @@
  * ImageUpload - 图片上传组件
  * @description 支持本地上传和网络上传图片
  */
-import {
-  PictureOutlined,
-  UploadOutlined,
-  LinkOutlined,
-  InboxOutlined,
-} from "@ant-design/icons-vue";
 import { computed, ref } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
+import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeDialog from "@/components/primitives/YeDialog.vue";
+import YeInput from "@/components/primitives/YeInput.vue";
+import YeUploadDropzone from "@/components/primitives/YeUploadDropzone.vue";
 import { useBatchUploadGate } from "@/composables/useBatchUploadGate";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
 import { useOverlayMountTarget } from "@/composables/useOverlayMount";
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Input as AInput, Modal as AModal, UploadDragger as AUploadDragger } from "@/shared/antd";
+import { InboxOutlined } from "@/shared/icons/InboxOutlined";
+import { LinkOutlined } from "@/shared/icons/LinkOutlined";
+import { PictureOutlined } from "@/shared/icons/PictureOutlined";
+import { UploadOutlined } from "@/shared/icons/UploadOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { resolveMediaUrl } from "@/utils/mediaUpload";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
@@ -88,6 +95,7 @@ const editor = useYanivEditor(() => props.editor);
 const runCommand = createCommandRunner(editor);
 
 // ===== 状态 =====
+const imageDialogRef = ref<YeOverlayExpose | null>(null);
 const imageModalOpen = ref(false);
 const imageUrl = ref("");
 const localUploadOpen = ref(false);
@@ -121,9 +129,17 @@ function applyImage() {
   }
 
   if (safeUrl) {
-    runCommand((chain) => chain.insertContent({ type: "image", attrs: { src: safeUrl } }))();
+    const insert = () =>
+      runCommand((chain) => chain.insertContent({ type: "image", attrs: { src: safeUrl } }))();
+    if (imageDialogRef.value) {
+      imageDialogRef.value.runCommandAndClose(insert);
+    } else {
+      insert();
+      imageModalOpen.value = false;
+    }
+  } else {
+    imageModalOpen.value = false;
   }
-  imageModalOpen.value = false;
   imageUrl.value = "";
 }
 
@@ -134,27 +150,21 @@ function applyImage() {
  *   并弹出「未配置上传处理器」提示。该地址只在当前页面会话内有效，刷新即失效，
  *   不适合持久化——生产集成必须传 `uploadImage`。
  */
-async function handleLocalUpload(options: any) {
-  const { file, onSuccess, onError } = options || {};
+async function handleLocalUpload(file: File) {
   localUploadGate.begin();
   try {
     const url = await resolveMediaUrl({
-      file: file as File,
+      file,
       kind: "image",
       upload: props.uploadImage,
       translate: t,
       overlayPortal: getOverlayContainer.value(),
     });
-    // 插入图片
     runCommand((chain) => chain.insertContent({ type: "image", attrs: { src: url } }))();
     localUploadGate.markSuccess();
-    onSuccess?.({ url });
   } catch (e) {
-    // `show-upload-list` 是关的，antd 把文件标成 error 用户也看不见——
-    // 不在这里提示，上传失败就完全无声：弹窗照常关闭，图片没插入
     console.error("[ImageUpload] Local upload failed:", e);
     feedback.toast(t("messages.imageUploadFailed"), "error");
-    onError?.(e);
   } finally {
     localUploadGate.end();
   }

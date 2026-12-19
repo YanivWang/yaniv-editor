@@ -8,10 +8,9 @@
 </template>
 
 <script setup lang="ts">
-import { ApartmentOutlined } from "@ant-design/icons-vue";
-
 import { ToolbarButton } from "@/components/base";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { ApartmentOutlined } from "@/shared/icons/ApartmentOutlined";
 
 import { useOutlinePanel } from "./useOutlinePanel";
 

@@ -25,13 +25,12 @@
       </div>
     </div>
 
-    <a-modal
+    <YeDialog
       v-model:open="previewVisible"
-      destroy-on-close
-      :footer="null"
+      :title="t('editor.mediaPreview')"
+      :close-label="t('editor.close')"
+      :show-footer="false"
       :width="800"
-      centered
-      :get-container="getOverlayContainer"
       wrap-class-name="yaniv-editor-modal"
       @cancel="closePreview"
     >
@@ -48,7 +47,7 @@
         controls
         style="width: 100%; height: auto"
       />
-    </a-modal>
+    </YeDialog>
   </bubble-menu>
 </template>
 
@@ -57,16 +56,17 @@
  * VideoToolbar - 视频工具栏组件
  * @description 提供视频预览、删除等功能的气泡菜单
  */
-import { EyeOutlined, DeleteOutlined } from "@ant-design/icons-vue";
 import { NodeSelection } from "@tiptap/pm/state";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { onBeforeUnmount, ref, watch } from "vue";
 
+import YeDialog from "@/components/primitives/YeDialog.vue";
 import { shouldShowVideoBubbleMenu } from "@/composables/bubbleMenuShouldShow";
-import { useOverlayBubbleMenu, useOverlayMountTarget } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Modal as AModal } from "@/shared/antd";
+import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
+import { EyeOutlined } from "@/shared/icons/EyeOutlined";
 
 const props = withDefaults(
   defineProps<{
@@ -129,7 +129,6 @@ const bubbleBindings = useOverlayBubbleMenu({
   placement: "top",
   offset: 16,
 });
-const getOverlayContainer = useOverlayMountTarget();
 
 function previewVideo() {
   const { node } = getCurrentVideoInfo();

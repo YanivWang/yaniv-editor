@@ -29,3 +29,22 @@ Bundled Isomorphic HTML5 AST & Sanitization Libraries (`dist/content.*`)
 - hast-util-sanitize & hast-util-to-html (https://github.com/syntax-tree)
   Copyright (c) Titus Wormer <tituswormer@gmail.com>
   Licensed under the MIT License.
+
+-------------------------------------------------------------------------------
+SVG Icon Geometry Attribution (`src/shared/icons/*`)
+-------------------------------------------------------------------------------
+
+Built-in single-file functional SVG icons adapt 24x24 stroke geometry from:
+
+- Lucide Icons (https://lucide.dev / https://github.com/lucide-icons/lucide)
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part
+  of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+  Contributors 2026.
+  Licensed under the ISC License:
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+
+- Feather Icons (https://feathericons.com / https://github.com/feathericons/feather)
+  Copyright (c) 2013-2023 Cole Bemis
+  Licensed under the MIT License.

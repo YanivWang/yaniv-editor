@@ -223,6 +223,7 @@ export interface TiptapLocale {
     statusBarShortcutHintsTitle: string;
     officePasteImageTitle: string;
     officePasteImageBody: string;
+    officePasteImageBatchHint: string;
     /** 写进文档正文的图片占位文案（会被转义后包进 `<span data-office-paste-image>`） */
     officePasteImagePlaceholder: string;
 
@@ -290,6 +291,9 @@ export interface TiptapLocale {
     aiPromptPlaceholder: string;
     customAiCommand: string;
     execute: string;
+    confirm: string;
+    close: string;
+    clearInput: string;
     cancel: string;
     reject: string;
     accept: string;

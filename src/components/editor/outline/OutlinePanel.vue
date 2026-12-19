@@ -36,11 +36,11 @@
 </template>
 
 <script setup lang="ts">
-import { CloseOutlined } from "@ant-design/icons-vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { CloseOutlined } from "@/shared/icons/CloseOutlined";
 
 import { getOutlineScrollOffset, scrollToOutlineHeading } from "./scrollToOutlineHeading";
 import { useOutlinePanel } from "./useOutlinePanel";

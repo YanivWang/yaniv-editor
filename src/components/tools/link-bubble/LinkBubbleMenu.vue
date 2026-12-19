@@ -50,20 +50,22 @@
     </div>
 
     <!-- 编辑链接模态框 -->
-    <a-modal
+    <YeDialog
+      ref="linkDialogRef"
       v-model:open="linkModalOpen"
       :title="t('editor.editLink')"
-      width="400px"
-      :get-container="getOverlayContainer"
+      :close-label="t('editor.close')"
+      :width="400"
       wrap-class-name="yaniv-editor-modal"
       @ok="applyLink"
     >
-      <a-input
-        v-model:value="linkUrl"
+      <YeInput
+        v-model="linkUrl"
         :placeholder="t('editor.linkPlaceholder')"
-        @keyup.enter="applyLink"
+        :aria-label="t('editor.editLink')"
+        @press-enter="applyLink"
       />
-    </a-modal>
+    </YeDialog>
   </bubble-menu>
 </template>
 
@@ -73,18 +75,22 @@
  * @description 选中链接时显示的悬浮框，提供链接编辑、打开、删除等功能
  * @description 此组件位于 components/tools/link-bubble，由 Full Editor preset layout 决定是否启用
  */
-import { EditOutlined, LinkOutlined, DeleteOutlined } from "@ant-design/icons-vue";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
-import { nextTick, ref, watch, computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { applyLinkToEditor } from "@/components/editor/link/linkActions";
+import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import YeDialog from "@/components/primitives/YeDialog.vue";
+import YeInput from "@/components/primitives/YeInput.vue";
 import { shouldShowLinkBubbleMenu } from "@/composables/bubbleMenuShouldShow";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
-import { useOverlayBubbleMenu, useOverlayMountTarget } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Input as AInput, Modal as AModal } from "@/shared/antd";
+import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
+import { EditOutlined } from "@/shared/icons/EditOutlined";
+import { LinkOutlined } from "@/shared/icons/LinkOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { normalizeSafeUrl } from "@/utils/safeUrl";
 
@@ -113,6 +119,7 @@ const runCommand = createCommandRunner(editor);
 const currentLinkUrl = ref("");
 const linkModalOpen = ref(false);
 const linkUrl = ref("");
+const linkDialogRef = ref<YeOverlayExpose | null>(null);
 
 /**
  * 更新当前链接URL
@@ -145,7 +152,6 @@ const bubbleBindings = useOverlayBubbleMenu({
   placement: "top",
   offset: 8,
 });
-const getOverlayContainer = useOverlayMountTarget();
 
 /**
  * 链接 URL 的**实时来源是 `shouldShow`**：BubbleMenu 每次重新判断可见性都会调用它，
@@ -191,24 +197,39 @@ function applyLink() {
 
   if (!finalUrl) {
     // 清空输入 = 移除链接
-    runCommand((chain: any) => chain.unsetLink())();
-    currentLinkUrl.value = "";
-    closeLinkModal();
+    if (linkDialogRef.value) {
+      linkDialogRef.value.runCommandAndClose(() => {
+        runCommand((chain: any) => chain.unsetLink())();
+        currentLinkUrl.value = "";
+        linkUrl.value = "";
+      });
+    } else {
+      runCommand((chain: any) => chain.unsetLink())();
+      currentLinkUrl.value = "";
+      closeLinkModal();
+    }
     return;
   }
 
   const safeUrl = normalizeSafeUrl(finalUrl);
   if (!safeUrl) {
-    // 不提示就是静默失败：弹窗还开着、链接没变，用户不知道自己输错了什么
     feedback.toast(t("editor.enterValidLink"), "warning");
     return;
   }
 
-  applyLinkToEditor(e, safeUrl);
-  currentLinkUrl.value = safeUrl;
-  // 命令走的是 chain，属性要等这一拍事务落地后再读
-  nextTick(updateCurrentLinkUrl);
-  closeLinkModal();
+  if (linkDialogRef.value) {
+    linkDialogRef.value.runCommandAndClose(() => {
+      applyLinkToEditor(e, safeUrl);
+      currentLinkUrl.value = safeUrl;
+      linkUrl.value = "";
+      nextTick(updateCurrentLinkUrl);
+    });
+  } else {
+    applyLinkToEditor(e, safeUrl);
+    currentLinkUrl.value = safeUrl;
+    nextTick(updateCurrentLinkUrl);
+    closeLinkModal();
+  }
 }
 
 function closeLinkModal() {

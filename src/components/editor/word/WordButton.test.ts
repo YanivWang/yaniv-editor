@@ -61,15 +61,15 @@ function mountButton(content: string) {
   return { editor, wrapper };
 }
 
-/** 直接调组件暴露的 customRequest —— antd 的 dragger 在 jsdom 里走不通完整链路 */
-async function triggerUpload(w: VueWrapper, onSuccess = vi.fn(), onError = vi.fn()) {
+/** 触发组件基于无头 YeUploadDropzone 的文件选择导入处理 */
+async function triggerUpload(w: VueWrapper) {
   const vm = w.findComponent(WordButton).vm as unknown as {
-    handleImport: (options: unknown) => Promise<void>;
+    handleImport: (file: File) => Promise<void>;
   };
   const file = new File(["x"], "a.docx");
-  await vm.handleImport({ file, onSuccess, onError });
+  await vm.handleImport(file);
   await flushPromises();
-  return { onSuccess, onError };
+  return { file };
 }
 
 function confirmState(w: VueWrapper) {
@@ -94,30 +94,36 @@ describe("Word 导入的覆盖确认", () => {
     expect(importWordFile).not.toHaveBeenCalled();
   });
 
-  it("确认后才真正导入", async () => {
-    const { wrapper: w } = mountButton("<p>我辛苦写的内容</p>");
-    const { onSuccess } = await triggerUpload(w);
+  it("确认后才真正导入并关闭确认弹窗", async () => {
+    const { editor, wrapper: w } = mountButton("<p>我辛苦写的内容</p>");
+    const { file } = await triggerUpload(w);
 
     const vm = w.findComponent(WordButton).vm as unknown as { confirmReplaceImport: () => void };
     vm.confirmReplaceImport();
     await flushPromises();
 
     expect(importWordFile).toHaveBeenCalledTimes(1);
-    expect(onSuccess).toHaveBeenCalled();
+    expect(importWordFile).toHaveBeenCalledWith(editor, file);
     expect(confirmState(w)).toBe(false);
   });
 
-  it("取消则不导入，且让上传项落到失败而不是一直转圈", async () => {
+  it("取消则不导入且清空挂起文件，后续误点确认亦不会触发导入", async () => {
     const { wrapper: w } = mountButton("<p>我辛苦写的内容</p>");
-    const { onError } = await triggerUpload(w);
+    await triggerUpload(w);
 
-    const vm = w.findComponent(WordButton).vm as unknown as { cancelReplaceImport: () => void };
+    const vm = w.findComponent(WordButton).vm as unknown as {
+      cancelReplaceImport: () => void;
+      confirmReplaceImport: () => void;
+    };
     vm.cancelReplaceImport();
     await flushPromises();
 
     expect(importWordFile).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalled();
     expect(confirmState(w)).toBe(false);
+
+    vm.confirmReplaceImport();
+    await flushPromises();
+    expect(importWordFile).not.toHaveBeenCalled();
   });
 
   it("空文档直接导入，不弹确认", async () => {

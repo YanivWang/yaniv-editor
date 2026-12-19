@@ -1,0 +1,265 @@
+/**
+ * Shadcn Visual Appearance (`appearance="shadcn"`)
+ *
+ * 无缝消费宿主 Shadcn UI / Tailwind CSS 主题变量，同时兼容两代颜色变量格式：
+ * 1. `shadcnColorFormat="css-color"`（默认，Tailwind v4 / 现代 Shadcn，完整颜色值如 `oklch(...)`、`lab(...)`、`#hex`）
+ * 2. `shadcnColorFormat="hsl-channels"`（Tailwind v3 裸通道，如 `--background: 0 0% 100%`，自动包裹 `hsl(...)`）
+ *
+ * 显式指定 `colorMode="light" | "dark"` 且与宿主当前 `.dark` / `:root` 相反时，
+ * `applyAppearanceToElement` 标记 `[data-shadcn-explicit-override="true"]`，
+ * 本表直接启用权威内置 Shadcn Neutral 调色板，杜绝宿主反向 `:root` 变量污染。
+ */
+
+/* ========== 默认格式：css-color（Tailwind v4 / 现代 Shadcn）浅色 ========== */
+.yaniv-editor.appearance-shadcn {
+  --ye-primary: var(--primary, #18181b);
+  --ye-primary-hover: var(--primary, #27272a);
+  --ye-primary-light: var(--accent, rgb(24 24 27 / 8%));
+  --ye-primary-foreground: var(--primary-foreground, #ffffff);
+  --ye-selection: rgb(24 24 27 / 20%);
+  --ye-danger: var(--destructive, #ef4444);
+  --ye-danger-bg: rgb(239 68 68 / 10%);
+  --ye-bg: var(--background, #ffffff);
+  --ye-bg-secondary: var(--muted, #f4f4f5);
+  --ye-bg-tertiary: var(--secondary, #f4f4f5);
+  --ye-bg-hover: var(--accent, #f4f4f5);
+  --ye-text: var(--foreground, #09090b);
+  --ye-text-secondary: var(--muted-foreground, #71717a);
+  --ye-text-muted: var(--muted-foreground, #a1a1aa);
+  --ye-placeholder-color: var(--muted-foreground, #a1a1aa);
+  --ye-border: var(--border, #e4e4e7);
+  --ye-border-hover: var(--input, #d4d4d8);
+  --ye-toolbar-bg: var(--background, #ffffff);
+  --ye-toolbar-btn-text: var(--muted-foreground, #71717a);
+  --ye-toolbar-btn-hover: var(--accent, rgb(24 24 27 / 6%));
+  --ye-toolbar-btn-active: var(--secondary, rgb(24 24 27 / 10%));
+  --ye-toolbar-btn-disabled: #a1a1aa;
+  --ye-footer-bg: var(--muted, #f4f4f5);
+  --ye-footer-text: var(--muted-foreground, #71717a);
+  --ye-footer-divider: var(--border, #e4e4e7);
+  --ye-bubble-bg: var(--popover, #ffffff);
+  --ye-bubble-shadow: 0 4px 16px rgb(0 0 0 / 10%);
+  --ye-code-bg: var(--muted, #f4f4f5);
+  --ye-code-text: var(--foreground, #09090b);
+  --ye-codeblock-bg: #18181b;
+  --ye-table-header-bg: var(--muted, #f4f4f5);
+  --ye-table-selected-bg: rgb(24 24 27 / 10%);
+  --ye-blockquote-bg: var(--muted, #fafafa);
+  --ye-radius-sm: calc(var(--radius, 8px) - 2px);
+  --ye-radius-md: var(--radius, 8px);
+  --ye-radius-lg: calc(var(--radius, 8px) + 4px);
+  --ye-doc-page-width: 860px;
+  --ye-doc-page-min-height: 480px;
+  --ye-doc-padding-top: 48px;
+  --ye-doc-padding-bottom: 80px;
+  --ye-doc-padding-inline: 64px;
+  --ye-doc-container-padding-y: 0;
+}
+
+/* ========== 默认格式：css-color 深色（不变量 #26 形状 A 完整映射） ========== */
+.yaniv-editor.appearance-shadcn[data-color-mode="dark"] {
+  --ye-primary: var(--primary, #fafafa);
+  --ye-primary-hover: var(--primary, #e4e4e7);
+  --ye-primary-light: var(--accent, rgb(250 250 250 / 14%));
+  --ye-primary-foreground: var(--primary-foreground, #09090b);
+  --ye-selection: rgb(250 250 250 / 28%);
+  --ye-danger: var(--destructive, #f87171);
+  --ye-danger-bg: rgb(248 113 113 / 16%);
+  --ye-bg: var(--background, #09090b);
+  --ye-bg-secondary: var(--muted, #18181b);
+  --ye-bg-tertiary: var(--secondary, #27272a);
+  --ye-bg-hover: var(--accent, #27272a);
+  --ye-text: var(--foreground, #fafafa);
+  --ye-text-secondary: var(--muted-foreground, #a1a1aa);
+  --ye-text-muted: var(--muted-foreground, #71717a);
+  --ye-placeholder-color: var(--muted-foreground, #71717a);
+  --ye-border: var(--border, #27272a);
+  --ye-border-hover: var(--input, #3f3f46);
+  --ye-toolbar-bg: var(--background, #09090b);
+  --ye-toolbar-btn-text: var(--muted-foreground, #a1a1aa);
+  --ye-toolbar-btn-hover: var(--accent, rgb(250 250 250 / 10%));
+  --ye-toolbar-btn-active: var(--secondary, rgb(250 250 250 / 16%));
+  --ye-toolbar-btn-disabled: #52525b;
+  --ye-footer-bg: var(--muted, #18181b);
+  --ye-footer-text: var(--muted-foreground, #a1a1aa);
+  --ye-footer-divider: var(--border, #27272a);
+  --ye-bubble-bg: var(--popover, #09090b);
+  --ye-bubble-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  --ye-code-bg: var(--muted, #27272a);
+  --ye-code-text: var(--foreground, #fafafa);
+  --ye-codeblock-bg: #09090b;
+  --ye-table-header-bg: var(--muted, #18181b);
+  --ye-table-selected-bg: rgb(250 250 250 / 14%);
+  --ye-blockquote-bg: var(--muted, #18181b);
+}
+
+/* ========== Tailwind v3 裸通道格式：hsl-channels 浅色 ========== */
+.yaniv-editor.appearance-shadcn[data-shadcn-color-format="hsl-channels"] {
+  --ye-primary: hsl(var(--primary, 240 5.9% 10%));
+  --ye-primary-hover: hsl(var(--primary, 240 5.9% 10%) / 88%);
+  --ye-primary-light: hsl(var(--primary, 240 5.9% 10%) / 10%);
+  --ye-primary-foreground: hsl(var(--primary-foreground, 0 0% 98%));
+  --ye-selection: hsl(var(--primary, 240 5.9% 10%) / 22%);
+  --ye-danger: hsl(var(--destructive, 0 84.2% 60.2%));
+  --ye-danger-bg: hsl(var(--destructive, 0 84.2% 60.2%) / 12%);
+  --ye-bg: hsl(var(--background, 0 0% 100%));
+  --ye-bg-secondary: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-bg-tertiary: hsl(var(--secondary, 240 4.8% 95.9%));
+  --ye-bg-hover: hsl(var(--accent, 240 4.8% 95.9%));
+  --ye-text: hsl(var(--foreground, 240 10% 3.9%));
+  --ye-text-secondary: hsl(var(--muted-foreground, 240 3.8% 46.1%));
+  --ye-text-muted: hsl(var(--muted-foreground, 240 3.8% 46.1%) / 78%);
+  --ye-placeholder-color: hsl(var(--muted-foreground, 240 3.8% 46.1%) / 70%);
+  --ye-border: hsl(var(--border, 240 5.9% 90%));
+  --ye-border-hover: hsl(var(--input, 240 5.9% 84%));
+  --ye-toolbar-bg: hsl(var(--background, 0 0% 100%));
+  --ye-toolbar-btn-text: hsl(var(--muted-foreground, 240 3.8% 46.1%));
+  --ye-toolbar-btn-hover: hsl(var(--accent, 240 4.8% 95.9%));
+  --ye-toolbar-btn-active: hsl(var(--secondary, 240 4.8% 95.9%));
+  --ye-footer-bg: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-footer-text: hsl(var(--muted-foreground, 240 3.8% 46.1%));
+  --ye-footer-divider: hsl(var(--border, 240 5.9% 90%));
+  --ye-bubble-bg: hsl(var(--popover, 0 0% 100%));
+  --ye-code-bg: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-code-text: hsl(var(--foreground, 240 10% 3.9%));
+  --ye-table-header-bg: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-table-selected-bg: hsl(var(--primary, 240 5.9% 10%) / 12%);
+  --ye-blockquote-bg: hsl(var(--muted, 240 4.8% 95.9%) / 65%);
+}
+
+/* ========== Tailwind v3 裸通道格式：hsl-channels 深色 ========== */
+.yaniv-editor.appearance-shadcn[data-shadcn-color-format="hsl-channels"][data-color-mode="dark"] {
+  --ye-primary: hsl(var(--primary, 0 0% 98%));
+  --ye-primary-hover: hsl(var(--primary, 0 0% 98%) / 88%);
+  --ye-primary-light: hsl(var(--primary, 0 0% 98%) / 15%);
+  --ye-primary-foreground: hsl(var(--primary-foreground, 240 5.9% 10%));
+  --ye-selection: hsl(var(--primary, 0 0% 98%) / 28%);
+  --ye-danger: hsl(var(--destructive, 0 62.8% 58%));
+  --ye-danger-bg: hsl(var(--destructive, 0 62.8% 58%) / 18%);
+  --ye-bg: hsl(var(--background, 240 10% 3.9%));
+  --ye-bg-secondary: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-bg-tertiary: hsl(var(--secondary, 240 3.7% 15.9%));
+  --ye-bg-hover: hsl(var(--accent, 240 3.7% 15.9%));
+  --ye-text: hsl(var(--foreground, 0 0% 98%));
+  --ye-text-secondary: hsl(var(--muted-foreground, 240 5% 64.9%));
+  --ye-text-muted: hsl(var(--muted-foreground, 240 5% 64.9%) / 78%);
+  --ye-placeholder-color: hsl(var(--muted-foreground, 240 5% 64.9%) / 70%);
+  --ye-border: hsl(var(--border, 240 3.7% 15.9%));
+  --ye-border-hover: hsl(var(--input, 240 3.7% 22%));
+  --ye-toolbar-bg: hsl(var(--background, 240 10% 3.9%));
+  --ye-toolbar-btn-text: hsl(var(--muted-foreground, 240 5% 64.9%));
+  --ye-toolbar-btn-hover: hsl(var(--accent, 240 3.7% 15.9%));
+  --ye-toolbar-btn-active: hsl(var(--secondary, 240 3.7% 15.9%));
+  --ye-footer-bg: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-footer-text: hsl(var(--muted-foreground, 240 5% 64.9%));
+  --ye-footer-divider: hsl(var(--border, 240 3.7% 15.9%));
+  --ye-bubble-bg: hsl(var(--popover, 240 10% 3.9%));
+  --ye-code-bg: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-code-text: hsl(var(--foreground, 0 0% 98%));
+  --ye-table-header-bg: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-table-selected-bg: hsl(var(--primary, 0 0% 98%) / 16%);
+  --ye-blockquote-bg: hsl(var(--muted, 240 3.7% 15.9%));
+}
+
+/* ========== 显式反向 colorMode 权威保护（防宿主反向 :root / .dark 变量污染） ========== */
+.yaniv-editor.appearance-shadcn[data-shadcn-explicit-override="true"] {
+  --ye-primary: #18181b;
+  --ye-primary-hover: #27272a;
+  --ye-primary-light: rgb(24 24 27 / 8%);
+  --ye-primary-foreground: #ffffff;
+  --ye-selection: rgb(24 24 27 / 20%);
+  --ye-danger: #ef4444;
+  --ye-danger-bg: rgb(239 68 68 / 10%);
+  --ye-bg: #ffffff;
+  --ye-bg-secondary: #f4f4f5;
+  --ye-bg-tertiary: #f4f4f5;
+  --ye-bg-hover: #f4f4f5;
+  --ye-text: #09090b;
+  --ye-text-secondary: #71717a;
+  --ye-text-muted: #a1a1aa;
+  --ye-placeholder-color: #a1a1aa;
+  --ye-border: #e4e4e7;
+  --ye-border-hover: #d4d4d8;
+  --ye-toolbar-bg: #ffffff;
+  --ye-toolbar-btn-text: #71717a;
+  --ye-toolbar-btn-hover: rgb(24 24 27 / 6%);
+  --ye-toolbar-btn-active: rgb(24 24 27 / 10%);
+  --ye-footer-bg: #f4f4f5;
+  --ye-footer-text: #71717a;
+  --ye-footer-divider: #e4e4e7;
+  --ye-bubble-bg: #ffffff;
+  --ye-code-bg: #f4f4f5;
+  --ye-code-text: #09090b;
+  --ye-table-header-bg: #f4f4f5;
+  --ye-table-selected-bg: rgb(24 24 27 / 10%);
+  --ye-blockquote-bg: #fafafa;
+}
+
+.yaniv-editor.appearance-shadcn[data-shadcn-explicit-override="true"][data-color-mode="dark"] {
+  --ye-primary: #fafafa;
+  --ye-primary-hover: #e4e4e7;
+  --ye-primary-light: rgb(250 250 250 / 14%);
+  --ye-primary-foreground: #09090b;
+  --ye-selection: rgb(250 250 250 / 28%);
+  --ye-danger: #f87171;
+  --ye-danger-bg: rgb(248 113 113 / 16%);
+  --ye-bg: #09090b;
+  --ye-bg-secondary: #18181b;
+  --ye-bg-tertiary: #27272a;
+  --ye-bg-hover: #27272a;
+  --ye-text: #fafafa;
+  --ye-text-secondary: #a1a1aa;
+  --ye-text-muted: #71717a;
+  --ye-placeholder-color: #71717a;
+  --ye-border: #27272a;
+  --ye-border-hover: #3f3f46;
+  --ye-toolbar-bg: #09090b;
+  --ye-toolbar-btn-text: #a1a1aa;
+  --ye-toolbar-btn-hover: rgb(250 250 250 / 10%);
+  --ye-toolbar-btn-active: rgb(250 250 250 / 16%);
+  --ye-footer-bg: #18181b;
+  --ye-footer-text: #a1a1aa;
+  --ye-footer-divider: #27272a;
+  --ye-bubble-bg: #09090b;
+  --ye-code-bg: #27272a;
+  --ye-code-text: #fafafa;
+  --ye-table-header-bg: #18181b;
+  --ye-table-selected-bg: rgb(250 250 250 / 14%);
+  --ye-blockquote-bg: #18181b;
+}
+
+/*
+ * 渐进增强：在支持 color-mix 的浏览器中（Chrome 111+ / Safari 16.2+ / Firefox 113+），
+ * 让 css-color 模式的选中底色与主色浅底自动跟随宿主动态 `--primary`（如 oklch 品牌色）；
+ * Chrome 105 / Safari 16.0 则平滑保留上方同源 RGB 回退值。
+ */
+@supports (background-color: color-mix(in srgb, #000 20%, transparent)) {
+  .yaniv-editor.appearance-shadcn:not(
+      [data-shadcn-color-format="hsl-channels"],
+      [data-shadcn-explicit-override="true"]
+    ) {
+    --ye-selection: color-mix(in sRGB, var(--ye-primary) 22%, transparent);
+    --ye-table-selected-bg: color-mix(in sRGB, var(--ye-primary) 12%, transparent);
+  }
+
+  .yaniv-editor.appearance-shadcn[data-color-mode="dark"]:not(
+      [data-shadcn-color-format="hsl-channels"],
+      [data-shadcn-explicit-override="true"]
+    ) {
+    --ye-selection: color-mix(in sRGB, var(--ye-primary) 30%, transparent);
+    --ye-table-selected-bg: color-mix(in sRGB, var(--ye-primary) 16%, transparent);
+  }
+}
+
+/* Shadcn 外观的干净卡片容器布局（无纸张投影，平铺融入宿主） */
+.yaniv-editor.appearance-shadcn.document-layout {
+  background: var(--ye-bg);
+}
+
+.yaniv-editor.appearance-shadcn .continuous-pages {
+  overflow: visible;
+  background: var(--ye-bg);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}

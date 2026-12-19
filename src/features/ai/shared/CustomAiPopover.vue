@@ -1,10 +1,12 @@
 <template>
-  <Popover
+  <YePopover
     :open="visible"
-    :get-popup-container="getPopupContainer"
     placement="bottomLeft"
-    :trigger="[]"
-    overlay-class-name="custom-ai-popover"
+    content-class="custom-ai-popover"
+    :virtual-position="resolvedPosition"
+    :trap-open-focus="!isExecuting && !isStreaming"
+    :dismiss-on-outside="!isStreaming && !isExecuting"
+    :portal-target="resolvedPortalTarget"
     @update:open="handleVisibleChange"
   >
     <template #content>
@@ -21,26 +23,27 @@
           </div>
 
           <div class="custom-ai-prompt-input">
-            <a-textarea
+            <YeTextarea
               ref="promptInputRef"
-              v-model:value="promptInput"
+              v-model="promptInput"
+              :rows="3"
               :placeholder="t('editor.aiPromptPlaceholder')"
-              :auto-size="{ minRows: 3, maxRows: 6 }"
+              :aria-label="t('editor.customAiCommand')"
               @keydown.ctrl.enter="handleExecute"
               @keydown.meta.enter="handleExecute"
             />
           </div>
 
           <div class="custom-ai-footer">
-            <a-button size="small" @click="handleCancel">{{ t("editor.cancel") }}</a-button>
-            <a-button
-              type="primary"
-              size="small"
+            <YeButton size="sm" @click="handleCancel">{{ t("editor.cancel") }}</YeButton>
+            <YeButton
+              variant="primary"
+              size="sm"
               :disabled="!promptInput.trim()"
               @click="handleExecute"
             >
               {{ t("editor.execute") }}
-            </a-button>
+            </YeButton>
           </div>
         </div>
 
@@ -66,33 +69,34 @@
           </div>
 
           <div class="custom-ai-footer">
-            <a-button size="small" :disabled="isStreaming" @click="handleCancelGeneration">
+            <YeButton size="sm" :disabled="isStreaming" @click="handleCancelGeneration">
               {{ t("editor.cancel") }}
-            </a-button>
+            </YeButton>
             <div class="footer-right">
-              <a-button size="small" :disabled="isStreaming" @click="handleReject">
+              <YeButton size="sm" :disabled="isStreaming" @click="handleReject">
                 {{ t("editor.reject") }}
-              </a-button>
-              <a-button type="primary" size="small" :disabled="isStreaming" @click="handleAccept">
+              </YeButton>
+              <YeButton variant="primary" size="sm" :disabled="isStreaming" @click="handleAccept">
                 {{ t("editor.accept") }}
-              </a-button>
+              </YeButton>
             </div>
           </div>
         </div>
       </div>
     </template>
-
-    <!-- 用一个隐藏的元素来定位 Popover -->
-    <span :style="anchorStyle as any"></span>
-  </Popover>
+  </YePopover>
 </template>
 
 <script setup lang="ts">
-import { LoadingOutlined, ArrowDownOutlined } from "@ant-design/icons-vue";
-import { ref, computed, nextTick, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
+import type { YeInputExpose } from "@/components/primitives/exposeTypes";
+import YeButton from "@/components/primitives/YeButton.vue";
+import YePopover from "@/components/primitives/YePopover.vue";
+import YeTextarea from "@/components/primitives/YeTextarea.vue";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import { Button as AButton, Popover, Textarea as ATextarea } from "@/shared/antd";
+import { ArrowDownOutlined } from "@/shared/icons/ArrowDownOutlined";
+import { LoadingOutlined } from "@/shared/icons/LoadingOutlined";
 
 export interface CustomAiPopoverProps {
   visible?: boolean;
@@ -101,13 +105,10 @@ export interface CustomAiPopoverProps {
   isStreaming?: boolean;
   isExecuting?: boolean;
   position?: { top: number; left: number };
-  /** Ant Design Popover 挂载容器（必须为 overlay portal） */
-  getPopupContainer: () => HTMLElement;
-  /**
-   * 文案解析器。挂在编辑器组件树内时不必传，组件自己 inject 实例 locale；
-   * 由 `aiSuggestionManager` 这类**独立 createApp** 挂载时必须传——
-   * 独立 app 继承不到 EditorShell 的 provide。
-   */
+  /** 显式挂载目标容器（独立 createApp 挂载时传入；声明式挂载于 EditorShell 内时可省略自动 inject） */
+  portalTarget?: HTMLElement | null;
+  /** 兼容函数式挂载目标获取器 */
+  getPopupContainer?: () => HTMLElement;
   t?: (key: string) => string;
 }
 
@@ -117,9 +118,12 @@ const props = withDefaults(defineProps<CustomAiPopoverProps>(), {
   suggestedText: "",
   isStreaming: false,
   isExecuting: false,
+  position: undefined,
+  portalTarget: undefined,
+  getPopupContainer: undefined,
+  t: undefined,
 });
 
-/** 显式传入优先；否则回退到组件树里的实例 locale */
 const t = props.t ?? useEditorT();
 
 const emit = defineEmits<{
@@ -131,35 +135,17 @@ const emit = defineEmits<{
   cancelGeneration: [];
 }>();
 
-/** 接受/拒绝/取消时会主动关闭 Popover，避免误触发 cancel */
 let suppressCloseCancel = false;
 
-const promptInputRef = ref<typeof ATextarea>();
+const promptInputRef = ref<YeInputExpose | null>(null);
 const promptInput = ref("");
 
-const anchorStyle = computed(() => {
-  if (!props.position) {
-    return {
-      position: "absolute",
-      top: "0px",
-      left: "0px",
-      width: "0px",
-      height: "0px",
-      pointerEvents: "none",
-    };
-  }
-
-  return {
-    position: "absolute",
-    top: `${props.position.top}px`,
-    left: `${props.position.left}px`,
-    width: "0px",
-    height: "0px",
-    pointerEvents: "none",
-  };
+const resolvedPosition = computed(() => props.position ?? { top: 0, left: 0 });
+const resolvedPortalTarget = computed<HTMLElement | null | undefined>(() => {
+  if (props.portalTarget !== undefined) return props.portalTarget;
+  if (props.getPopupContainer) return props.getPopupContainer();
+  return undefined;
 });
-
-const getPopupContainer = () => props.getPopupContainer();
 
 const handleExecute = () => {
   if (promptInput.value.trim()) {
@@ -202,7 +188,6 @@ const handleVisibleChange = (val: boolean) => {
   }
 };
 
-// Auto focus when visible
 watch(
   () => props.visible,
   (newVal) => {
@@ -212,6 +197,7 @@ watch(
       });
     }
   },
+  { immediate: true },
 );
 </script>
 
@@ -233,58 +219,13 @@ watch(
   gap: 8px;
   align-items: center;
   padding-bottom: 8px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ye-border);
 }
 
 .custom-ai-title {
   font-size: 14px;
   font-weight: 600;
-  color: #1890ff;
-}
-
-.ai-loading-icon {
-  font-size: 14px;
-  color: #1890ff;
-}
-
-.custom-ai-selected-text,
-.original-text,
-.suggested-text {
-  padding: 8px;
-  border-radius: 4px;
-}
-
-.custom-ai-selected-text,
-.original-text {
-  background-color: #fff2e8;
-  border: 1px solid #ffbb96;
-}
-
-.suggested-text {
-  background-color: #e6f7ff;
-  border: 1px solid #91d5ff;
-}
-
-.text-label {
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #8c8c8c;
-}
-
-.text-content {
-  font-size: 13px;
-  line-height: 1.6;
-  color: #262626;
-  word-break: break-word;
-  white-space: pre-wrap;
-}
-
-.arrow-icon {
-  align-self: center;
-  margin: 4px 0;
-  font-size: 16px;
-  color: #1890ff;
+  color: var(--ye-primary);
 }
 
 .custom-ai-prompt-input {
@@ -296,62 +237,11 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding-top: 8px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--ye-border);
 }
 
-/* 基础规则已是 space-between，带 .footer-right 时无需再声明一次 */
 .custom-ai-footer:not(:has(.footer-right)) {
   gap: 8px;
   justify-content: flex-end;
-}
-
-.footer-right {
-  display: flex;
-  gap: 8px;
-}
-</style>
-
-<style>
-.custom-ai-popover .ant-popover-inner {
-  box-shadow:
-    0 3px 6px -4px rgb(0 0 0 / 12%),
-    0 6px 16px 0 rgb(0 0 0 / 8%),
-    0 9px 28px 8px rgb(0 0 0 / 5%);
-}
-
-/* 暗黑模式 */
-[data-color-mode="dark"] .custom-ai-popover .ant-popover-inner {
-  background: #1f1f1f;
-  box-shadow:
-    0 3px 6px -4px rgb(0 0 0 / 48%),
-    0 6px 16px 0 rgb(0 0 0 / 32%),
-    0 9px 28px 8px rgb(0 0 0 / 20%);
-}
-
-[data-color-mode="dark"] .custom-ai-content .custom-ai-header {
-  border-bottom-color: #434343;
-}
-
-[data-color-mode="dark"] .custom-ai-content .custom-ai-selected-text,
-[data-color-mode="dark"] .custom-ai-content .original-text {
-  background-color: rgba(250, 173, 20, 0.15);
-  border-color: rgba(250, 173, 20, 0.3);
-}
-
-[data-color-mode="dark"] .custom-ai-content .suggested-text {
-  background-color: rgba(24, 144, 255, 0.15);
-  border-color: rgba(24, 144, 255, 0.3);
-}
-
-[data-color-mode="dark"] .custom-ai-content .text-label {
-  color: rgba(255, 255, 255, 0.45);
-}
-
-[data-color-mode="dark"] .custom-ai-content .text-content {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-[data-color-mode="dark"] .custom-ai-content .custom-ai-footer {
-  border-top-color: #434343;
 }
 </style>

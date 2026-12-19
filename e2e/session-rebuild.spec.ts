@@ -52,7 +52,7 @@ test.describe("会话重建后编辑器与内容都还在", () => {
 
     // 编辑器 A 的语言：中文 → English
     const panelA = page.locator(".demo-multi-panel__section").first();
-    await panelA.locator(".ant-segmented-item", { hasText: "English" }).click();
+    await panelA.getByRole("radio", { name: "English" }).click();
 
     // 重建是异步的（语言代码同步变、语言包异步落地，两次 rebuild 重叠）
     const editorA = page.locator(".ProseMirror").first();
@@ -63,7 +63,7 @@ test.describe("会话重建后编辑器与内容都还在", () => {
     await expect(page.locator(".yaniv-editor__error")).toHaveCount(0);
 
     // 再切回中文，仍然不能丢
-    await panelA.locator(".ant-segmented-item", { hasText: "中文" }).click();
+    await panelA.getByRole("radio", { name: "中文" }).click();
     await expect(editorA).toContainText(marker);
     await expect(page.locator(".yaniv-editor__skeleton")).toHaveCount(0);
 
@@ -79,7 +79,7 @@ test.describe("会话重建后编辑器与内容都还在", () => {
     await typeInto(page, 1, "乙实例内容");
 
     const panelA = page.locator(".demo-multi-panel__section").first();
-    await panelA.locator(".ant-segmented-item", { hasText: "English" }).click();
+    await panelA.getByRole("radio", { name: "English" }).click();
 
     await expect(page.locator(".ProseMirror").first()).toContainText("甲实例内容");
     await expect(page.locator(".ProseMirror").nth(1)).toContainText("乙实例内容");
@@ -99,11 +99,11 @@ test.describe("会话重建后编辑器与内容都还在", () => {
     const modeField = page.locator(".demo-controls__field").filter({
       has: page.locator(".demo-controls__label", { hasText: "模式" }),
     });
-    await modeField.locator(".ant-segmented-item", { hasText: "预览" }).click();
+    await modeField.getByRole("radio", { name: "预览" }).click();
     // 预览态整个编辑 chrome 都不渲染
     await expect(undo).toHaveCount(0);
 
-    await modeField.locator(".ant-segmented-item", { hasText: "编辑" }).click();
+    await modeField.getByRole("radio", { name: "编辑" }).click();
     await expectEditorReady(page);
 
     // 编辑器实例与历史栈从未销毁，重挂出来的按钮必须还能点

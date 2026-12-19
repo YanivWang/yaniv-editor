@@ -40,6 +40,27 @@
   caret-color: var(--ye-caret);
 }
 
+/* ========== 内置 SVG 图标基线 ========== */
+.ye-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: -0.125em;
+}
+
+.ye-icon--spin {
+  animation: ye-icon-spin 1s linear infinite;
+}
+
+@keyframes ye-icon-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ========== 响应式断点 ========== */
 @media (width <= 768px) {
   :root {

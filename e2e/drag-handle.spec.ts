@@ -27,7 +27,7 @@ test.describe("Drag handle（真实浏览器几何）", () => {
     await expectEditorReady(page);
 
     await setDemoSelect(page, "方案", "Notion");
-    await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);
+    await expect(page.locator('[role="listbox"]:visible')).toHaveCount(0);
     await expectEditorReady(page);
   });
 
@@ -205,7 +205,7 @@ test.describe("Drag handle（真实浏览器几何）", () => {
     await page
       .locator(".demo-controls__field")
       .filter({ has: page.locator(".demo-controls__label", { hasText: "模式" }) })
-      .locator(".ant-segmented-item", { hasText: "预览" })
+      .getByRole("radio", { name: "预览" })
       .click();
     await expect(page.locator('.yaniv-editor[data-phase="preview"]')).toBeVisible();
 

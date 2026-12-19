@@ -149,7 +149,6 @@
  * ToolbarNav - 公共工具栏组件
  * @description 自然换行工具带：编辑 → 字体 → 段落 → 插入 → 文档 → 工具 → 智能
  */
-import { ThunderboltOutlined } from "@ant-design/icons-vue";
 import { computed, onBeforeUnmount, onMounted, ref, useSlots } from "vue";
 
 import { AlignDropdown } from "@/components/editor/align";
@@ -171,6 +170,7 @@ import { useYanivEditor } from "@/core/editorContext";
 import type { GalleryImage, MediaUploadHandler } from "@/core/editorTypes";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
+import { ThunderboltOutlined } from "@/shared/icons/ThunderboltOutlined";
 
 import { COMPACT_TOOLBAR_CONFIG, FULL_TOOLBAR_CONFIG } from "./toolbarConfig";
 

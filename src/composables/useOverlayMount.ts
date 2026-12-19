@@ -4,7 +4,7 @@ import { useEditorRoot, useOverlayPortal } from "@/core/editorContext";
 import { resolveOverlayPortal } from "@/core/overlayPortal";
 
 /**
- * Ant Design / BubbleMenu 等浮层挂载目标：始终指向 EditorShell overlay portal。
+ * BubbleMenu / 无头原语等浮层挂载目标：始终指向 EditorShell overlay portal。
  * 禁止回退到 document.body。
  */
 export function useOverlayMountTarget(): ComputedRef<() => HTMLElement> {

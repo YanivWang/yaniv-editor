@@ -1,23 +1,26 @@
 <template>
-  <a-modal
+  <YeDialog
     v-model:open="visible"
     :title="t('aiSettings.title')"
+    :close-label="t('editor.close')"
     :width="520"
-    :footer="null"
-    class="ai-settings-modal"
-    :get-container="getOverlayContainer"
+    :show-footer="false"
+    content-class="ai-settings-modal"
     wrap-class-name="yaniv-editor-modal"
     @cancel="handleClose"
   >
     <div class="ai-settings">
       <!-- 提供商选择 -->
       <div class="ai-settings__section">
-        <label class="ai-settings__label">{{ t("aiSettings.provider") }}</label>
-        <a-select
-          v-model:value="formData.provider"
+        <label class="ai-settings__label" :for="`${uid}-provider`">
+          {{ t("aiSettings.provider") }}
+        </label>
+        <YeSelect
+          :id="`${uid}-provider`"
+          v-model="formData.provider"
           :options="providerOptions"
-          class="ai-settings__select"
-          :get-popup-container="getOverlayContainer"
+          :aria-label="t('aiSettings.provider')"
+          trigger-class="ai-settings__select"
           @change="onProviderChange"
         />
         <p v-if="currentProviderInfo?.docsUrl" class="ai-settings__hint">
@@ -28,12 +31,15 @@
       </div>
 
       <div class="ai-settings__section">
-        <label class="ai-settings__label">{{ t("aiSettings.storageMode") }}</label>
-        <a-select
-          v-model:value="formData.storageMode"
+        <label class="ai-settings__label" :for="`${uid}-storage`">
+          {{ t("aiSettings.storageMode") }}
+        </label>
+        <YeSelect
+          :id="`${uid}-storage`"
+          v-model="formData.storageMode"
           :options="storageModeOptions"
-          class="ai-settings__select"
-          :get-popup-container="getOverlayContainer"
+          :aria-label="t('aiSettings.storageMode')"
+          trigger-class="ai-settings__select"
         />
         <p class="ai-settings__hint">{{ t("aiSettings.storageModeHint") }}</p>
       </div>
@@ -43,9 +49,11 @@
         v-if="currentProviderInfo?.requiresApiKey && formData.storageMode !== 'proxy'"
         class="ai-settings__section"
       >
-        <label class="ai-settings__label">API Key</label>
-        <a-input-password
-          v-model:value="formData.apiKey"
+        <label class="ai-settings__label" :for="`${uid}-apikey`">API Key</label>
+        <YeInput
+          :id="`${uid}-apikey`"
+          v-model="formData.apiKey"
+          type="password"
           :placeholder="t('aiSettings.apiKeyPlaceholder')"
           class="ai-settings__input"
         />
@@ -57,9 +65,12 @@
         v-if="formData.provider === 'custom' || formData.provider === 'ollama'"
         class="ai-settings__section"
       >
-        <label class="ai-settings__label">{{ t("aiSettings.endpoint") }}</label>
-        <a-input
-          v-model:value="formData.endpoint"
+        <label class="ai-settings__label" :for="`${uid}-endpoint`">
+          {{ t("aiSettings.endpoint") }}
+        </label>
+        <YeInput
+          :id="`${uid}-endpoint`"
+          v-model="formData.endpoint"
           :placeholder="currentProviderInfo?.defaultEndpoint || 'https://api.example.com/v1'"
           class="ai-settings__input"
         />
@@ -67,9 +78,12 @@
 
       <!-- 模型选择 -->
       <div class="ai-settings__section">
-        <label class="ai-settings__label">{{ t("aiSettings.model") }}</label>
-        <a-input
-          v-model:value="formData.model"
+        <label class="ai-settings__label" :for="`${uid}-model`">
+          {{ t("aiSettings.model") }}
+        </label>
+        <YeInput
+          :id="`${uid}-model`"
+          v-model="formData.model"
           :placeholder="currentProviderInfo?.defaultModel || 'gpt-4o-mini'"
           class="ai-settings__input"
         />
@@ -78,55 +92,62 @@
 
       <!-- 连接测试 -->
       <div class="ai-settings__section">
-        <a-button
-          :loading="testStatus === 'testing'"
-          :type="testStatus === 'success' ? 'default' : 'primary'"
-          @click="handleTest"
-        >
-          <template #icon>
-            <CheckCircleOutlined v-if="testStatus === 'success'" style="color: #52c41a" />
-            <CloseCircleOutlined v-else-if="testStatus === 'error'" style="color: #ff4d4f" />
-            <ApiOutlined v-else />
-          </template>
-          {{ testButtonText }}
-        </a-button>
-        <span v-if="testLatency" class="ai-settings__latency"> {{ testLatency }}ms </span>
+        <div>
+          <YeButton
+            :loading="testStatus === 'testing'"
+            :variant="testStatus === 'success' ? 'default' : 'primary'"
+            @click="handleTest"
+          >
+            <template #icon>
+              <CheckCircleOutlined v-if="testStatus === 'success'" style="color: #52c41a" />
+              <CloseCircleOutlined v-else-if="testStatus === 'error'" style="color: #ff4d4f" />
+              <ApiOutlined v-else />
+            </template>
+            {{ testButtonText }}
+          </YeButton>
+          <span v-if="testLatency" class="ai-settings__latency"> {{ testLatency }}ms </span>
+        </div>
         <p v-if="testErrorText" class="ai-settings__error">{{ testErrorText }}</p>
       </div>
 
       <!-- 启用开关 -->
       <div class="ai-settings__section ai-settings__section--inline">
-        <label class="ai-settings__label">{{ t("aiSettings.enableAi") }}</label>
-        <a-switch v-model:checked="formData.enabled" />
+        <label class="ai-settings__label" :for="`${uid}-enable`">
+          {{ t("aiSettings.enableAi") }}
+        </label>
+        <YeSwitch
+          :id="`${uid}-enable`"
+          v-model="formData.enabled"
+          :aria-label="t('aiSettings.enableAi')"
+        />
       </div>
 
       <!-- 操作按钮 -->
       <div class="ai-settings__actions">
-        <a-button danger @click="handleClear">{{ t("aiSettings.clearConfig") }}</a-button>
+        <YeButton danger @click="handleClear">{{ t("aiSettings.clearConfig") }}</YeButton>
         <div class="ai-settings__actions-right">
-          <a-button @click="handleClose">{{ t("aiSettings.cancel") }}</a-button>
-          <a-button type="primary" :disabled="!canSave" @click="handleSave">
+          <YeButton @click="handleClose">{{ t("aiSettings.cancel") }}</YeButton>
+          <YeButton variant="primary" :disabled="!canSave" @click="handleSave">
             {{ t("aiSettings.save") }}
-          </a-button>
+          </YeButton>
         </div>
       </div>
     </div>
-  </a-modal>
+  </YeDialog>
 </template>
 
 <script setup lang="ts">
-import { ApiOutlined, CheckCircleOutlined, CloseCircleOutlined } from "@ant-design/icons-vue";
-import { ref, reactive, computed, watch } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 
-import { useOverlayMountTarget } from "@/composables/useOverlayMount";
+import YeButton from "@/components/primitives/YeButton.vue";
+import YeDialog from "@/components/primitives/YeDialog.vue";
+import YeInput from "@/components/primitives/YeInput.vue";
+import YeSelect from "@/components/primitives/YeSelect.vue";
+import YeSwitch from "@/components/primitives/YeSwitch.vue";
 import { useEditorT } from "@/core/infra/useEditorLocale";
-import {
-  Button as AButton,
-  Input as AInput,
-  Modal as AModal,
-  Select as ASelect,
-  Switch as ASwitch,
-} from "@/shared/antd";
+import { ApiOutlined } from "@/shared/icons/ApiOutlined";
+import { CheckCircleOutlined } from "@/shared/icons/CheckCircleOutlined";
+import { CloseCircleOutlined } from "@/shared/icons/CloseCircleOutlined";
 
 import {
   type AiProvider,
@@ -139,10 +160,8 @@ import {
 } from "../config/types";
 import { useAiConfig } from "../config/useAiConfig";
 
+const uid = useId();
 const t = useEditorT();
-const getOverlayContainer = useOverlayMountTarget();
-
-const AInputPassword = AInput.Password;
 
 interface Props {
   open?: boolean;
@@ -164,7 +183,6 @@ const visible = computed({
 
 const { config, testConnection, saveConfig, clearConfig } = useAiConfig();
 
-// 表单数据
 const formData = reactive<Omit<AiUserConfig, "updatedAt">>({
   provider: "openai",
   apiKey: "",
@@ -175,20 +193,16 @@ const formData = reactive<Omit<AiUserConfig, "updatedAt">>({
   storageMode: DEFAULT_CONFIG.storageMode,
 });
 
-// 测试状态
 const testStatus = ref<"idle" | "testing" | "success" | "error">("idle");
-/** 保存整个结果而不是文案：`useAiConfig` 只回 key，翻译在本组件做 */
 const testError = ref<ConnectionTestResult | null>(null);
 const testLatency = ref<number | null>(null);
 
-/** provider 回的原始错误无法本地化，有就直接显示；否则翻译 key */
 const testErrorText = computed(() => {
   const result = testError.value;
   if (!result) return "";
   return result.detail || t(result.messageKey);
 });
 
-// 计算属性 —— 展示名与说明按 provider id 从语言包取，随 locale 切换
 const providerOptions = computed(() =>
   AI_PROVIDERS.map((p) => ({
     value: p.id,
@@ -228,7 +242,6 @@ const testButtonText = computed(() => {
   }
 });
 
-// 监听弹窗打开，初始化表单
 watch(
   () => props.open,
   (isOpen) => {
@@ -249,8 +262,7 @@ watch(
   },
 );
 
-// 切换提供商
-function onProviderChange(value: unknown) {
+function onProviderChange(value: string) {
   const provider = value as AiProvider;
   const info = getProviderInfo(provider);
   if (info) {
@@ -261,7 +273,6 @@ function onProviderChange(value: unknown) {
   testError.value = null;
 }
 
-// 测试连接
 async function handleTest() {
   testStatus.value = "testing";
   testError.value = null;
@@ -278,7 +289,6 @@ async function handleTest() {
   testLatency.value = result.latency ?? null;
 }
 
-// 保存配置
 function handleSave() {
   const configToSave: AiUserConfig = {
     ...formData,
@@ -289,7 +299,6 @@ function handleSave() {
   handleClose();
 }
 
-// 清除配置
 function handleClear() {
   clearConfig();
   Object.assign(formData, {
@@ -306,14 +315,13 @@ function handleClear() {
   testLatency.value = null;
 }
 
-// 关闭弹窗
 function handleClose() {
   visible.value = false;
 }
 </script>
 
 <style>
-.ai-settings-modal .ant-modal-content {
+.ai-settings-modal.ye-dialog-content {
   padding: 24px;
 }
 
@@ -337,11 +345,7 @@ function handleClose() {
 
 .ai-settings__label {
   font-weight: 500;
-  color: var(--text-color, #262626);
-}
-
-[data-color-mode="dark"] .ai-settings__label {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--ye-text);
 }
 
 .ai-settings__select,
@@ -352,23 +356,23 @@ function handleClose() {
 .ai-settings__hint {
   margin: 0;
   font-size: 12px;
-  color: var(--text-color-secondary, #8c8c8c);
+  color: var(--ye-text-secondary);
 }
 
 .ai-settings__hint a {
-  color: var(--primary-color, #1890ff);
+  color: var(--ye-primary);
 }
 
 .ai-settings__error {
   margin: 0;
   font-size: 12px;
-  color: #ff4d4f;
+  color: var(--ye-danger);
 }
 
 .ai-settings__latency {
   margin-left: 12px;
   font-size: 12px;
-  color: var(--text-color-secondary, #8c8c8c);
+  color: var(--ye-text-secondary);
 }
 
 .ai-settings__actions {
@@ -376,11 +380,7 @@ function handleClose() {
   align-items: center;
   justify-content: space-between;
   padding-top: 16px;
-  border-top: 1px solid var(--border-color, #f0f0f0);
-}
-
-[data-color-mode="dark"] .ai-settings__actions {
-  border-color: rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--ye-border);
 }
 
 .ai-settings__actions-right {

@@ -27,10 +27,10 @@ export async function setDemoSelect(page: Page, label: string, optionTitle: stri
   const field = page.locator(".demo-controls__field").filter({
     has: page.locator(".demo-controls__label", { hasText: label }),
   });
-  await field.locator(".ant-select-selector").click();
-  const dropdown = page.locator(".ant-select-dropdown:visible").last();
-  await dropdown.locator(`.ant-select-item-option[title="${optionTitle}"]`).click();
-  await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0);
+  await field.getByRole("combobox").click();
+  const listbox = page.locator('[role="listbox"]:visible').last();
+  await listbox.locator(`[role="option"][title="${optionTitle}"]`).click();
+  await expect(page.locator('[role="listbox"]:visible')).toHaveCount(0);
 }
 
 export async function focusEditorEnd(page: Page) {

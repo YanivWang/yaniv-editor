@@ -38,7 +38,7 @@ import { describe, expect, test } from "vitest";
  * Word 蓝）照样可以，只是必须写出来，把意图落到纸面上。
  */
 
-const APPEARANCES = ["default", "word", "notion"] as const;
+const APPEARANCES = ["default", "word", "notion", "shadcn"] as const;
 
 interface StyleRule {
   selector: string;

@@ -14,18 +14,16 @@
  * AlignDropdown - 对齐下拉菜单组件
  * @description 可复用的对齐下拉菜单组件（左对齐、居中、右对齐、两端对齐）
  */
-import {
-  AlignCenterOutlined,
-  AlignLeftOutlined,
-  AlignRightOutlined,
-  MenuOutlined,
-} from "@ant-design/icons-vue";
 import { computed } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
 import type { AlignValue, MenuItemConfig } from "@/configs/toolbarTypes";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { AlignCenterOutlined } from "@/shared/icons/AlignCenterOutlined";
+import { AlignLeftOutlined } from "@/shared/icons/AlignLeftOutlined";
+import { AlignRightOutlined } from "@/shared/icons/AlignRightOutlined";
+import { MenuOutlined } from "@/shared/icons/MenuOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 

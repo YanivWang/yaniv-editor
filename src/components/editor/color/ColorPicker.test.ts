@@ -3,16 +3,16 @@
 /**
  * ColorPicker：色板取值、清空默认色、预览配色、高级输入框的取值与校验。
  *
- * **为什么这些能在 jsdom 里测。** 这个组件里唯一依赖布局的是 antd Popover 的浮层定位，
+ * **为什么这些能在 jsdom 里测。** 这个组件里唯一依赖布局的是浮层定位，
  * 其余（哪套色板、几列、选中态、清空回退成什么、预览文字自动配黑还是配白、
  * 手输 hex 认不认）都是纯计算，断言的是组件自己的产出而不是桩。
  * 判据见 `vitest.config.ts`：**「这段逻辑要不要布局」，不是「这个文件属不属于交互层」**。
- *
- * ⚠️ 弹层内容由 antd 渲染进 overlay portal，**首开之后一直留在 DOM 里**，
- * 因此改 props 不必重新开面板。关闭弹层依赖 CSS 过渡结束事件（jsdom 里不会发生），
- * 所以这里不测「关掉之后」，只测开着时的行为。
  */
-import { mount } from "@vue/test-utils";
+import Color from "@tiptap/extension-color";
+import { TextStyle } from "@tiptap/extension-text-style";
+import StarterKit from "@tiptap/starter-kit";
+import { Editor } from "@tiptap/vue-3";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { defineComponent, h, nextTick, reactive, ref } from "vue";
 
@@ -22,6 +22,7 @@ import {
   NOTION_DEFAULT_TEXT,
   NOTION_TEXT_COLORS,
 } from "@/appearance/notionColors";
+import { useEditorColorState } from "@/composables/useEditorColorState";
 import { provideEditorRoot, provideOverlayPortal } from "@/core/editorContext";
 import { provideEditorLocale } from "@/core/infra/useEditorLocale";
 import { EDITOR_ROOT_CLASS, OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
@@ -111,10 +112,12 @@ async function mountPicker(
   wrappers.push(wrapper);
   await waitForLocaleMessages(localeCtx!);
 
-  // 打开弹层：面板内容此后一直留在 portal 里
+  // 打开弹层（reka-ui PopoverContent 内部使用 defineAsyncComponent，首开等待异步子块落地）
   if (options.openPanel !== false) {
     root.querySelector<HTMLElement>(".ye-color-current-btn")!.click();
-    for (let i = 0; i < 10 && !portal.querySelector(".ye-color-picker-content"); i += 1) {
+    await flushPromises();
+    for (let i = 0; i < 15 && !portal.querySelector(".ye-color-picker-content"); i += 1) {
+      await flushPromises();
       await nextTick();
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
@@ -155,15 +158,20 @@ async function mountPicker(
     colorInput: () => query(".ye-color-picker-color-input") as HTMLInputElement,
     hexInput: () => query(".ye-color-picker-color-text") as HTMLInputElement,
     async hoverTrigger() {
-      root
-        .querySelector<HTMLElement>(".ye-color-current-btn")!
-        .dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
-      // antd 的 mouseEnterDelay 默认 0.1s，按时间预算轮询到浮层落地
-      for (let i = 0; i < 40 && !portal.querySelector(".ant-tooltip-inner"); i += 1) {
+      const btn = root.querySelector<HTMLElement>(".ye-color-current-btn")!;
+      btn.dispatchEvent(
+        Object.assign(new MouseEvent("pointermove", { bubbles: true }), {
+          pointerType: "mouse",
+        }),
+      );
+      await flushPromises();
+      // YeTooltip 默认 delayDuration=150ms，按时间预算轮询到浮层落地
+      for (let i = 0; i < 30 && !portal.querySelector(".ye-tooltip-text"); i += 1) {
+        await flushPromises();
         await nextTick();
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      return portal.querySelector(".ant-tooltip-inner")?.textContent ?? null;
+      return portal.querySelector(".ye-tooltip-text")?.textContent?.trim() || null;
     },
   };
 }
@@ -416,6 +424,53 @@ describe("ColorPicker 高级颜色输入", () => {
     await picker.openAdvanced();
 
     expect(picker.hexInput().value).toBe("#333333");
+  });
+
+  it("聚焦 Hex 文本框逐字敲入 6 位色值（途经 3 位 #ff0）时不抢走输入框焦点、不改写正在键入的文本、不覆盖编辑器正文", async () => {
+    const editorHost = document.createElement("div");
+    document.body.appendChild(editorHost);
+    const editor = new Editor({
+      element: editorHost,
+      extensions: [StarterKit, TextStyle, Color],
+      content: "<p>Hello</p>",
+    });
+    editor.commands.selectAll();
+
+    try {
+      const picker = await mountPicker({ modelValue: "#000000" });
+      const colorState = useEditorColorState(() => editor);
+
+      await picker.openAdvanced();
+      const input = picker.hexInput();
+      input.focus();
+      expect(document.activeElement).toBe(input);
+
+      // 模拟逐字敲到第 3 位 #ff0：触发染色但不抢走 input 焦点，也不把 input.value 强改写成 6 位
+      input.value = "#ff0";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextTick();
+      const latestAfter3 = picker.emitted.select.at(-1)!;
+      colorState.setTextColor(latestAfter3);
+      await nextTick();
+
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe("#ff0");
+      expect(editor.getText()).toBe("Hello");
+
+      // 继续敲完后 3 位变成 #ff0066
+      input.value = "#ff0066";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextTick();
+      colorState.setTextColor(picker.emitted.select.at(-1)!);
+      await nextTick();
+
+      expect(document.activeElement).toBe(input);
+      expect(editor.getText()).toBe("Hello");
+      expect(editor.getAttributes("textStyle").color).toBe("#ff0066");
+      expect(editor.getHTML()).toContain("rgb(255, 0, 102)");
+    } finally {
+      editor.destroy();
+    }
   });
 });
 

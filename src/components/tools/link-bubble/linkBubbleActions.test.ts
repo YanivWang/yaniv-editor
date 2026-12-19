@@ -85,7 +85,7 @@ function actionButton(title: string): HTMLButtonElement {
 }
 
 async function setModalUrl(value: string): Promise<void> {
-  const input = document.querySelector<HTMLInputElement>(".ant-input");
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
   if (!input) throw new Error("弹窗没有渲染出输入框");
   input.value = value;
   input.dispatchEvent(new Event("input"));
@@ -93,21 +93,16 @@ async function setModalUrl(value: string): Promise<void> {
 }
 
 function modalOpen(): boolean {
-  // antd 关闭弹窗是 `display: none`，节点还留在文档里——只判「存在」会恒真。
-  // ⚠️ 关闭还带过渡动画，`display` 不是同一拍就设上的，所以这个判据只适合
-  // 断言「开着」，不适合断言「已经关了」——后者用输入框是否被清空来判。
-  const wrap = document.querySelector<HTMLElement>(".ant-modal-wrap");
-  return Boolean(wrap) && wrap!.style.display !== "none";
+  return Boolean(document.querySelector<HTMLElement>('[role="dialog"]'));
 }
 
-/** 关弹窗时会一并清空输入；这是「关没关」在同一拍里可观察的信号 */
+/** 关弹窗时会一并清空输入；且弹窗从 DOM 卸载 */
 function modalInputValue(): string {
-  return document.querySelector<HTMLInputElement>(".ant-input")?.value ?? "";
+  return document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value ?? "";
 }
 
 async function confirmModal(): Promise<void> {
-  // 按文案找会依赖 antd 自己的语言包（默认是 "OK" 而不是「确定」），按角色找才稳
-  const ok = document.querySelector<HTMLElement>(".ant-modal-footer .ant-btn-primary");
+  const ok = document.querySelector<HTMLElement>(".ye-dialog-footer .ye-btn--primary");
   if (!ok) throw new Error("弹窗没有确定按钮");
   ok.click();
   await nextTick();
