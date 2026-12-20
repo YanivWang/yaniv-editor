@@ -8,8 +8,8 @@
  * - 禁止在 appearance 中对本文件已声明的选择器使用 border / background 等 shorthand 重声明
  */
 
-/* ===== 段落 ===== */
-.yaniv-editor .ProseMirror p {
+/* ===== 段落（Full 文档排版；Inline 紧凑排版由 inline-content.css 独立管辖） ===== */
+.yaniv-editor.document-layout .ProseMirror p {
   margin: 0 0 12px;
 }
 
@@ -21,23 +21,23 @@
   border-radius: 2px;
 }
 
-/* ===== 列表 ===== */
-.yaniv-editor .ProseMirror ul,
-.yaniv-editor .ProseMirror ol {
+/* ===== 列表（Full 文档排版；Inline 紧凑排版由 inline-content.css 独立管辖） ===== */
+.yaniv-editor.document-layout .ProseMirror ul,
+.yaniv-editor.document-layout .ProseMirror ol {
   padding-left: 14px;
   margin: 0 0 14px;
 }
 
-.yaniv-editor .ProseMirror ul li,
-.yaniv-editor .ProseMirror ol li {
+.yaniv-editor.document-layout .ProseMirror ul li,
+.yaniv-editor.document-layout .ProseMirror ol li {
   margin: 4px 0;
 }
 
-.yaniv-editor .ProseMirror ul:not([data-type="taskList"]) > li:not([data-checked]) {
+.yaniv-editor.document-layout .ProseMirror ul:not([data-type="taskList"]) > li:not([data-checked]) {
   list-style-type: disc;
 }
 
-.yaniv-editor .ProseMirror ol li {
+.yaniv-editor.document-layout .ProseMirror ol li {
   list-style-type: decimal;
 }
 

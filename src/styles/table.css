@@ -139,22 +139,14 @@
 }
 
 .table-menu-btn:active:not(:disabled) {
-  background: #e8e8e8;
+  background: var(--ye-toolbar-btn-active);
   transform: translateY(0);
 }
 
-[data-color-mode="dark"] .table-menu-btn:active:not(:disabled) {
-  background: #303030;
-}
-
 .table-menu-btn:disabled {
-  color: var(--ye-text-muted);
+  color: var(--ye-toolbar-btn-disabled);
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-[data-color-mode="dark"] .table-menu-btn:disabled {
-  color: #595959;
 }
 
 /* 危险操作按钮 */

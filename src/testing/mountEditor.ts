@@ -167,13 +167,14 @@ export async function mountEditor(
  */
 export async function waitForLocaleMessages(
   ctx: { messages: { value: unknown } },
-  attempts = 80,
+  timeoutMs = 3000,
 ): Promise<void> {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() <= deadline) {
     await flushPromises();
     await nextTick();
     if (ctx.messages.value !== null) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error("语言包未在预期内就绪");
 }

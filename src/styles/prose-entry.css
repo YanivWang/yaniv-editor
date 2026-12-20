@@ -3,16 +3,995 @@
  *
  * 源文件命名为 `prose-entry.css` 以避免与内部 `src/styles/content.css` 同名冲突，
  * 构建产物输出为 `dist/content.css`。
- * 作用域严格限定于 `.yaniv-prose`，零编辑器交互控件样式。
+ *
+ * 架构不变量：
+ * 1. 所有正文与外观选择器 100% 严格限定于 `.yaniv-prose` 根作用域，与编辑态
+ *    `.yaniv-editor.document-layout .ProseMirror`（Full）及 `.yaniv-inline-editor .ProseMirror`（Inline）
+ *    物理互斥，同页任意顺序加载三份 CSS 均零互相覆盖；
+ * 2. 零编辑器交互控件样式（无 resize handle、无 bubble menu、无 drag handle、无模态框样式）；
+ * 3. 在 `.yaniv-prose` 实例根重声明全部纯别名 token，确保 4 套 appearance、明暗模式与
+ *    `customAppearanceVars` 在实例根节点覆盖基础 token 时，派生别名全部动态求值。
  */
 
 @import "./variables.css";
 
+/* ===== 实例作用域基础排版与派生别名重求值 ===== */
 .yaniv-prose {
+  --ye-caret: var(--ye-primary);
+  --ye-toolbar-border: var(--ye-border);
+  --ye-toolbar-divider: var(--ye-border);
+  --ye-toolbar-dropdown-shadow: var(--ye-shadow-md);
+  --ye-footer-bg: var(--ye-bg-secondary);
+  --ye-footer-text: var(--ye-text-secondary);
+  --ye-footer-divider: var(--ye-border);
+  --ye-code-text: var(--ye-text);
+  --ye-code-inline-border: var(--ye-border);
+  --ye-hr-color: var(--ye-border);
+  --ye-table-border: var(--ye-border);
+  --ye-blockquote-border: var(--ye-primary);
+  --ye-link: var(--ye-primary);
+  --ye-link-hover: var(--ye-primary-hover);
+  --ye-outline-title-color: var(--ye-primary);
+
   font-family: var(--ye-font-family);
   font-size: var(--ye-font-size);
   line-height: var(--ye-line-height);
   color: var(--ye-text);
   overflow-wrap: break-word;
-  background-color: transparent;
+  background-color: var(--ye-bg);
+}
+
+.yaniv-prose ::selection {
+  background-color: var(--ye-selection);
+}
+
+/* ===== 标题（含锚点跳转安全偏移） ===== */
+.yaniv-prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  color: var(--ye-text);
+  scroll-margin-top: 24px;
+}
+
+.yaniv-prose h1 {
+  margin: 24px 0 12px;
+  font-size: 1.875em;
+  line-height: 1.3;
+}
+
+.yaniv-prose > h1:first-child {
+  margin-top: 0;
+}
+
+.yaniv-prose h2 {
+  margin: 22px 0 10px;
+  font-size: 1.45em;
+  line-height: 1.35;
+}
+
+.yaniv-prose h3 {
+  margin: 18px 0 8px;
+  font-size: 1.2em;
+  line-height: 1.4;
+}
+
+.yaniv-prose :is(h4, h5, h6) {
+  margin: 14px 0 6px;
+  font-size: 1.05em;
+  line-height: 1.45;
+}
+
+/* ===== 段落与行内语义标签 ===== */
+.yaniv-prose p {
+  margin: 0 0 12px;
+}
+
+.yaniv-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.yaniv-prose mark {
+  padding: 0 2px;
+  color: inherit;
+  background-color: var(--ye-mark-bg);
+  border-radius: 2px;
+}
+
+.yaniv-prose a {
+  color: var(--ye-link);
+  word-break: break-word;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.yaniv-prose a:hover {
+  color: var(--ye-link-hover);
+}
+
+.yaniv-prose code:not(pre code) {
+  display: inline;
+  padding: 2px 6px;
+  margin: 0 1px;
+  font-family: var(--ye-code-font-family, var(--ye-font-mono));
+  font-size: 0.9em;
+  font-weight: 400;
+  line-height: 1.5;
+  vertical-align: baseline;
+  color: var(--ye-code-text);
+  word-break: break-word;
+  white-space: pre-wrap;
+  background-color: var(--ye-code-bg);
+  border: var(--ye-border-width) solid var(--ye-code-inline-border, var(--ye-border));
+  border-radius: var(--ye-radius-sm);
+}
+
+.yaniv-prose a code:not(pre code) {
+  color: var(--ye-link);
+}
+
+.yaniv-prose :is(strong, em) code:not(pre code) {
+  font-weight: 600;
+}
+
+/* ===== 引用与分割线 ===== */
+.yaniv-prose blockquote {
+  padding-left: 12px;
+  margin: 12px 0;
+  color: var(--ye-text-secondary);
+  background-color: var(--ye-blockquote-bg);
+  border-left: 3px solid var(--ye-blockquote-border);
+}
+
+.yaniv-prose hr {
+  margin: 16px 0;
+  border: none;
+  border-top: var(--ye-border-width) solid var(--ye-hr-color, var(--ye-border));
+}
+
+/* ===== 列表与只读任务列表 ===== */
+.yaniv-prose :is(ul, ol) {
+  padding-left: 1.4em;
+  margin: 0 0 12px;
+}
+
+.yaniv-prose :is(ul, ol) li {
+  margin: 4px 0;
+}
+
+.yaniv-prose ul:not([data-type="taskList"]) > li:not([data-checked]) {
+  list-style-type: disc;
+}
+
+.yaniv-prose ol > li {
+  list-style-type: decimal;
+}
+
+.yaniv-prose ul[data-type="taskList"] {
+  padding-left: 0;
+  margin: 0 0 12px;
+  list-style: none;
+}
+
+.yaniv-prose ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin: 0;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  list-style: none;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li > label {
+  flex: 0 0 auto;
+  margin: 0.2em 0 0;
+  line-height: 1;
+  user-select: none;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li > label input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  accent-color: var(--ye-primary);
+  cursor: default;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li > div > p,
+.yaniv-prose ul[data-type="taskList"] > li > p {
+  margin: 0;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li[data-checked="true"] > div,
+.yaniv-prose ul[data-type="taskList"] > li[data-checked="true"] > p {
+  color: var(--ye-text-muted);
+  text-decoration: line-through;
+}
+
+.yaniv-prose ul[data-type="taskList"] > li > label > span {
+  display: none;
+}
+
+/* ===== 代码块与受控 lowlight 语法高亮 ===== */
+.yaniv-prose pre {
+  position: relative;
+  padding: 16px 24px;
+  margin: 12px 0;
+  overflow-x: auto;
+  font-family: var(--ye-code-font-family, var(--ye-font-mono));
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ye-codeblock-text);
+  tab-size: 2;
+  background-color: var(--ye-codeblock-bg);
+  border: none;
+  border-radius: 8px;
+}
+
+.yaniv-prose pre code {
+  display: block;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.yaniv-prose
+  pre
+  :is(
+    .hljs-keyword,
+    .hljs-meta .hljs-keyword,
+    .hljs-template-tag,
+    .hljs-template-variable,
+    .hljs-type,
+    .hljs-variable.language_
+  ) {
+  color: #ff7b72;
+}
+
+.yaniv-prose pre :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) {
+  color: #d2a8ff;
+}
+
+.yaniv-prose
+  pre
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-variable,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id
+  ) {
+  color: #79c0ff;
+}
+
+.yaniv-prose pre :is(.hljs-regexp, .hljs-string, .hljs-meta .hljs-string) {
+  color: #a5d6ff;
+}
+
+.yaniv-prose pre :is(.hljs-built_in, .hljs-symbol) {
+  color: #ffa657;
+}
+
+.yaniv-prose pre :is(.hljs-comment, .hljs-code, .hljs-formula) {
+  color: #8b949e;
+}
+
+.yaniv-prose pre :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #7ee787;
+}
+
+.yaniv-prose pre .hljs-section {
+  font-weight: 700;
+  color: #1f6feb;
+}
+
+.yaniv-prose pre .hljs-bullet {
+  color: #f2cc60;
+}
+
+/* ===== 表格（含横向滚动包裹容器，零编辑拖拽手柄） ===== */
+.yaniv-prose .tableWrapper {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 16px 0;
+  overflow-x: auto;
+}
+
+.yaniv-prose table {
+  width: 100%;
+  max-width: 100%;
+  margin: 14px 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.yaniv-prose .tableWrapper > table {
+  max-width: none;
+  margin: 0;
+}
+
+.yaniv-prose table :is(td, th) {
+  box-sizing: border-box;
+  min-width: 1em;
+  padding: 10px 14px;
+  vertical-align: top;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  border: var(--ye-border-width) solid var(--ye-table-border);
+}
+
+.yaniv-prose table :is(td, th) > :last-child {
+  margin-bottom: 0;
+}
+
+.yaniv-prose table th {
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--ye-table-header-bg);
+}
+
+/* ===== 图片与视频（含安全对齐映射） ===== */
+.yaniv-prose :is(img, video) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 10px 0;
+}
+
+.yaniv-prose :is(img, video)[data-align="center"] {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.yaniv-prose :is(img, video)[data-align="right"] {
+  margin-right: 0;
+  margin-left: auto;
+}
+
+.yaniv-prose :is(img, video)[data-align="left"] {
+  margin-right: auto;
+  margin-left: 0;
+}
+
+/* ===== Callout 提示块（独立图标节点 + 纵向 .callout-block__body 容器） ===== */
+.yaniv-prose .callout-block {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px 16px 16px 12px;
+  margin: 8px 0;
+  border-radius: 4px;
+}
+
+.yaniv-prose .callout-block__icon {
+  flex-shrink: 0;
+  width: 24px;
+  font-size: 20px;
+  line-height: 1.4;
+  text-align: center;
+  user-select: none;
+}
+
+.yaniv-prose :is(.callout-block__body, .callout-block__content) {
+  flex: 1;
+  min-width: 0;
+}
+
+.yaniv-prose :is(.callout-block__body, .callout-block__content) > :first-child {
+  margin-top: 0;
+}
+
+.yaniv-prose :is(.callout-block__body, .callout-block__content) > :last-child {
+  margin-bottom: 0;
+}
+
+.yaniv-prose .callout-block[data-color="default"],
+.yaniv-prose .callout-block[data-color="gray"],
+.yaniv-prose .callout-block:not([data-color]) {
+  background: rgba(241, 241, 239, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="brown"] {
+  background: rgba(244, 238, 238, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="orange"] {
+  background: rgba(251, 236, 221, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="yellow"] {
+  background: rgba(251, 243, 219, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="green"] {
+  background: rgba(237, 243, 236, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="blue"] {
+  background: rgba(231, 243, 248, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="purple"] {
+  background: rgba(244, 240, 247, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="pink"] {
+  background: rgba(249, 238, 243, 0.65);
+}
+
+.yaniv-prose .callout-block[data-color="red"] {
+  background: rgba(253, 235, 236, 0.65);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="default"],
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="gray"],
+.yaniv-prose[data-color-mode="dark"] .callout-block:not([data-color]) {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="brown"] {
+  background: rgba(159, 107, 83, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="orange"] {
+  background: rgba(217, 115, 13, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="yellow"] {
+  background: rgba(203, 145, 47, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="green"] {
+  background: rgba(68, 131, 97, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="blue"] {
+  background: rgba(51, 126, 169, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="purple"] {
+  background: rgba(144, 101, 176, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="pink"] {
+  background: rgba(193, 76, 138, 0.2);
+}
+
+.yaniv-prose[data-color-mode="dark"] .callout-block[data-color="red"] {
+  background: rgba(212, 76, 71, 0.2);
+}
+
+/* ===== Toggle 原生无 JS 折叠块（<details class="toggle-block"><summary>） ===== */
+.yaniv-prose details.toggle-block {
+  display: block;
+  margin: 6px 0;
+}
+
+.yaniv-prose .toggle-block__summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 6px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  border-radius: var(--ye-radius-sm);
+}
+
+.yaniv-prose .toggle-block__summary::-webkit-details-marker {
+  display: none;
+}
+
+.yaniv-prose .toggle-block__summary::before {
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: 0.75em;
+  color: var(--ye-text-secondary);
+  content: "▸";
+  transition: transform var(--ye-transition-fast);
+}
+
+.yaniv-prose details.toggle-block[open] > .toggle-block__summary::before {
+  transform: rotate(90deg);
+}
+
+.yaniv-prose .toggle-block__summary:hover {
+  background-color: var(--ye-bg-hover);
+}
+
+.yaniv-prose .toggle-block__body {
+  padding: 4px 0 4px 24px;
+}
+
+.yaniv-prose .toggle-block__body > :first-child {
+  margin-top: 0;
+}
+
+.yaniv-prose .toggle-block__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* ===== 多列布局（桌面并排 + 窄屏响应式单列） ===== */
+.yaniv-prose .column-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 24px;
+  margin: 8px 0;
+}
+
+.yaniv-prose .column-layout:has(> .column-block:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.yaniv-prose .column-block {
+  min-width: 0;
+}
+
+.yaniv-prose .column-block > :first-child {
+  margin-top: 0;
+}
+
+@media (width <= 640px) {
+  .yaniv-prose .column-layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* ===== Embed 书签卡片与受控沙箱 iframe ===== */
+.yaniv-prose .embed-block {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 10px 0;
+}
+
+.yaniv-prose .embed-block__bookmark {
+  display: flex;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  border: var(--ye-border-width) solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+  transition: background var(--ye-transition-fast);
+}
+
+.yaniv-prose .embed-block__bookmark:hover {
+  color: inherit;
+  background: var(--ye-bg-hover);
+}
+
+.yaniv-prose .embed-block__image {
+  flex-shrink: 0;
+  width: 180px;
+  max-width: 40%;
+  margin: 0;
+  object-fit: cover;
+}
+
+.yaniv-prose .embed-block__body {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.yaniv-prose .embed-block__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ye-text);
+  white-space: nowrap;
+}
+
+.yaniv-prose .embed-block__description {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ye-text-secondary);
+}
+
+.yaniv-prose .embed-block__iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: var(--ye-border-width) solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+}
+
+/* ===== Mention 提及胶囊 ===== */
+.yaniv-prose .mention-pill {
+  display: inline;
+  padding: 0 6px 1px;
+  font-weight: 500;
+  color: var(--ye-primary);
+  text-decoration: none;
+  background: var(--ye-primary-light);
+  border-radius: 4px;
+}
+
+.yaniv-prose a.mention-pill:hover {
+  color: var(--ye-primary-hover);
+  text-decoration: underline;
+}
+
+/* ===== 数学公式（行内 + 块级 + 安全回退源码，含局部溢出保护防跨屏遮挡） ===== */
+.yaniv-prose .math-node.math-inline {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.yaniv-prose .math-node.math-block {
+  display: block;
+  max-width: 100%;
+  padding: 12px 0;
+  margin: 12px 0;
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.yaniv-prose .math-fallback {
+  padding: 2px 6px;
+  font-family: var(--ye-font-mono);
+  font-size: 0.9em;
+  color: var(--ye-code-text);
+  background-color: var(--ye-code-bg);
+  border-radius: var(--ye-radius-sm);
+}
+
+/* =========================================================================
+ * 4 套内置外观在静态 `.yaniv-prose` 作用域下的完整映射（明暗 token 对称闭环）
+ * ========================================================================= */
+
+/* 1. Default（飞书/Lark 风格） */
+.yaniv-prose.appearance-default {
+  --ye-primary-light: rgb(51 112 255 / 8%);
+  --ye-font-size: 15px;
+  --ye-line-height: 1.7;
+}
+
+.yaniv-prose.appearance-default[data-color-mode="dark"] {
+  --ye-primary-light: rgb(76 136 255 / 12%);
+  --ye-mark-bg: rgb(255 243 202 / 22%);
+}
+
+/* 2. Word（专业文档风格） */
+.yaniv-prose.appearance-word {
+  --ye-bg: #ffffff;
+  --ye-bg-hover: #e6e6e6;
+  --ye-text: #000000;
+  --ye-text-secondary: #444444;
+  --ye-text-muted: #888888;
+  --ye-border: #d4d4d4;
+  --ye-border-hover: #b3b3b3;
+  --ye-radius-sm: 2px;
+  --ye-radius-md: 3px;
+  --ye-radius-lg: 4px;
+  --ye-primary: #0078d4;
+  --ye-primary-hover: #106ebe;
+  --ye-selection: rgb(0 120 212 / 30%);
+  --ye-code-bg: #f4f4f4;
+  --ye-code-text: #333333;
+  --ye-blockquote-border: #d4d4d4;
+  --ye-blockquote-bg: #f9f9f9;
+  --ye-link: #0563c1;
+  --ye-font-family: "Calibri", "Segoe UI", arial, sans-serif;
+  --ye-font-size: 11pt;
+  --ye-line-height: 1.5;
+}
+
+.yaniv-prose.appearance-word[data-color-mode="dark"] {
+  --ye-bg: #1e1e1e;
+  --ye-bg-hover: #3e3e3e;
+  --ye-text: #d4d4d4;
+  --ye-text-secondary: #9e9e9e;
+  --ye-text-muted: #6e6e6e;
+  --ye-border: #3e3e3e;
+  --ye-border-hover: #4e4e4e;
+  --ye-primary: #0078d4;
+  --ye-primary-hover: #106ebe;
+  --ye-selection: rgb(0 120 212 / 40%);
+  --ye-code-bg: #2d2d2d;
+  --ye-code-text: #d4d4d4;
+  --ye-blockquote-bg: #2d2d2d;
+  --ye-blockquote-border: var(--ye-border);
+  --ye-link: #4fc3f7;
+}
+
+.yaniv-prose.appearance-word :is(h2, h3) {
+  color: #2e74b5;
+}
+
+.yaniv-prose.appearance-word[data-color-mode="dark"] :is(h2, h3) {
+  color: #6db3f2;
+}
+
+/* 3. Notion（现代知识库风格） */
+.yaniv-prose.appearance-notion {
+  --ye-bg: #ffffff;
+  --ye-bg-secondary: #ffffff;
+  --ye-bg-hover: rgba(55, 53, 47, 0.08);
+  --ye-text: #37352f;
+  --ye-text-secondary: #787774;
+  --ye-text-muted: #9b9a97;
+  --ye-border: rgba(55, 53, 47, 0.09);
+  --ye-border-hover: rgba(55, 53, 47, 0.16);
+  --ye-radius-sm: 4px;
+  --ye-radius-md: 6px;
+  --ye-radius-lg: 8px;
+  --ye-primary: #2383e2;
+  --ye-primary-hover: #1a6fc9;
+  --ye-primary-light: rgb(35 131 226 / 12%);
+  --ye-selection: rgb(35 131 226 / 30%);
+  --ye-code-bg: rgba(135, 131, 120, 0.15);
+  --ye-code-text: #eb5757;
+  --ye-codeblock-bg: rgb(247, 246, 243);
+  --ye-codeblock-text: #37352f;
+  --ye-blockquote-border: rgba(55, 53, 47, 0.16);
+  --ye-blockquote-bg: transparent;
+  --ye-table-header-bg: rgba(55, 53, 47, 0.04);
+  --ye-mark-bg: rgb(255 212 0 / 35%);
+  --ye-hr-color: rgba(55, 53, 47, 0.09);
+  --ye-code-inline-border: transparent;
+  --ye-link: rgb(35, 131, 226);
+  --ye-font-size: 16px;
+  --ye-line-height: 1.5;
+}
+
+.yaniv-prose.appearance-notion[data-color-mode="dark"] {
+  --ye-bg: #191919;
+  --ye-bg-secondary: #191919;
+  --ye-bg-hover: rgba(255, 255, 255, 0.055);
+  --ye-text: rgba(255, 255, 255, 0.9);
+  --ye-text-secondary: rgba(255, 255, 255, 0.6);
+  --ye-text-muted: rgba(255, 255, 255, 0.4);
+  --ye-border: rgba(255, 255, 255, 0.09);
+  --ye-border-hover: rgba(255, 255, 255, 0.16);
+  --ye-primary: rgb(82, 156, 202);
+  --ye-primary-hover: #6aadcf;
+  --ye-primary-light: rgb(82 156 202 / 15%);
+  --ye-selection: rgb(82 156 202 / 40%);
+  --ye-code-bg: rgba(135, 131, 120, 0.15);
+  --ye-code-text: #ff7369;
+  --ye-codeblock-bg: #252525;
+  --ye-codeblock-text: rgba(255, 255, 255, 0.9);
+  --ye-blockquote-border: rgba(255, 255, 255, 0.15);
+  --ye-blockquote-bg: transparent;
+  --ye-table-header-bg: rgba(255, 255, 255, 0.04);
+  --ye-hr-color: rgba(255, 255, 255, 0.09);
+  --ye-code-inline-border: transparent;
+  --ye-link: rgb(82, 156, 202);
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(
+    .hljs-keyword,
+    .hljs-meta .hljs-keyword,
+    .hljs-template-tag,
+    .hljs-template-variable,
+    .hljs-type,
+    .hljs-variable.language_
+  ) {
+  color: #cf222e;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) {
+  color: #8250df;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-variable,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id
+  ) {
+  color: #0550ae;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(.hljs-regexp, .hljs-string, .hljs-meta .hljs-string) {
+  color: #0a3069;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"]) pre :is(.hljs-built_in, .hljs-symbol) {
+  color: #6639ba;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(.hljs-comment, .hljs-code, .hljs-formula) {
+  color: #6e7781;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"])
+  pre
+  :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #116329;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"]) pre .hljs-section {
+  font-weight: 700;
+  color: #0550ae;
+}
+
+.yaniv-prose.appearance-notion:not([data-color-mode="dark"]) pre .hljs-bullet {
+  color: #953800;
+}
+
+/* 4. Shadcn（双色值模式 css-color + hsl-channels + 显式反向保护） */
+.yaniv-prose.appearance-shadcn {
+  --ye-primary: var(--primary, #18181b);
+  --ye-primary-hover: var(--primary, #27272a);
+  --ye-primary-light: var(--accent, rgb(24 24 27 / 8%));
+  --ye-primary-foreground: var(--primary-foreground, #ffffff);
+  --ye-selection: rgb(24 24 27 / 20%);
+  --ye-bg: var(--background, #ffffff);
+  --ye-bg-secondary: var(--muted, #f4f4f5);
+  --ye-bg-hover: var(--accent, #f4f4f5);
+  --ye-text: var(--foreground, #09090b);
+  --ye-text-secondary: var(--muted-foreground, #71717a);
+  --ye-text-muted: var(--muted-foreground, #a1a1aa);
+  --ye-border: var(--border, #e4e4e7);
+  --ye-border-hover: var(--input, #d4d4d8);
+  --ye-code-bg: var(--muted, #f4f4f5);
+  --ye-code-text: var(--foreground, #09090b);
+  --ye-codeblock-bg: #18181b;
+  --ye-table-header-bg: var(--muted, #f4f4f5);
+  --ye-blockquote-bg: var(--muted, #fafafa);
+  --ye-radius-sm: calc(var(--radius, 8px) - 2px);
+  --ye-radius-md: var(--radius, 8px);
+}
+
+.yaniv-prose.appearance-shadcn[data-color-mode="dark"] {
+  --ye-primary: var(--primary, #fafafa);
+  --ye-primary-hover: var(--primary, #e4e4e7);
+  --ye-primary-light: var(--accent, rgb(250 250 250 / 14%));
+  --ye-primary-foreground: var(--primary-foreground, #09090b);
+  --ye-selection: rgb(250 250 250 / 28%);
+  --ye-bg: var(--background, #09090b);
+  --ye-bg-secondary: var(--muted, #18181b);
+  --ye-bg-hover: var(--accent, #27272a);
+  --ye-text: var(--foreground, #fafafa);
+  --ye-text-secondary: var(--muted-foreground, #a1a1aa);
+  --ye-text-muted: var(--muted-foreground, #71717a);
+  --ye-border: var(--border, #27272a);
+  --ye-border-hover: var(--input, #3f3f46);
+  --ye-code-bg: var(--muted, #27272a);
+  --ye-code-text: var(--foreground, #fafafa);
+  --ye-codeblock-bg: #09090b;
+  --ye-table-header-bg: var(--muted, #18181b);
+  --ye-blockquote-bg: var(--muted, #18181b);
+}
+
+.yaniv-prose.appearance-shadcn[data-shadcn-color-format="hsl-channels"] {
+  --ye-primary: hsl(var(--primary, 240 5.9% 10%));
+  --ye-primary-hover: hsl(var(--primary, 240 5.9% 10%) / 88%);
+  --ye-primary-light: hsl(var(--primary, 240 5.9% 10%) / 10%);
+  --ye-primary-foreground: hsl(var(--primary-foreground, 0 0% 98%));
+  --ye-selection: hsl(var(--primary, 240 5.9% 10%) / 22%);
+  --ye-bg: hsl(var(--background, 0 0% 100%));
+  --ye-bg-secondary: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-bg-hover: hsl(var(--accent, 240 4.8% 95.9%));
+  --ye-text: hsl(var(--foreground, 240 10% 3.9%));
+  --ye-text-secondary: hsl(var(--muted-foreground, 240 3.8% 46.1%));
+  --ye-text-muted: hsl(var(--muted-foreground, 240 3.8% 46.1%) / 78%);
+  --ye-border: hsl(var(--border, 240 5.9% 90%));
+  --ye-border-hover: hsl(var(--input, 240 5.9% 84%));
+  --ye-code-bg: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-code-text: hsl(var(--foreground, 240 10% 3.9%));
+  --ye-table-header-bg: hsl(var(--muted, 240 4.8% 95.9%));
+  --ye-blockquote-bg: hsl(var(--muted, 240 4.8% 95.9%) / 65%);
+}
+
+.yaniv-prose.appearance-shadcn[data-shadcn-color-format="hsl-channels"][data-color-mode="dark"] {
+  --ye-primary: hsl(var(--primary, 0 0% 98%));
+  --ye-primary-hover: hsl(var(--primary, 0 0% 98%) / 88%);
+  --ye-primary-light: hsl(var(--primary, 0 0% 98%) / 15%);
+  --ye-primary-foreground: hsl(var(--primary-foreground, 240 5.9% 10%));
+  --ye-selection: hsl(var(--primary, 0 0% 98%) / 28%);
+  --ye-bg: hsl(var(--background, 240 10% 3.9%));
+  --ye-bg-secondary: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-bg-hover: hsl(var(--accent, 240 3.7% 15.9%));
+  --ye-text: hsl(var(--foreground, 0 0% 98%));
+  --ye-text-secondary: hsl(var(--muted-foreground, 240 5% 64.9%));
+  --ye-text-muted: hsl(var(--muted-foreground, 240 5% 64.9%) / 78%);
+  --ye-border: hsl(var(--border, 240 3.7% 15.9%));
+  --ye-border-hover: hsl(var(--input, 240 3.7% 22%));
+  --ye-code-bg: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-code-text: hsl(var(--foreground, 0 0% 98%));
+  --ye-table-header-bg: hsl(var(--muted, 240 3.7% 15.9%));
+  --ye-blockquote-bg: hsl(var(--muted, 240 3.7% 15.9%));
+}
+
+.yaniv-prose.appearance-shadcn[data-shadcn-explicit-override="true"] {
+  --ye-primary: #18181b;
+  --ye-primary-hover: #27272a;
+  --ye-primary-light: rgb(24 24 27 / 8%);
+  --ye-primary-foreground: #ffffff;
+  --ye-selection: rgb(24 24 27 / 20%);
+  --ye-bg: #ffffff;
+  --ye-bg-secondary: #f4f4f5;
+  --ye-bg-hover: #f4f4f5;
+  --ye-text: #09090b;
+  --ye-text-secondary: #71717a;
+  --ye-text-muted: #a1a1aa;
+  --ye-border: #e4e4e7;
+  --ye-border-hover: #d4d4d8;
+  --ye-code-bg: #f4f4f5;
+  --ye-code-text: #09090b;
+  --ye-table-header-bg: #f4f4f5;
+  --ye-blockquote-bg: #fafafa;
+}
+
+.yaniv-prose.appearance-shadcn[data-shadcn-explicit-override="true"][data-color-mode="dark"] {
+  --ye-primary: #fafafa;
+  --ye-primary-hover: #e4e4e7;
+  --ye-primary-light: rgb(250 250 250 / 14%);
+  --ye-primary-foreground: #09090b;
+  --ye-selection: rgb(250 250 250 / 28%);
+  --ye-bg: #09090b;
+  --ye-bg-secondary: #18181b;
+  --ye-bg-hover: #27272a;
+  --ye-text: #fafafa;
+  --ye-text-secondary: #a1a1aa;
+  --ye-text-muted: #71717a;
+  --ye-border: #27272a;
+  --ye-border-hover: #3f3f46;
+  --ye-code-bg: #27272a;
+  --ye-code-text: #fafafa;
+  --ye-table-header-bg: #18181b;
+  --ye-blockquote-bg: #18181b;
+}
+
+@supports (background-color: color-mix(in srgb, #000 20%, transparent)) {
+  .yaniv-prose.appearance-shadcn:not(
+      [data-shadcn-color-format="hsl-channels"],
+      [data-shadcn-explicit-override="true"]
+    ) {
+    --ye-selection: color-mix(in sRGB, var(--ye-primary) 22%, transparent);
+  }
+
+  .yaniv-prose.appearance-shadcn[data-color-mode="dark"]:not(
+      [data-shadcn-color-format="hsl-channels"],
+      [data-shadcn-explicit-override="true"]
+    ) {
+    --ye-selection: color-mix(in sRGB, var(--ye-primary) 30%, transparent);
+  }
 }

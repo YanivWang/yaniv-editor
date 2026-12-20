@@ -36,6 +36,12 @@ const ALLOWED: AllowedEntry[] = [
   },
   {
     file: "src/locales/manager.ts",
+    name: "loadingLocales",
+    reason:
+      "按 LocaleCode 去重的语言包并发异步加载单飞 Promise 表，与 localeCache 同属进程级只读词表加载器",
+  },
+  {
+    file: "src/locales/manager.ts",
     name: "localeGeneration",
     reason: "自定义文案的版本号，配合 localeCache 使消费方重算；与缓存同寿命",
   },
@@ -88,6 +94,12 @@ const ALLOWED: AllowedEntry[] = [
   },
   {
     file: "src/features/ai/config/hostConfig.ts",
+    name: "hostAiConfigs",
+    reason:
+      "按每个编辑器实例唯一 Symbol owner 分桶隔离的 ai-config 注册表（组件卸载自动注销，多实例匿名查询显式告警拒绝串台）",
+  },
+  {
+    file: "src/features/ai/config/hostConfig.ts",
     name: "warnedAmbiguous",
     reason: "「多个宿主登记了 ai-config 却匿名查询」的告警去重，只提醒一次；不影响任何行为",
   },
@@ -108,6 +120,36 @@ const ALLOWED: AllowedEntry[] = [
     reason:
       "与 localeGeneration 同构的库就绪通知计数器，使先挂载的 MathNodeView 在 katex 落地后重算",
   },
+  {
+    file: "src/content/enhanceHast.ts",
+    name: "cachedKatexRender",
+    reason:
+      "/content 自包含零反向依赖子包内已动态加载的 katex.renderToString 纯函数引用（每次调用传新 macros:{}，无实例状态）",
+  },
+  {
+    file: "src/content/enhanceHast.ts",
+    name: "katexLoadPromise",
+    reason:
+      "/content 子包首次动态 import('katex') 的单飞去重 Promise，同页百条静态评论共用避免并发重复加载",
+  },
+  {
+    file: "src/content/enhanceHast.ts",
+    name: "cachedLowlight",
+    reason:
+      "/content 子包内已初始化的只读 lowlight 语法表实例（纯函数 highlight 输入代码返回 HAST，无实例状态）",
+  },
+  {
+    file: "src/content/enhanceHast.ts",
+    name: "lowlightLoadPromise",
+    reason:
+      "/content 子包首次动态 import('lowlight') 的单飞去重 Promise，同页多实例共享避免重复加载",
+  },
+  {
+    file: "src/content/enhanceHast.ts",
+    name: "contentLruCache",
+    reason:
+      "纯函数同构 HTML 渲染有界 LRU 缓存（上限 128 条）：cacheKey 已编码完整实例渲染参数与双哈希且做原文全等校验，供同页百条静态评论去重复用",
+  },
 ];
 
 type Finding = { file: string; line: number; name: string; kind: string };
@@ -120,7 +162,7 @@ const PATTERNS: { kind: string; re: RegExp }[] = [
   },
   {
     kind: "empty-registry",
-    re: /^(?:export\s+)?const\s+(\w+)\s*(?::[^=]+)?=\s*new\s+(?:Map|Set|WeakMap|WeakSet)\s*\(\s*\)/,
+    re: /^(?:export\s+)?const\s+(\w+)\s*(?::[^=]+)?=\s*new\s+(?:Map|Set|WeakMap|WeakSet)(?:<[^=()]+>)?\s*\(\s*\)/,
   },
 ];
 

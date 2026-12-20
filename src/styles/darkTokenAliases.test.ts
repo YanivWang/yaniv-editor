@@ -126,6 +126,12 @@ function collectStyleFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+const SURFACE_PREFIXES = [
+  ".yaniv-editor",
+  ".yaniv-editor.yaniv-inline-editor",
+  ".yaniv-prose",
+] as const;
+
 /** 按选择器把自定义属性声明归并成「作用域 → token 表」 */
 function collectScopes(rules: StyleRule[]): {
   root: Record<string, string>;
@@ -137,9 +143,12 @@ function collectScopes(rules: StyleRule[]): {
   const globalDark: Record<string, string> = {};
   const appearanceLight: Record<string, Record<string, string>> = {};
   const appearanceDark: Record<string, Record<string, string>> = {};
-  for (const name of APPEARANCES) {
-    appearanceLight[name] = {};
-    appearanceDark[name] = {};
+  for (const prefix of SURFACE_PREFIXES) {
+    for (const name of APPEARANCES) {
+      const scopeKey = `${prefix}.appearance-${name}`;
+      appearanceLight[scopeKey] = {};
+      appearanceDark[scopeKey] = {};
+    }
   }
 
   for (const rule of rules) {
@@ -149,12 +158,15 @@ function collectScopes(rules: StyleRule[]): {
     if (rule.selector === ":root" || rule.selector === ".yaniv-editor") Object.assign(root, props);
     if (rule.selector === '[data-color-mode="dark"]') Object.assign(globalDark, props);
 
-    for (const name of APPEARANCES) {
-      if (rule.selector === `.yaniv-editor.appearance-${name}`) {
-        Object.assign(appearanceLight[name], props);
-      }
-      if (rule.selector === `.yaniv-editor.appearance-${name}[data-color-mode="dark"]`) {
-        Object.assign(appearanceDark[name], props);
+    for (const prefix of SURFACE_PREFIXES) {
+      for (const name of APPEARANCES) {
+        const scopeKey = `${prefix}.appearance-${name}`;
+        if (rule.selector === scopeKey) {
+          Object.assign(appearanceLight[scopeKey], props);
+        }
+        if (rule.selector === `${scopeKey}[data-color-mode="dark"]`) {
+          Object.assign(appearanceDark[scopeKey], props);
+        }
       }
     }
   }
@@ -181,28 +193,28 @@ export function findIncompleteDarkTokens(sources: string[]): string[] {
   }
 
   // A：外观浅色段声明了全局深色段也想改的 token，却没在自己的深色段里给出深色值
-  for (const name of APPEARANCES) {
-    for (const [token, lightValue] of Object.entries(scopes.appearanceLight[name])) {
+  for (const scopeKey of Object.keys(scopes.appearanceLight)) {
+    for (const [token, lightValue] of Object.entries(scopes.appearanceLight[scopeKey])) {
       const darkValue = scopes.globalDark[token];
       if (darkValue === undefined) continue;
-      if (token in scopes.appearanceDark[name]) continue;
+      if (token in scopes.appearanceDark[scopeKey]) continue;
       if (darkValue === lightValue) continue;
       findings.push(
-        `[A] appearance-${name} 浅色段声明的 ${token}: ${lightValue} 会盖住全局深色值 ${darkValue}` +
-          `（0,2,0 > 0,1,0），必须在 .appearance-${name}[data-color-mode="dark"] 里显式声明`,
+        `[A] ${scopeKey} 浅色段声明的 ${token}: ${lightValue} 会盖住全局深色值 ${darkValue}` +
+          `，必须在 ${scopeKey}[data-color-mode="dark"] 里显式声明`,
       );
     }
 
     // 外观自己的派生 token 同样要在自己的深色段里重声明
-    for (const [token, value] of Object.entries(scopes.appearanceLight[name])) {
-      if (token in scopes.appearanceDark[name]) continue;
+    for (const [token, value] of Object.entries(scopes.appearanceLight[scopeKey])) {
+      if (token in scopes.appearanceDark[scopeKey]) continue;
       const changed = referencedTokens(value).filter(
-        (ref) => ref in scopes.appearanceDark[name] || ref in scopes.globalDark,
+        (ref) => ref in scopes.appearanceDark[scopeKey] || ref in scopes.globalDark,
       );
       if (changed.length === 0) continue;
       findings.push(
-        `[B] appearance-${name} 的 ${token}: ${value} 引用了深色下会变的 ${changed.join(", ")}，` +
-          `但 .appearance-${name}[data-color-mode="dark"] 里没有重新声明 ${token}`,
+        `[B] ${scopeKey} 的 ${token}: ${value} 引用了深色下会变的 ${changed.join(", ")}，` +
+          `但 ${scopeKey}[data-color-mode="dark"] 里没有重新声明 ${token}`,
       );
     }
   }
@@ -293,9 +305,12 @@ export function findAliasesMissingFromInstanceScope(css: string): string[] {
 }
 
 describe("派生 token 的求值作用域", () => {
-  test(":root 上的纯别名都在 .yaniv-editor 作用域重声明（形状 C）", () => {
-    const css = readFileSync("src/styles/variables.css", "utf8");
-    expect(findAliasesMissingFromInstanceScope(css)).toEqual([]);
+  test(":root 上的纯别名在 .yaniv-editor 与 .yaniv-prose 两个独立实例作用域均完整重声明（形状 C）", () => {
+    const varsCss = readFileSync("src/styles/variables.css", "utf8");
+    expect(findAliasesMissingFromInstanceScope(varsCss)).toEqual([]);
+
+    const proseCss = `${varsCss}\n${readFileSync("src/styles/prose-entry.css", "utf8").replace(/\.yaniv-prose\b/g, ".yaniv-editor")}`;
+    expect(findAliasesMissingFromInstanceScope(proseCss)).toEqual([]);
   });
 
   test("抓得到漏掉实例作用域重声明的别名（护栏自检）", () => {

@@ -1,5 +1,5 @@
-/* Mention inline pill */
-.mention-pill {
+/* Mention inline pill & suggestion menu（编辑态作用域限定于 .yaniv-editor） */
+.yaniv-editor .ProseMirror .mention-pill {
   display: inline;
   padding: 0 6px 1px;
   font-weight: 500;
@@ -9,7 +9,7 @@
   border-radius: 4px;
 }
 
-.mention-pill:hover {
+.yaniv-editor .ProseMirror .mention-pill:hover {
   text-decoration: underline;
 }
 

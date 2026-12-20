@@ -57,8 +57,8 @@
   box-shadow: var(--ye-shadow-md);
 }
 
-/* Word 风格 - 专业标题 */
-.yaniv-editor.appearance-word .ProseMirror h1 {
+/* Word 风格 - 专业标题（限定于 Full 文档布局 .document-layout，避免同页共存时污染 Inline 紧凑排版） */
+.yaniv-editor.document-layout.appearance-word .ProseMirror h1 {
   margin-top: 24px;
   margin-bottom: 12px;
   font-size: 26pt;
@@ -66,7 +66,7 @@
   color: var(--ye-text);
 }
 
-.yaniv-editor.appearance-word .ProseMirror h2 {
+.yaniv-editor.document-layout.appearance-word .ProseMirror h2 {
   margin-top: 18px;
   margin-bottom: 10px;
   font-size: 18pt;
@@ -74,7 +74,7 @@
   color: #2e74b5;
 }
 
-.yaniv-editor.appearance-word .ProseMirror h3 {
+.yaniv-editor.document-layout.appearance-word .ProseMirror h3 {
   margin-top: 14px;
   margin-bottom: 8px;
   font-size: 14pt;
@@ -83,7 +83,7 @@
 }
 
 /* Word 风格 - 段落缩进 */
-.yaniv-editor.appearance-word .ProseMirror p {
+.yaniv-editor.document-layout.appearance-word .ProseMirror p {
   margin-bottom: 8pt;
   text-indent: 0;
 }
@@ -130,7 +130,7 @@
   --ye-selection: rgb(0 120 212 / 40%);
 }
 
-.yaniv-editor.appearance-word[data-color-mode="dark"] .ProseMirror h2,
-.yaniv-editor.appearance-word[data-color-mode="dark"] .ProseMirror h3 {
+.yaniv-editor.document-layout.appearance-word[data-color-mode="dark"] .ProseMirror h2,
+.yaniv-editor.document-layout.appearance-word[data-color-mode="dark"] .ProseMirror h3 {
   color: #6db3f2;
 }

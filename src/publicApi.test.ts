@@ -148,6 +148,8 @@ describe("公开 API 表面", () => {
     expect(runtimeExports(contentEntry)).toMatchInlineSnapshot(`
       [
         "YANIV_SANITIZE_POLICY_VERSION",
+        "YanivContentView",
+        "clearYanivContentCache",
         "normalizeSafeColwidthArray",
         "normalizeSafeColwidthAttribute",
         "normalizeSafeCssColor",
@@ -162,9 +164,13 @@ describe("公开 API 表面", () => {
         "normalizeSafeTextAlign",
         "normalizeSafeUrl",
         "normalizeSafeUrlForSink",
+        "preloadContentEnhancers",
+        "renderYanivContentAsync",
+        "renderYanivContentSync",
         "sanitizeInlineStyleAttribute",
         "sanitizeYanivHtml",
         "stripUrlControlsAndTrim",
+        "toPortableHtml",
       ]
     `);
   });

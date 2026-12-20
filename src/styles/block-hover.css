@@ -1,29 +1,31 @@
 /**
- * Notion-style block hover highlight (appearance-notion only)
+ * Notion-style block hover highlight (Full document-layout appearance-notion only)
  *
- * 仅作用于文本块级节点；排除 table / pre / 复合块容器，避免与结构样式或交互态冲突。
+ * 仅作用于 Full 文档布局文本块级节点；排除 table / pre / 复合块容器，不跨界作用于 Inline 编辑器。
  */
-.yaniv-editor.appearance-notion
+.yaniv-editor.document-layout.appearance-notion
   .ProseMirror
   > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not(.tableWrapper, pre) {
   border-radius: 3px;
   transition: background 0.1s ease;
 }
 
-.yaniv-editor.appearance-notion
+.yaniv-editor.document-layout.appearance-notion
   .ProseMirror
   > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not(.tableWrapper, pre):hover {
   background: var(--ye-bg-hover);
 }
 
-.yaniv-editor.appearance-notion .ProseMirror > .column-layout > .column-block:hover,
-.yaniv-editor.appearance-notion .ProseMirror > .toggle-block .toggle-block__content > *:hover,
-.yaniv-editor.appearance-notion .ProseMirror > .callout-block .callout-block__content > *:hover {
-  background: var(--ye-bg-hover);
-}
-
-.yaniv-editor.appearance-notion[data-color-mode="dark"]
+.yaniv-editor.document-layout.appearance-notion .ProseMirror > .column-layout > .column-block:hover,
+.yaniv-editor.document-layout.appearance-notion
   .ProseMirror
-  > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote):not(.tableWrapper, pre):hover {
+  > .toggle-block
+  .toggle-block__content
+  > *:hover,
+.yaniv-editor.document-layout.appearance-notion
+  .ProseMirror
+  > .callout-block
+  .callout-block__content
+  > *:hover {
   background: var(--ye-bg-hover);
 }

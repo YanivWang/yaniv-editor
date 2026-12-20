@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **65 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **68 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1864,6 +1864,27 @@ src/shared/
     `data-shadcn-explicit-override="true"` 启用权威内置调色板以阻断宿主反向变量污染。`applyAppearance.ts`
     通过元素非枚举 `Symbol("yanivOwnedCustomAppearanceVars")` 追踪编辑器写入的内联 CSS 变量，在删减键名或切换外观时
     精确移除旧内联属性且不触碰宿主自有 `style`。
+
+66. **Full / Inline / Static 三份样式入口根作用域互斥与任意加载顺序不变性** —
+    Full 文档排版（`.yaniv-editor.document-layout .ProseMirror`）、Inline 紧凑评论排版（`.yaniv-inline-editor .ProseMirror` / `.ProseMirror.inline-prose`）
+    与静态零内核展示排版（`.yaniv-prose`，源文件 `src/styles/prose-entry.css` → `dist/content.css`）构成三条互不重叠的根作用域。
+    编辑态块级样式（`callout.css`、`toggle.css`、`column.css`、`embed.css`、`mention.css`）严禁书写裸类名或裸 `[data-color-mode="dark"]`，
+    静态展示表 `.yaniv-prose` 严禁混入任何编辑态交互控件样式（如 `.column-resize-handle`、`.table-bubble-menu`），且必须在 `.yaniv-prose`
+    根节点重声明全部纯别名 token。同页按任意顺序共存加载三份 CSS 时，`getComputedStyle` 必须 100% 恒定（E2E 护栏：`e2e/css-coexistence.spec.ts`）。
+
+67. **`@yanivjs/yaniv-editor/content` 自包含零编辑器内核闭包与三阶段 HAST 来源隔离** —
+    `src/content/` 源码及其编译产物 `dist/content.{esm.js,cjs,d.ts,d.cts}` 严禁引用 `src/content/` 外部编辑器模块、
+    `@tiptap/*`、`prosemirror-*`、`reka-ui`、`node:*` 内置模块或顶层静态导入 optional peer（护栏：`src/content/contentEntryZeroEditorKernel.test.ts`）。
+    展示渲染强制遵循三阶段单向隔离流水线：阶段 A 先经 HAST 白名单剥离一切危险标签/属性与用户伪造的 `.katex*`/`.hljs*` 生成树；
+    阶段 B 补齐标题安全前缀锚点、Callout 独立图标与纵向 `.callout-block__body`、原生 `<details.toggle-block>`、Embed 默认书签卡（受控白名单才允许沙箱 `<iframe>`）
+    与只读 `taskList`；阶段 C 仅消费阶段 A+B 产出的干净 `data-latex` 与代码块纯文本，在函数内动态加载 `katex`（强制 `trust: false`、每次全新空 `macros: {}`、
+    几何白名单沙箱）与 `lowlight`，辅以有界 LRU 缓存与组件 `generation` 并发取消保护。
+
+68. **`toPortableHtml` 结构化 HAST 样式合并与有损降级显式诊断契约** —
+    跨端便携 HTML 生成（`"web-portable" | "wechat-mp"`）必须在阶段 A+B 清洗后的 HAST 树上做结构化键值 `style` 合并
+    （保留图片/文本既有合法 `width`/`height`/`color`/`text-align` 并结合 `<colgroup>`/`colSpan`/`rowSpan` 二维网格计算表格跨列像素宽度），
+    严禁使用正则表达式拼接或替换 HTML；目标平台发生任何交互或语义有损展开（如 `<details>` 展开、外链剥离、复选框转符号）必须通过返回值的
+    `warnings` 数组如实汇报代码与次数，且便携输出严禁回写覆盖规范编辑源。
 
 ---
 

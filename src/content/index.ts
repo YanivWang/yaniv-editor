@@ -4,7 +4,35 @@
  * 严格约束：本目录不得引入 `@tiptap/*`、`prosemirror-*`、`reka-ui` 或 `src/` 下其他编辑器模块。
  */
 
+export { default as YanivContentView } from "./YanivContentView.vue";
+export type {
+  ContentAppearance,
+  ContentColorMode,
+  ContentRootTag,
+  ContentShadcnColorFormat,
+  YanivContentViewProps,
+} from "./types";
+
 export { YANIV_SANITIZE_POLICY_VERSION, sanitizeYanivHtml } from "./sanitize";
+export {
+  clearYanivContentCache,
+  preloadContentEnhancers,
+  renderYanivContentAsync,
+  renderYanivContentSync,
+} from "./enhanceHast";
+export type { RenderYanivContentOptions, SyncContentRenderResult } from "./enhanceHast";
+
+export type { CalloutColorKey, StaticTransformOptions } from "./transformStaticHast";
+
+export { toPortableHtml } from "./toPortableHtml";
+export type {
+  PortableHtmlTarget,
+  PortableHtmlWarning,
+  PortableHtmlWarningCode,
+  ToPortableHtmlOptions,
+  ToPortableHtmlResult,
+} from "./toPortableHtml";
+
 export {
   normalizeSafeFrameUrl,
   normalizeSafeMediaUrl,
@@ -18,6 +46,7 @@ export type {
   UrlSink,
   UrlValidationSurface,
 } from "./security/safeUrl";
+
 export {
   normalizeSafeColwidthArray,
   normalizeSafeColwidthAttribute,

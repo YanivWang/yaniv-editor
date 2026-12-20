@@ -16,13 +16,14 @@ import { normalizeSafeUrlForSink } from "./security/safeUrl";
 import {
   normalizeSafeColwidthAttribute,
   normalizeSafeCssColor,
+  normalizeSafeMediaAlign,
   normalizeSafeTextAlign,
   sanitizeInlineStyleAttribute,
 } from "./security/stylePolicy";
 
 import type { Element, Properties, Root, RootContent } from "hast";
 
-export const YANIV_SANITIZE_POLICY_VERSION = "0.4.0-p1";
+export const YANIV_SANITIZE_POLICY_VERSION = "0.4.0-p2";
 
 /**
  * 编辑器输出允许的已知语义 class 精确白名单与受控语言前缀。
@@ -139,6 +140,12 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
   ],
   attributes: {
     "*": ["className", "style", "dataType", "dataAlign", "dir"],
+    h1: ["dataHeadingAnchor"],
+    h2: ["dataHeadingAnchor"],
+    h3: ["dataHeadingAnchor"],
+    h4: ["dataHeadingAnchor"],
+    h5: ["dataHeadingAnchor"],
+    h6: ["dataHeadingAnchor"],
     a: ["href", "title", "target", "rel"],
     img: ["src", "alt", "title", "width", "height", "loading"],
     video: ["src", "poster", "width", "height", "controls", "preload"],
@@ -183,6 +190,7 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
       "provider",
       "dataUrl",
       "dataTitle",
+      "dataLabel",
       "dataDescription",
       "dataImage",
       "dataProvider",
@@ -196,6 +204,7 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
       "dataHref",
       "href",
       "dataColor",
+      "dataAiUnwrap",
     ],
     mark: ["dataColor"],
     code: ["className"],
@@ -221,6 +230,7 @@ const HTML_TO_HAST_PROP_MAP: Record<string, string> = {
   "data-summary": "dataSummary",
   "data-columns": "dataColumns",
   "data-id": "dataId",
+  "data-toc-id": "dataTocId",
   "data-label": "dataLabel",
   "data-mention-type": "dataMentionType",
   "data-href": "dataHref",
@@ -236,8 +246,12 @@ const HTML_TO_HAST_PROP_MAP: Record<string, string> = {
   rowspan: "rowSpan",
 };
 
-function normalizeHastPropKeys(node: Root | Element): void {
+const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+const SAFE_RAW_ANCHOR_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+function normalizeHastPropKeys(node: Root | Element, keepHeadingAnchors: boolean): void {
   if (node.type === "element" && node.properties) {
+    const tag = node.tagName.toLowerCase();
     const nextProps: Properties = {};
     for (const [rawKey, val] of Object.entries(node.properties)) {
       const mappedKey = Object.hasOwn(HTML_TO_HAST_PROP_MAP, rawKey)
@@ -245,12 +259,55 @@ function normalizeHastPropKeys(node: Root | Element): void {
         : rawKey;
       nextProps[mappedKey] = val;
     }
+
+    // 标题原始 data-toc-id / id / data-id 提取为受控内部锚点候选列表（原始 id 属性随后由 sanitizer 彻底剥离防 DOM clobbering）
+    if (HEADING_TAGS.has(tag)) {
+      if (keepHeadingAnchors) {
+        const candidates: string[] = [];
+        for (const rawCandidate of [nextProps.dataTocId, nextProps.id, nextProps.dataId]) {
+          const trimmed = String(rawCandidate ?? "").trim();
+          if (SAFE_RAW_ANCHOR_RE.test(trimmed) && !candidates.includes(trimmed)) {
+            candidates.push(trimmed);
+          }
+        }
+        if (candidates.length > 0) {
+          nextProps.dataHeadingAnchor = candidates.join(",");
+        } else {
+          delete nextProps.dataHeadingAnchor;
+        }
+      } else {
+        delete nextProps.dataHeadingAnchor;
+      }
+      delete nextProps.dataTocId;
+      delete nextProps.dataId;
+      delete nextProps.id;
+    }
+
+    // 识别编辑态临时 AI 高亮标记 span.ai-highlight 或用户伪造的纯 hljs 壳，便于后置遍历无损解包保留文本
+    if (tag === "span") {
+      const rawClassVal: unknown = nextProps.className;
+      const rawCls: string[] = Array.isArray(rawClassVal)
+        ? rawClassVal.map(String)
+        : typeof rawClassVal === "string"
+          ? rawClassVal.split(/\s+/)
+          : [];
+      if (
+        rawCls.length > 0 &&
+        rawCls.every(
+          (c: string) =>
+            c === "ai-highlight" || c === "hljs" || c.startsWith("hljs-") || c.startsWith("katex"),
+        )
+      ) {
+        nextProps.dataAiUnwrap = "true";
+      }
+    }
+
     node.properties = nextProps;
   }
 
   for (const child of node.children) {
     if (child.type === "element") {
-      normalizeHastPropKeys(child);
+      normalizeHastPropKeys(child, keepHeadingAnchors);
     }
   }
 }
@@ -279,8 +336,11 @@ function filterAllowedClasses(tagName: string, rawClasses: unknown): string[] {
 function isForgedGeneratedSubtree(el: Element): boolean {
   const rawClasses = el.properties?.className;
   const classes = Array.isArray(rawClasses) ? rawClasses.map(String) : [];
-  // 用户直接手写伪造 `.katex-html` / `.katex-mathml` 子树时整棵剔除，防止视觉欺骗
-  return classes.some((cls) => cls === "katex-html" || cls === "katex-mathml");
+  // 用户直接手写伪造 `.katex` / `.katex-html` / `.katex-mathml` / `.katex-display` 子树时整棵剔除，防止视觉欺骗
+  return classes.some(
+    (cls) =>
+      cls === "katex" || cls === "katex-display" || cls === "katex-html" || cls === "katex-mathml",
+  );
 }
 
 function clampPositiveIntAttr(raw: unknown, max: number): number | undefined {
@@ -350,13 +410,61 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
       delete props.className;
     }
 
-    // 3. 清洗内联 style（单属性文法 + 数值上限）
+    // 3. 清洗内联 style（单属性文法 + 数值上限）及全局属性 dir / dataAlign / dataColor
     if (props.style !== undefined) {
       const safeStyle = sanitizeInlineStyleAttribute(props.style);
       if (safeStyle) {
         props.style = safeStyle;
       } else {
         delete props.style;
+      }
+    }
+
+    if (props.dir !== undefined) {
+      const lowerDir = String(props.dir).trim().toLowerCase();
+      if (lowerDir === "ltr" || lowerDir === "rtl" || lowerDir === "auto") {
+        props.dir = lowerDir;
+      } else {
+        delete props.dir;
+      }
+    }
+
+    if (props.dataAlign !== undefined) {
+      const safeMediaAlign = normalizeSafeMediaAlign(props.dataAlign);
+      if (safeMediaAlign) {
+        props.dataAlign = safeMediaAlign;
+      } else {
+        delete props.dataAlign;
+      }
+    }
+
+    if (props.dataColor !== undefined) {
+      const isCallout =
+        tag === "div" &&
+        (props.dataType === "callout" ||
+          (Array.isArray(props.className) && props.className.includes("callout-block")));
+      if (isCallout) {
+        const CALLOUT_COLORS = new Set([
+          "default",
+          "gray",
+          "brown",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "red",
+        ]);
+        const lowerColor = String(props.dataColor).trim().toLowerCase();
+        props.dataColor = CALLOUT_COLORS.has(lowerColor) ? lowerColor : "default";
+      } else {
+        const safeCssColor = normalizeSafeCssColor(props.dataColor);
+        if (safeCssColor) {
+          props.dataColor = safeCssColor;
+        } else {
+          delete props.dataColor;
+        }
       }
     }
 
@@ -505,6 +613,15 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
 
     const cleanedChildren = postProcessSanitizedChildren(node.children) as Element["children"];
 
+    const shouldUnwrapSpan = tag === "span" && props.dataAiUnwrap === "true";
+    delete props.dataAiUnwrap;
+
+    // 对编辑态遗留的 `span.ai-highlight` 或被剥离伪造 hljs 类名后的纯空壳 `<span>`，无损解包保留内部文本与子标记
+    if (shouldUnwrapSpan && Object.keys(props).length === 0) {
+      result.push(...cleanedChildren);
+      continue;
+    }
+
     result.push({
       type: "element",
       tagName: tag,
@@ -516,16 +633,21 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
   return result;
 }
 
+export interface SanitizeHtmlToHastOptions {
+  /** 是否保留受控标题锚点提示供阶段 B 映射安全前缀 id（默认 false） */
+  keepHeadingAnchors?: boolean;
+}
+
 /**
  * 将任意 UGC / 编辑器持久化 HTML 解析并清洗为干净的 HAST `Root`。
  */
-export function sanitizeHtmlToHast(html: unknown): Root {
+export function sanitizeHtmlToHast(html: unknown, options?: SanitizeHtmlToHastOptions): Root {
   const parsed = parseHtmlFragmentToHast(html);
   if (parsed.error || parsed.tree.children.length === 0) {
     return { type: "root", children: [] };
   }
 
-  normalizeHastPropKeys(parsed.tree);
+  normalizeHastPropKeys(parsed.tree, Boolean(options?.keepHeadingAnchors));
   const baseSanitized = sanitize(parsed.tree, YANIV_BASE_SANITIZE_SCHEMA) as Root;
 
   return {

@@ -198,11 +198,24 @@ async function verifyContentIsomorphicZeroKernel() {
 
     const esmHtml = esmMod.sanitizeYanivHtml(probeInput);
     const cjsHtml = cjsMod.sanitizeYanivHtml(probeInput);
+    const esmPortable = esmMod.toPortableHtml(
+      '<div data-type="toggle" data-open="true"><p>标题</p><p>内容</p></div>',
+      { target: "wechat-mp" },
+    );
+    const cjsPortable = cjsMod.toPortableHtml(
+      '<div data-type="toggle" data-open="true"><p>标题</p><p>内容</p></div>',
+      { target: "wechat-mp" },
+    );
 
     if (typeof esmHtml !== "string" || esmHtml.length === 0) {
       fail("content 同构探针：ESM sanitizeYanivHtml 返回空结果");
-    } else if (esmHtml !== cjsHtml) {
+    } else if (esmHtml !== cjsHtml || esmPortable.html !== cjsPortable.html) {
       fail(`content 同构探针：ESM 与 CJS 输出不一致\n  ESM: ${esmHtml}\n  CJS: ${cjsHtml}`);
+    } else if (
+      esmPortable.warnings.length === 0 ||
+      esmPortable.warnings[0].code !== "toggle-flattened"
+    ) {
+      fail("content 同构探针：toPortableHtml(wechat-mp) 未返回预期的有损降级诊断");
     } else if (
       esmHtml.includes("javascript:") ||
       esmHtml.includes("evil.example") ||
@@ -220,6 +233,27 @@ async function verifyContentIsomorphicZeroKernel() {
       pass(
         "content 同构探针：无 DOMParser 纯 Node 22 下 ESM / CJS 输出逐字节一致且通过全部红队载荷",
       );
+    }
+
+    // 进一步在无 DOM 的纯 Node 22 环境下验证 <YanivContentView> 服务端 SSR renderToString
+    const { createSSRApp } = await import("vue");
+    const { renderToString } = await import("vue/server-renderer");
+    const ssrHtml = await renderToString(
+      createSSRApp(esmMod.YanivContentView, {
+        content:
+          '<div data-type="callout" data-color="blue"><p>段1</p><p>段2</p></div><div data-type="toggle" data-open="false"><p>折叠项</p><p>隐藏正文</p></div>',
+        appearance: "notion",
+      }),
+    );
+    if (
+      !ssrHtml.includes('class="yaniv-prose appearance-notion"') ||
+      !ssrHtml.includes("callout-block__body") ||
+      !ssrHtml.includes("<details") ||
+      !ssrHtml.includes("toggle-block__summary")
+    ) {
+      fail(`content SSR 探针：<YanivContentView> 服务端输出缺失关键静态结构: ${ssrHtml}`);
+    } else {
+      pass("content SSR 探针：无 DOM 纯 Node 22 下 <YanivContentView> renderToString 输出完备");
     }
   } finally {
     if (savedGlobals.DOMParser !== undefined) globalThis.DOMParser = savedGlobals.DOMParser;
@@ -381,11 +415,14 @@ function verifyRealTypeScriptConsumers() {
     writeFileSync(
       join(contentOnlyRoot, "consumer.mts"),
       [
-        'import { sanitizeYanivHtml, normalizeSafeUrlForSink, YANIV_SANITIZE_POLICY_VERSION, type UrlSink } from "@yanivjs/yaniv-editor/content";',
+        'import { YanivContentView, sanitizeYanivHtml, toPortableHtml, renderYanivContentSync, normalizeSafeUrlForSink, YANIV_SANITIZE_POLICY_VERSION, type UrlSink, type YanivContentViewProps, type ToPortableHtmlResult } from "@yanivjs/yaniv-editor/content";',
         'const sink: UrlSink = "img:src";',
         'const url = normalizeSafeUrlForSink("https://example.com/a.png", sink, { surface: "static" });',
         'const html: string = sanitizeYanivHtml("<p>zero-kernel</p>");',
-        "void [YANIV_SANITIZE_POLICY_VERSION, url, html];",
+        'const portable: ToPortableHtmlResult = toPortableHtml("<p>portable</p>", { target: "wechat-mp" });',
+        'const viewProps: YanivContentViewProps = { content: html, appearance: "shadcn", colorMode: "auto" };',
+        "const syncRes = renderYanivContentSync(html);",
+        "void [YanivContentView, YANIV_SANITIZE_POLICY_VERSION, url, html, portable, viewProps, syncRes];",
         "",
       ].join("\n"),
     );
@@ -395,7 +432,8 @@ function verifyRealTypeScriptConsumers() {
       [
         'import contentPkg = require("@yanivjs/yaniv-editor/content");',
         'const html: string = contentPkg.sanitizeYanivHtml("<p>zero-kernel-cjs</p>");',
-        "void html;",
+        'const portable = contentPkg.toPortableHtml(html, { target: "web-portable" });',
+        "void [contentPkg.YanivContentView, html, portable];",
         "",
       ].join("\n"),
     );

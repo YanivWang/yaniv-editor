@@ -1,5 +1,5 @@
-/* Embed / Bookmark block */
-.embed-block.embed-wrapper {
+/* Embed / Bookmark block（编辑态作用域限定于 .yaniv-editor .ProseMirror） */
+.yaniv-editor .ProseMirror .embed-block.embed-wrapper {
   position: relative;
   display: block;
   width: 100%;
@@ -8,7 +8,7 @@
   cursor: pointer;
 }
 
-.embed-block__bookmark {
+.yaniv-editor .ProseMirror .embed-block__bookmark {
   display: flex;
   overflow: hidden;
   color: inherit;
@@ -20,24 +20,24 @@
     box-shadow 0.12s ease;
 }
 
-.embed-block__bookmark:hover {
+.yaniv-editor .ProseMirror .embed-block__bookmark:hover {
   background: var(--ye-bg-hover);
 }
 
-.embed-block__image {
+.yaniv-editor .ProseMirror .embed-block__image {
   flex-shrink: 0;
   width: 180px;
   max-width: 40%;
   object-fit: cover;
 }
 
-.embed-block__body {
+.yaniv-editor .ProseMirror .embed-block__body {
   flex: 1;
   min-width: 0;
   padding: 12px 14px;
 }
 
-.embed-block__title {
+.yaniv-editor .ProseMirror .embed-block__title {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 14px;
@@ -47,7 +47,7 @@
   white-space: nowrap;
 }
 
-.embed-block__description {
+.yaniv-editor .ProseMirror .embed-block__description {
   display: -webkit-box;
   margin-top: 4px;
   overflow: hidden;
@@ -58,7 +58,7 @@
   color: var(--ye-text-secondary);
 }
 
-.embed-block__iframe {
+.yaniv-editor .ProseMirror .embed-block__iframe {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -66,8 +66,8 @@
   border-radius: 4px;
 }
 
-.ProseMirror .embed-block.ProseMirror-selectednode .embed-block__bookmark,
-.ProseMirror .embed-block.ProseMirror-selectednode .embed-block__iframe {
+.yaniv-editor .ProseMirror .embed-block.ProseMirror-selectednode .embed-block__bookmark,
+.yaniv-editor .ProseMirror .embed-block.ProseMirror-selectednode .embed-block__iframe {
   outline: 2px solid var(--ye-primary);
   outline-offset: 2px;
 }

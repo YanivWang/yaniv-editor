@@ -113,18 +113,18 @@
 }
 
 /* 图片间距 */
-.yaniv-editor.appearance-default .ProseMirror img {
+.yaniv-editor.document-layout.appearance-default .ProseMirror img {
   margin: 12px 0;
 }
 
 /* 表格：仅布局差异，边框/resize 见 src/styles/table.css */
-.yaniv-editor.appearance-default .ProseMirror table {
+.yaniv-editor.document-layout.appearance-default .ProseMirror table {
   margin: 12px 0;
   font-size: 14px;
 }
 
-.yaniv-editor.appearance-default .ProseMirror table td,
-.yaniv-editor.appearance-default .ProseMirror table th {
+.yaniv-editor.document-layout.appearance-default .ProseMirror table td,
+.yaniv-editor.document-layout.appearance-default .ProseMirror table th {
   padding: 8px 12px;
 }
 
