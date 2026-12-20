@@ -5,6 +5,7 @@
     :total-pages="totalPages"
     :show-char-count="true"
     :show-shortcut-hints="chrome.showStatusHints"
+    :max-length="maxLength"
     :placement="presetLayout.zoomPlacement"
   />
 </template>
@@ -21,6 +22,7 @@ const props = defineProps<{
   chrome: FullChromePolicy;
   totalPages: number;
   zoomLevel: number;
+  maxLength?: number;
 }>();
 
 const emit = defineEmits<{

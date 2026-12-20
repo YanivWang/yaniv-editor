@@ -2,7 +2,7 @@ import {
   COMPACT_TOOLBAR_CONFIG,
   FULL_TOOLBAR_CONFIG,
   type ToolbarToolsConfig,
-} from "@/components/tools/header-nav";
+} from "@/components/tools/header-nav/toolbarConfig";
 import type { EditorPreset } from "@/core/editorTypes";
 
 export interface FullEditorPresetConfig {

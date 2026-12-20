@@ -5,6 +5,7 @@ import type { MediaUploadHandler } from "@/core/editorTypes";
 import { showOverlayNotice } from "@/core/overlayFeedback";
 import { resolveEmbedProvider } from "@/extensions/embed";
 import { resolveMentionItems, type MentionItem } from "@/extensions/mention";
+import { executeImageUploadWorkflow } from "@/utils/imageUploadWorkflow";
 import { resolveMediaUrl, type MediaKind } from "@/utils/mediaUpload";
 
 import type { BlockInsertContext, BlockMenuItemId } from "./types";
@@ -155,14 +156,7 @@ export function isAsyncBlockId(blockId: BlockMenuItemId): boolean {
   return isMediaBlockId(blockId) || blockId === "embed";
 }
 
-/** 打开系统文件选择器，上传或按策略读取为可插入 URL */
-export function pickMediaUrl(
-  accept: string,
-  kind: MediaKind,
-  upload: MediaUploadHandler | undefined,
-  translate: (key: string) => string,
-  overlayPortal: HTMLElement,
-): Promise<string | null> {
+function pickLocalFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -174,32 +168,14 @@ export function pickMediaUrl(
     input.addEventListener(
       "change",
       () => {
-        const file = input.files?.[0];
+        const file = input.files?.[0] ?? null;
         cleanup();
-        if (!file) {
-          resolve(null);
-          return;
-        }
-        void resolveMediaUrl({ file, kind, upload, translate, overlayPortal })
-          .then(resolve)
-          .catch((error: unknown) => {
-            // `null` 同时表示「用户取消」和「上传失败」，调用方分不出来，
-            // 于是失败会被当成取消静默掉。提示放在最靠近失败点的地方发出。
-            console.error(`[BlockMenu] ${kind} upload failed:`, error);
-            showOverlayNotice(overlayPortal, {
-              message: translate(`messages.${kind}UploadFailed`),
-              kind: "error",
-              duration: 5,
-            });
-            resolve(null);
-          });
+        resolve(file);
       },
       { once: true },
     );
 
-    // 用户直接关掉文件选择器时不会有 change 事件：不收这个事件的话，
-    // 这个 <input> 会永久留在 document.body 里，Promise 也永远悬着，
-    // 每取消一次泄漏一份。
+    // 用户直接关掉文件选择器时不会有 change 事件：必须监听 cancel 回收隐藏 <input>
     input.addEventListener(
       "cancel",
       () => {
@@ -212,6 +188,53 @@ export function pickMediaUrl(
     document.body.appendChild(input);
     input.click();
   });
+}
+
+/** 打开系统文件选择器，并通过统一受控图片上传管线（含 MIME 白名单、大小上限、锚点实时映射与只读守卫）插入图片 */
+export async function pickAndInsertBlockImage(options: {
+  editor: Editor;
+  insertPos: number;
+  upload?: MediaUploadHandler;
+  maxBytes?: number;
+  translate: (key: string) => string;
+  overlayPortal?: HTMLElement | null;
+  registerSessionBlobUrl?: ((blobUrl: string) => void) | null;
+}): Promise<void> {
+  const file = await pickLocalFile("image/*");
+  if (!file) return;
+  await executeImageUploadWorkflow({
+    editor: options.editor,
+    file,
+    upload: options.upload,
+    maxBytes: options.maxBytes,
+    initialRange: { from: options.insertPos, to: options.insertPos },
+    translate: options.translate,
+    overlayPortal: options.overlayPortal,
+    registerSessionBlobUrl: options.registerSessionBlobUrl,
+  });
+}
+
+/** 打开系统文件选择器，上传或按策略读取为可插入 URL */
+export async function pickMediaUrl(
+  accept: string,
+  kind: MediaKind,
+  upload: MediaUploadHandler | undefined,
+  translate: (key: string) => string,
+  overlayPortal: HTMLElement,
+): Promise<string | null> {
+  const file = await pickLocalFile(accept);
+  if (!file) return null;
+  try {
+    return await resolveMediaUrl({ file, kind, upload, translate, overlayPortal });
+  } catch (error: unknown) {
+    console.error(`[BlockMenu] ${kind} upload failed:`, error);
+    showOverlayNotice(overlayPortal, {
+      message: translate(`messages.${kind}UploadFailed`),
+      kind: "error",
+      duration: 5,
+    });
+    return null;
+  }
 }
 
 export function promptEmbedUrl(translate: (key: string) => string): Promise<string | null> {
@@ -250,16 +273,20 @@ export function insertBlockEmbedAt(editor: Editor, insertPos: number, url: strin
 /**
  * 块菜单「页面链接」插入的提及节点。
  *
- * @param item 省略时取当前编辑器生效的候选项的第一条（`resolveMentionItems`：宿主经
- * `mention-items` prop 注入的优先，未注入才是内置占位数据）。这些字符串会**写进文档**，
- * 属于内容而不是 UI 文案，因此不走 i18n。
+ * @param item 省略时取宿主经 `mention-items` prop 注入的第一条候选项；若宿主未注入任何候选项，
+ * 则在目标位置插入 `@` 唤起提及搜索浮层（绝不向业务文档塞入伪造占位数据，闭环 H9）。
  */
 export function insertBlockMentionAt(
   editor: Editor,
   insertPos: number,
-  item: MentionItem = resolveMentionItems(editor)[0],
+  item: MentionItem | undefined = resolveMentionItems(editor)[0],
 ): void {
   if (!editor.state.schema.nodes.mention) return;
+  if (!item) {
+    focusInsertPos(editor, insertPos);
+    editor.chain().focus().insertContent("@").run();
+    return;
+  }
   editor
     .chain()
     .insertContentAt(insertPos, {
@@ -319,17 +346,16 @@ export function applyBlockTransform(editor: Editor, blockId: BlockMenuItemId): v
       if (!editor.state.schema.nodes.columnLayout) return;
       chain.setColumnLayout(2).run();
       return;
-    case "mention":
+    case "mention": {
       if (!editor.state.schema.nodes.mention) return;
-      chain
-        .insertMention({
-          id: "page-docs",
-          label: "文档",
-          href: "#docs",
-          type: "page",
-        })
-        .run();
+      const firstCandidate = resolveMentionItems(editor)[0];
+      if (firstCandidate) {
+        chain.insertMention(firstCandidate).run();
+      } else {
+        chain.insertContent("@").run();
+      }
       return;
+    }
     case "table":
       if (!editor.state.schema.nodes.table) return;
       chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();

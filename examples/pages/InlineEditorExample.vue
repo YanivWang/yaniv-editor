@@ -18,6 +18,9 @@
         :mode="inlineMode"
         :toolbar="toolbar"
         :color-mode="colorMode"
+        :mention-items="DEMO_MENTION_ITEMS"
+        :upload-image="demoUploadImage"
+        :max-length="500"
         class="demo-inline"
         placeholder="写一条评论…"
       />
@@ -37,6 +40,7 @@ import DemoSidebar from "../components/DemoSidebar.vue";
 import DemoSubnav from "../components/DemoSubnav.vue";
 import { getDemoEntry } from "../config/demoCatalog";
 import { INLINE_FULL_TOOLBAR } from "../config/demoInline";
+import { DEMO_MENTION_ITEMS, demoUploadImage } from "../config/demoIntegration";
 
 import type { EditorColorMode, EditorMode } from "@yanivjs/yaniv-editor";
 import type { InlineToolbarConfig } from "@yanivjs/yaniv-editor/inline";

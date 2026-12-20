@@ -3,12 +3,24 @@
     ref="shellRef"
     host="inline"
     :inline-props="props"
-    @update:content="$emit('update:content', $event)"
+    @update:content="$emit('update:content', String($event))"
+    @content-error="$emit('content-error', $event)"
+    @session-error="$emit('session-error', $event)"
+    @max-length-exceed="$emit('max-length-exceed', $event)"
   >
     <template #toolbar="{ editor: ed, config }">
       <slot name="toolbar" :editor="ed" :config="config">
-        <InlineToolbar v-if="ed && config" :editor="ed" :config="config" />
+        <InlineToolbar
+          v-if="ed && config"
+          :editor="ed"
+          :config="config"
+          :upload-image="props.uploadImage"
+          :max-image-size-bytes="props.maxImageSizeBytes"
+        />
       </slot>
+    </template>
+    <template #inline-chrome="{ chrome, sessionKey: key }">
+      <InlineEditChrome :key="key" :chrome="chrome" :max-length="props.maxLength" />
     </template>
   </EditorShell>
 </template>
@@ -18,17 +30,23 @@ import { ref } from "vue";
 
 import { InlineToolbar } from "@/components/tools/inline-toolbar";
 import type {
+  ContentSyncDiagnostic,
+  EditorSessionErrorDiagnostic,
   InlineToolbarConfig,
+  MaxLengthExceedPayload,
   YanivInlineEditorExpose,
   YanivInlineEditorProps,
 } from "@/configs/inlineTypes";
 import EditorShell from "@/core/shell/EditorShell.vue";
 import type { EditorShellExpose } from "@/core/shell/exposeTypes";
+import InlineEditChrome from "@/core/shell/InlineEditChrome.vue";
 
 import type { Editor } from "@tiptap/vue-3";
 
+// 刻意不给 `content` 设默认字符串（保持 `undefined` 为非受控回退，`""` 为受控清空，闭环 B5）
 const props = withDefaults(defineProps<YanivInlineEditorProps>(), {
-  content: "<p></p>",
+  content: undefined,
+  showCharacterCount: undefined,
   mode: "edit",
   locale: "zh-CN",
   colorMode: "light",
@@ -36,6 +54,9 @@ const props = withDefaults(defineProps<YanivInlineEditorProps>(), {
 
 defineEmits<{
   "update:content": [content: string];
+  "content-error": [diagnostic: ContentSyncDiagnostic];
+  "session-error": [diagnostic: EditorSessionErrorDiagnostic];
+  "max-length-exceed": [payload: MaxLengthExceedPayload];
 }>();
 
 defineSlots<{
@@ -49,5 +70,6 @@ defineExpose({
   getJSON: () => shellRef.value?.getJSON() ?? null,
   getHTML: () => shellRef.value?.getHTML() ?? "",
   getText: () => shellRef.value?.getText() ?? "",
+  getCharacterCount: () => shellRef.value?.getCharacterCount() ?? 0,
 } satisfies YanivInlineEditorExpose);
 </script>

@@ -38,6 +38,20 @@ export const YanivPlaceholder = Placeholder.extend({
               const shouldShow = isEmpty && (needsFocus ? hasAnchor : true);
 
               if (shouldShow) {
+                const resolvedText =
+                  typeof options.placeholder === "function"
+                    ? options.placeholder({
+                        editor,
+                        node,
+                        pos,
+                        hasAnchor,
+                      })
+                    : options.placeholder;
+
+                if (!resolvedText) {
+                  return options.includeChildren;
+                }
+
                 const classes = [options.emptyNodeClass];
 
                 if (isEmptyDoc) {
@@ -46,15 +60,7 @@ export const YanivPlaceholder = Placeholder.extend({
 
                 const decoration = Decoration.node(pos, pos + node.nodeSize, {
                   class: classes.join(" "),
-                  "data-placeholder":
-                    typeof options.placeholder === "function"
-                      ? options.placeholder({
-                          editor,
-                          node,
-                          pos,
-                          hasAnchor,
-                        })
-                      : options.placeholder,
+                  "data-placeholder": resolvedText,
                 });
 
                 decorations.push(decoration);

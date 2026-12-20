@@ -39,10 +39,21 @@ export interface FullChromePolicy extends BaseChromePolicy {
   showStatusHints: boolean;
 }
 
+/**
+ * Inline 宿主显隐策略（显式管辖五项，闭环 H8）：
+ * - `showInlineToolbar`：顶栏操作条
+ * - `showLinkBubble`：链接编辑/打开气泡
+ * - `showImageToolbar`：图片对齐/预览/删除上下文气泡
+ * - `showMentionMenu`：`@` 提及候选浮层
+ * - `showCharacterCount`：字素簇计数/上限角标
+ */
 export interface InlineChromePolicy extends BaseChromePolicy {
   host: "inline";
   showInlineToolbar: boolean;
   showLinkBubble: boolean;
+  showImageToolbar: boolean;
+  showMentionMenu: boolean;
+  showCharacterCount: boolean;
 }
 
 export type ResolvedChromePolicy = FullChromePolicy | InlineChromePolicy;
@@ -60,6 +71,8 @@ export interface ResolveChromePolicyInput {
   uiFlags: UiFlags;
   host: EditorShellHost;
   showInlineToolbar?: boolean;
+  /** Inline 下是否展示字素计数角标（传了有效 `maxLength` 或显式 `showCharacterCount: true` 时启用） */
+  showInlineCharacterCount?: boolean;
 }
 
 export type { LocaleCode };

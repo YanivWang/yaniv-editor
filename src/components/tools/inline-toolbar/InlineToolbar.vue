@@ -11,6 +11,15 @@
     <component :is="ListTools" v-if="config.list" :editor="editor" />
     <component :is="AlignDropdown" v-if="config.align" :editor="editor" />
     <component :is="LinkButton" v-if="config.link" :editor="editor" />
+    <component :is="EmojiPickerButton" v-if="config.emoji" :editor="editor" />
+    <component :is="MentionTriggerButton" v-if="config.mention" :editor="editor" />
+    <component
+      :is="ImageUpload"
+      v-if="config.image"
+      :editor="editor"
+      :upload-image="uploadImage"
+      :max-image-size-bytes="maxImageSizeBytes"
+    />
     <component :is="ClearFormatButton" v-if="config.clearFormat" :editor="editor" />
     <template v-if="config.font">
       <component :is="FontFamilySelect" :editor="editor" />
@@ -23,13 +32,13 @@
 <script setup lang="ts">
 /**
  * InlineToolbar — maps InlineToolbarConfig to /inline toolbar components.
- * Child tools load via async import so disabled toolbar switches stay out of the initial chunk.
+ * 所有子工具项一律走 `defineGatedAsyncComponent` 动态分包，关闭的开关 0 字节进入首屏 chunk（闭环 M2）。
  */
-
 import { ref } from "vue";
 
 import { useRovingTabindex } from "@/composables/useRovingTabindex";
 import type { InlineToolbarConfig } from "@/configs/inlineTypes";
+import type { MediaUploadHandler } from "@/core/editorTypes";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
 
@@ -37,17 +46,14 @@ import type { Editor } from "@tiptap/vue-3";
 
 const t = useEditorT();
 
-/**
- * `role="toolbar"` 按 WAI-ARIA APG 必须是**单一 tab stop**、内部用方向键移动焦点。
- * 顶栏 `ToolbarNav` 一直这么做，inline 工具栏漏了——键盘用户得逐个 Tab 穿过每个按钮，
- * 方向键也不起作用。
- */
 const toolbarRef = ref<HTMLElement | null>(null);
 useRovingTabindex(toolbarRef);
 
 interface Props {
   editor: Editor;
   config: InlineToolbarConfig;
+  uploadImage?: MediaUploadHandler;
+  maxImageSizeBytes?: number;
 }
 
 defineProps<Props>();
@@ -69,6 +75,15 @@ const AlignDropdown = defineGatedAsyncComponent("AlignDropdown", () =>
 );
 const LinkButton = defineGatedAsyncComponent("LinkButton", () =>
   import("@/components/editor/link").then((m) => m.LinkButton),
+);
+const EmojiPickerButton = defineGatedAsyncComponent("EmojiPickerButton", () =>
+  import("@/components/editor/emoji").then((m) => m.EmojiPickerButton),
+);
+const MentionTriggerButton = defineGatedAsyncComponent("MentionTriggerButton", () =>
+  import("@/components/editor/mention").then((m) => m.MentionTriggerButton),
+);
+const ImageUpload = defineGatedAsyncComponent("ImageUpload", () =>
+  import("@/components/editor/image").then((m) => m.ImageUpload),
 );
 const ClearFormatButton = defineGatedAsyncComponent("ClearFormatButton", () =>
   import("@/components/editor/format-clear").then((m) => m.ClearFormatButton),

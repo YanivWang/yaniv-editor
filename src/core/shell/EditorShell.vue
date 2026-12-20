@@ -28,6 +28,12 @@
 
       <div v-else-if="!isFull" class="yaniv-inline-editor__body">
         <EditorContent v-if="editor" :editor="editor" class="yaniv-inline-editor__content" />
+        <slot
+          v-if="inlineChrome?.showEditChrome && editor"
+          name="inline-chrome"
+          :chrome="inlineChrome"
+          :session-key="sessionKey"
+        />
       </div>
 
       <slot
@@ -43,7 +49,11 @@
     <div v-if="sessionStatus === 'loading'" class="yaniv-editor__skeleton">
       {{ localeContext.t("editor.sessionLoading") }}
     </div>
-    <div v-if="sessionStatus === 'error'" class="yaniv-editor__error">
+    <div
+      v-if="sessionStatus === 'error'"
+      class="yaniv-editor__error"
+      :data-error-kind="sessionErrorDiagnostic?.kind ?? 'runtime-error'"
+    >
       {{ sessionError }}
       <button type="button" @click="retrySession">
         {{ localeContext.t("editor.sessionRetry") }}
@@ -93,16 +103,24 @@ import { provideFindReplacePanel } from "@/components/editor/find-replace/useFin
 import { provideOutlinePanel } from "@/components/editor/outline/useOutlinePanel";
 import { DEFAULT_INLINE_TOOLBAR } from "@/configs/inlineToolbar";
 import type { InlineToolbarConfig, YanivInlineEditorProps } from "@/configs/inlineTypes";
-import { provideEditorRoot, provideOverlayPortal, provideYanivEditor } from "@/core/editorContext";
+import {
+  provideEditorRoot,
+  provideOverlayPortal,
+  provideSessionBlobRegistry,
+  provideYanivEditor,
+} from "@/core/editorContext";
 import type { YanivEditorProps, YanivEditorExpose } from "@/core/editorTypes";
 import { provideEditorLocale } from "@/core/infra/useEditorLocale";
 import { OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
 import type { EditorShellHost, FullChromePolicy, InlineChromePolicy } from "@/core/runtime/types";
 import { useEditorRuntime } from "@/core/runtime/useEditorRuntime";
+import { buildMergedViewEditorProps } from "@/core/session/mergeSafeEditorProps";
+import type { ContentSyncDiagnostic, EditorSessionErrorDiagnostic } from "@/core/session/types";
 import { useControlledContent } from "@/core/session/useControlledContent";
 import { useEditorSession } from "@/core/session/useEditorSession";
 import { useEditorPagination } from "@/core/useEditorPagination";
-import { useYanivAiConfig } from "@/core/useYanivAiConfig";
+import type { MaxLengthExceedPayload } from "@/extensions/maxLengthGuard";
+import { countDocumentGraphemes } from "@/utils/graphemeCount";
 import { YE_Z_BASE_VAR, YE_Z_INDEX_DEFAULT_BASE } from "@/utils/zIndex";
 
 import { provideBlockMenuHost } from "./useBlockMenuHost";
@@ -116,11 +134,16 @@ const props = defineProps<{
   host: EditorShellHost;
   fullProps?: YanivEditorProps;
   inlineProps?: YanivInlineEditorProps;
+  shouldEmitHtml?: () => boolean;
 }>();
 
 const emit = defineEmits<{
   update: [content: JSONContent];
-  "update:content": [content: string];
+  "update:content": [content: JSONContent | string];
+  "update-html": [html: string];
+  "content-error": [diagnostic: ContentSyncDiagnostic];
+  "session-error": [diagnostic: EditorSessionErrorDiagnostic];
+  "max-length-exceed": [payload: MaxLengthExceedPayload];
 }>();
 
 defineSlots<{
@@ -128,6 +151,7 @@ defineSlots<{
     editor: NonNullable<ReturnType<typeof useEditorSession>["editor"]["value"]> | null;
     config: InlineToolbarConfig;
   }) => unknown;
+  "inline-chrome"?: (props: { chrome: InlineChromePolicy; sessionKey: string }) => unknown;
   "edit-chrome"?: (props: { chrome: FullChromePolicy; sessionKey: string }) => unknown;
   workspace?: (props: {
     chrome: FullChromePolicy;
@@ -158,6 +182,14 @@ function bindWorkspaceRef(el: Element | ComponentPublicInstance | null) {
 provideEditorRoot(rootRef);
 provideOverlayPortal(overlayPortalRef);
 
+const sessionBlobUrls = new Set<string>();
+function registerSessionBlobUrl(blobUrl: string): void {
+  if (blobUrl) {
+    sessionBlobUrls.add(blobUrl);
+  }
+}
+provideSessionBlobRegistry(registerSessionBlobUrl);
+
 const zIndexBase = computed(
   () =>
     (isFull.value ? fullProps.value?.zIndexBase : inlineProps.value?.zIndexBase) ??
@@ -178,8 +210,6 @@ const localeSource = computed(() =>
   isFull.value ? fullProps.value?.locale : inlineProps.value?.locale,
 );
 
-// 语言包只有 `provideEditorLocale` 这一个加载方：此前这里另起一个 watch 再加载一次，
-// 两份状态既重复请求、又会各自竞态到不同的结果（locale 与 messages 对不上）。
 const localeContext = provideEditorLocale(localeSource);
 
 const resolvedAppearance = computed(() =>
@@ -208,8 +238,6 @@ useEditorAppearance({
   customAppearanceVars: resolvedCustomAppearanceVars,
 });
 
-useYanivAiConfig(fullProps);
-
 provideOutlinePanel(fullProps.value?.defaultOutlineExpanded ?? false);
 provideFindReplacePanel();
 const blockMenuHost = provideBlockMenuHost();
@@ -225,7 +253,8 @@ const runtime = isFull.value
       mode: computed(() => inlineProps.value?.mode ?? "edit"),
       toolbar: computed(() => inlineProps.value?.toolbar),
       locale: localeContext.locale,
-      inlinePlaceholder: computed(() => inlineProps.value?.placeholder),
+      maxLength: computed(() => inlineProps.value?.maxLength),
+      showCharacterCount: computed(() => inlineProps.value?.showCharacterCount),
       extraExtensions: computed(() => inlineProps.value?.extraExtensions),
     });
 
@@ -282,10 +311,31 @@ watch(sessionKey, (nextKey) => {
   }
 });
 
+const resolvedPlaceholder = computed(() =>
+  isFull.value ? fullProps.value?.placeholder : inlineProps.value?.placeholder,
+);
+
+const resolvedMaxLength = computed(() =>
+  isFull.value ? fullProps.value?.maxLength : inlineProps.value?.maxLength,
+);
+
+const resolvedHostEditorProps = computed(() =>
+  isFull.value ? fullProps.value?.editorProps : inlineProps.value?.editorProps,
+);
+
+const controlledContentRef = computed(() =>
+  isFull.value ? fullProps.value?.content : inlineProps.value?.content,
+);
+
+const lockedContentFormat =
+  props.host === "inline" ? "html" : (fullProps.value?.contentFormat ?? "json");
+
 const {
   editor,
   status: sessionStatus,
   sessionError,
+  sessionErrorDiagnostic,
+  getGeneration,
   onPhaseChange,
   retrySession,
 } = useEditorSession({
@@ -296,14 +346,23 @@ const {
   localeError: localeContext.error,
   retryLocale: localeContext.retry,
   blockMenuHost,
-  editorProps: inlineProps.value?.editorProps,
+  getEditorProps: () => resolvedHostEditorProps.value,
+  getControlledSource: () => ({
+    active: controlledContentRef.value !== undefined,
+    value: controlledContentRef.value,
+    format: lockedContentFormat,
+  }),
   buildCtx: () => ({
     upload: {
-      image: () => fullProps.value?.uploadImage,
+      image: () => (isFull.value ? fullProps.value?.uploadImage : inlineProps.value?.uploadImage),
       video: () => fullProps.value?.uploadVideo,
+      maxImageBytes: () =>
+        isFull.value ? fullProps.value?.maxImageSizeBytes : inlineProps.value?.maxImageSizeBytes,
+      registerSessionBlobUrl,
     },
     galleryImages: () => fullProps.value?.galleryImages ?? [],
-    mentionItems: () => fullProps.value?.mentionItems,
+    mentionItems: () =>
+      isFull.value ? fullProps.value?.mentionItems : inlineProps.value?.mentionItems,
     officePaste: {
       onPasteFromOfficeWithImages: () => () => {
         const activeSessionKey = sessionKey.value;
@@ -319,34 +378,79 @@ const {
       },
     },
     aiConfig: () => fullProps.value?.aiConfig,
-    inlinePlaceholder: inlineProps.value?.placeholder,
-    extraExtensions: inlineProps.value?.extraExtensions,
+    placeholder: () => resolvedPlaceholder.value,
+    maxLength: () => resolvedMaxLength.value,
+    onMaxLengthExceed: (payload) => emit("max-length-exceed", payload),
+    overlayPortal: () => overlayPortalRef.value,
+    extraExtensions: isFull.value
+      ? fullProps.value?.extraExtensions
+      : inlineProps.value?.extraExtensions,
   }),
   onReady: (e) => {
     if (!isFull.value) return;
     calculatePages();
     e.on("update", () => calculatePages());
   },
+  onSessionError: (diagnostic) => {
+    emit("session-error", diagnostic);
+  },
+  onContentError: (diagnostic) => {
+    emit("content-error", diagnostic);
+  },
 });
 
 provideYanivEditor(editor);
+
+// 动态 placeholder 更新时，派发零文档变更的轻量刷新事务更新装饰器（0 Session 重建）
+watch(resolvedPlaceholder, () => {
+  const e = editor.value;
+  if (e && !e.isDestroyed) {
+    e.view.dispatch(e.state.tr.setMeta("yaniv:placeholderRefresh", true));
+  }
+});
+
+// 动态 editorProps 更新（含深层增删 handleDOMEvents / attributes）时调用 view.setProps 驱动 ensureListeners 补绑 DOM 监听器（0 Session 重建）
+watch(
+  resolvedHostEditorProps,
+  () => {
+    const e = editor.value;
+    if (e && !e.isDestroyed) {
+      e.view.setProps(buildMergedViewEditorProps(props.host, () => resolvedHostEditorProps.value));
+    }
+  },
+  { deep: true },
+);
 
 const sessionReady = computed(() => sessionStatus.value === "ready");
 
 useControlledContent({
   host: props.host,
   editor,
-  initialContent: computed(() =>
-    isFull.value ? fullProps.value?.initialContent : inlineProps.value?.content,
-  ),
-  content: isFull.value ? undefined : computed(() => inlineProps.value?.content),
+  initialContent: computed(() => (isFull.value ? fullProps.value?.initialContent : "<p></p>")),
+  content: controlledContentRef,
+  contentFormat: computed(() => (isFull.value ? fullProps.value?.contentFormat : "html")),
   sessionReady,
+  getSessionGeneration: getGeneration,
+  shouldEmitHtml: props.shouldEmitHtml,
   onUpdate: (payload) => {
     if (isFull.value) {
       emit("update", payload as JSONContent);
     } else {
       emit("update:content", payload as string);
     }
+  },
+  onUpdateContent: (payload) => {
+    if (isFull.value) {
+      emit("update:content", payload);
+    }
+  },
+  onUpdateHtml: (html) => {
+    if (isFull.value) {
+      emit("update-html", html);
+    }
+  },
+  onContentError: (diagnostic) => {
+    emit("content-error", diagnostic);
   },
 });
 
@@ -361,6 +465,14 @@ const offPhaseChange = onPhaseChange(({ to, reason }) => {
 onBeforeUnmount(() => {
   offPhaseChange();
   officePasteNoticeCount.value = 0;
+  for (const blobUrl of sessionBlobUrls) {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // ignore environment revoke errors
+    }
+  }
+  sessionBlobUrls.clear();
 });
 
 defineExpose({
@@ -368,5 +480,7 @@ defineExpose({
   getJSON: () => editor.value?.getJSON() ?? null,
   getHTML: () => editor.value?.getHTML() ?? "",
   getText: () => editor.value?.getText() ?? "",
+  getCharacterCount: () =>
+    editor.value && !editor.value.isDestroyed ? countDocumentGraphemes(editor.value.state.doc) : 0,
 } satisfies YanivEditorExpose);
 </script>

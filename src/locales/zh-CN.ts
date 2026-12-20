@@ -37,6 +37,7 @@ export const zhCN: TiptapLocale = {
     pages: "页",
     resetZoom: "重置缩放",
     total: "共",
+    characterLimitAria: "当前已输入 {count} 个字符，上限 {max}",
   },
 
   placeholder: {
@@ -72,6 +73,7 @@ export const zhCN: TiptapLocale = {
       '请先在工具栏 AI 设置中配置 API Key，或传入 ai-config="{ demoMode: true }" 启用演示模式',
     aiRequestFailed: "AI 请求失败",
     aiDocumentContextTruncated: "文档过长，仅将前 {kept} 字（共 {total} 字）作为 AI 上下文",
+    maxLengthReached: "已达到字数上限（{max}）",
   },
 
   editor: {
@@ -124,6 +126,15 @@ export const zhCN: TiptapLocale = {
     insertImage: "插入图片",
     insertTable: "插入表格",
     insertCodeBlock: "插入代码块",
+    insertEmoji: "插入表情",
+    insertMention: "提及 (@)",
+    emoji: "表情",
+    emojiCategorySmileys: "表情与情感",
+    emojiCategoryGestures: "手势与人物",
+    emojiCategoryCelebration: "庆祝与符号",
+    emojiCategoryNature: "自然与动物",
+    emojiCategoryFood: "美食与饮品",
+    emojiCategoryObjects: "办公与物品",
     image: "图片",
     link: "链接",
     editLink: "编辑链接",

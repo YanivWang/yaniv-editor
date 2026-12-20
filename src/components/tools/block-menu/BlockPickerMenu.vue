@@ -77,7 +77,11 @@ import {
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { slashCommandKey, type SlashCommandState } from "@/components/tools/slash-command";
 import { useVirtualFocusPopup } from "@/composables/useVirtualFocusPopup";
-import { useOverlayPortal, useYanivEditor } from "@/core/editorContext";
+import {
+  useOverlayPortal,
+  useSessionBlobRegistryOptional,
+  useYanivEditor,
+} from "@/core/editorContext";
 import type { MediaUploadHandler } from "@/core/editorTypes";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { blockMenuHostKey } from "@/core/shell/useBlockMenuHost";
@@ -92,6 +96,7 @@ import {
   insertBlockEmbedAt,
   insertBlockMediaAt,
   isMediaBlockId,
+  pickAndInsertBlockImage,
   pickMediaUrl,
   promptEmbedUrl,
 } from "./blockMenuActions";
@@ -118,11 +123,13 @@ const props = defineProps<{
   editor?: Editor | null;
   features?: BlockMenuFeatureGates;
   uploadImage?: MediaUploadHandler;
+  maxImageSizeBytes?: number;
   uploadVideo?: MediaUploadHandler;
 }>();
 
 const editor = useYanivEditor(() => props.editor);
 const overlayPortal = useOverlayPortal();
+const registerSessionBlobUrl = useSessionBlobRegistryOptional();
 
 const isVisible = ref(false);
 const mode = ref<BlockPickerMode | null>(null);
@@ -237,6 +244,19 @@ function selectItem(item: BlockMenuItemDef) {
 
       hide();
 
+      if (blockId === "image") {
+        void pickAndInsertBlockImage({
+          editor: e,
+          insertPos,
+          upload: props.uploadImage,
+          maxBytes: props.maxImageSizeBytes,
+          translate: t,
+          overlayPortal: overlayPortal.value,
+          registerSessionBlobUrl,
+        });
+        return;
+      }
+
       void pickMediaUrl(accept, blockId, upload, t, overlayPortal.value!).then((src) => {
         if (!src) return;
         insertBlockMediaAt(e, insertPos, blockId, src);
@@ -246,6 +266,21 @@ function selectItem(item: BlockMenuItemDef) {
     }
 
     hide();
+
+    if (blockId === "image") {
+      if (context) {
+        void pickAndInsertBlockImage({
+          editor: e,
+          insertPos: context.insertPos,
+          upload: props.uploadImage,
+          maxBytes: props.maxImageSizeBytes,
+          translate: t,
+          overlayPortal: overlayPortal.value,
+          registerSessionBlobUrl,
+        });
+      }
+      return;
+    }
 
     void pickMediaUrl(accept, blockId, upload, t, overlayPortal.value!).then((src) => {
       if (!src) return;

@@ -11,6 +11,8 @@ export * from "./configs/editorConfig";
 export type {
   EditorRuntimeProfile,
   ResolvedChromePolicy,
+  FullChromePolicy,
+  InlineChromePolicy,
   EditorShellHost,
   EditorPhase,
   ExtensionGates,
@@ -21,19 +23,44 @@ export { resolveEditorProfile } from "./core/runtime/resolveEditorProfile";
 export { resolveChromePolicy } from "./core/runtime/resolveChromePolicy";
 export { computeSessionKey } from "./core/runtime/computeSessionKey";
 export { resolveInlineGates } from "./core/runtime/resolveInlineGates";
-export { buildExtensions, BYPASS_GUARD_META } from "./capabilities/buildExtensions";
+export {
+  buildExtensions,
+  BYPASS_GUARD_META,
+  resolveEnabledCapabilities,
+  type ExtraExtensionDescriptor,
+  type ExtraExtensionEntry,
+} from "./capabilities/buildExtensions";
 export { CAPABILITIES } from "./capabilities/registry";
 export { applyGatesToToolbarConfig } from "./capabilities/applyGatesToToolbarConfig";
 export { resolveShowInlineToolbar } from "./capabilities/resolveShowInlineToolbar";
-export type { CapabilityDefinition, BuildExtensionsCtx } from "./capabilities/types";
+export type {
+  CapabilityDefinition,
+  CapabilityKind,
+  BuildExtensionsCtx,
+} from "./capabilities/types";
 export {
   ContentAdapter,
   adaptJsonToSchema,
+  areDocsSemanticallyEqual,
   parseContentToDoc,
+  parseStrictControlledContent,
   prepareEditorContent,
 } from "./core/session/contentAdapter";
+export {
+  EXTERNAL_CONTENT_META,
+  type ExternalContentMetaPayload,
+} from "./core/session/externalContentMeta";
+export { EditorSessionError } from "./core/session/sessionErrors";
 export { applyPhaseTransition } from "./core/session/applyPhaseTransition";
-export type { SessionStatus, PhaseChangeEvent } from "./core/session/types";
+export type {
+  ContentFormat,
+  ContentSyncDiagnostic,
+  EditorSessionErrorDiagnostic,
+  EditorSessionErrorKind,
+  SessionStatus,
+  PhaseChangeEvent,
+} from "./core/session/types";
+export { countDocumentGraphemes, countGraphemes } from "./utils/graphemeCount";
 
 export * from "./appearance";
 export * from "./locales";

@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **68 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **73 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -205,6 +205,9 @@ interface InlineChromePolicy extends BaseChromePolicy {
   host: "inline";
   showInlineToolbar: boolean;
   showLinkBubble: boolean;
+  showImageToolbar: boolean;
+  showMentionMenu: boolean;
+  showCharacterCount: boolean;
 }
 
 export type ResolvedChromePolicy = FullChromePolicy | InlineChromePolicy;
@@ -374,66 +377,15 @@ function setContent(
 
 **所有通过 ContentAdapter 的路径均走此函数，禁止在 ContentAdapter 中出现 `editor.commands.setContent`。**
 
-#### 受控 `initialContent` 回写的去重契约（Normative）
+#### 受控 `content`（`doc.eq` 语义短路）与非受控 `initialContent` 协调契约（Normative）
 
-外部 `initialContent` watcher 触发 `ContentAdapter.setContent` 前，**必须**做幂等检查，否则会因"emit → 父组件回写 → 子组件再 setContent"产生光标跳动和重复事务：
+Full（默认固定 `contentFormat="json"`，可选实例级固定 `"html"`）与 Inline（固定 `"html"`）共用 `useControlledContent`：
 
-```ts
-// core/session/useControlledContent.ts（与实现逐字对齐）
-const lastEmittedSignature = ref<string | null>(null);
-
-// 用户输入路径：editor 换实例时重新挂 update 监听，并在回调里更新签名
-watch(
-  editor,
-  (e, prev, onCleanup) => {
-    if (!e) {
-      if (prev) lastEmittedSignature.value = null; // 旧 editor 的签名不能带到新 session
-      return;
-    }
-    const handler = () => {
-      const payload = host === "inline" ? e.getHTML() : e.getJSON();
-      lastEmittedSignature.value = computeSignature(payload, host);
-      onUpdate(payload);
-    };
-    e.on("update", handler);
-    onCleanup(() => e.off("update", handler));
-  },
-  { flush: "post" },
-);
-
-// 受控源：Inline 是 `content`，Full 是 `initialContent`
-const controlledSource = content ?? initialContent;
-
-function applyControlledContent(next: string | JSONContent | undefined): void {
-  if (!editor.value || !sessionReady.value) return; // session 未 ready 时不写
-  const incoming = computeSignature(next, host);
-  if (!incoming) return;
-  if (incoming === lastEmittedSignature.value) return; // 防 emit 回流
-  const current = computeSignature(
-    host === "inline" ? editor.value.getHTML() : editor.value.getJSON(),
-    host,
-  );
-  if (incoming === current) return; // 防 no-op 重写
-  ContentAdapter.setContent(editor.value, normalizeInitialContent(next), { source: "external" });
-  lastEmittedSignature.value = incoming; // 写入不触发 update，签名要手动补
-}
-
-watch(controlledSource, (next) => applyControlledContent(next));
-// rebuild 期间到达的回写会被上面的 sessionReady 挡掉，ready 后补投一次
-watch(sessionReady, (ready) => {
-  if (ready) applyControlledContent(controlledSource.value);
-});
-```
-
-`computeSignature(content, host)`：
-
-- `host === 'full'`：`JSON.stringify(json)`（key 顺序由 ProseMirror schema 决定，已稳定）；
-- `host === 'inline'`：`html.trim()` 直接比对字符串；
-- 序列化失败或内容为空一律返回 `""`，调用方按「无输入」处理。
-
-`normalizeInitialContent` 兜住非 `doc` 型 JSON：空值与 `type !== "doc"` 的对象都退化为单空段落。
-
-**禁止**在 ContentAdapter 内做签名缓存——签名由 Session 层持有，ContentAdapter 是无状态写入工具。
+1. **受控与清空显式区分**：`content === undefined` 为非受控模式（使用 `initialContent`）；`content === ""` 为显式受控清空为空段落文档；运行期禁止动态篡改实例 `contentFormat`（违者发出 `@content-error` 诊断且绝不静默清空已有文档）。
+2. **`areDocsSemanticallyEqual` 零事务语义短路**：外部受控值解析为目标 `ProseMirrorNode` 后，先与当前 `editor.state.doc` 做结构深度等价对比（快路径 `currentDoc.eq(targetDoc)`，慢路径仅豁免 `UniqueID` 在无 `id` 的 `heading` 上自动生成的锚点 UUID）。语义等价时**零事务直接返回（不 `dispatch`、不重置光标、不清 Undo 历史、不回声 emit）**。
+3. **外部修订事务与回声抑制**：语义确实变更时，经 `ContentAdapter.setParsedDoc` 派发携带单调递增 `EXTERNAL_CONTENT_META`（`{ source: "external", revision, generation }`）与 `attachHistoryReset` 的替换事务（若 `UniqueID` 等扩展在 `appendTransaction` 中追加了派生属性事务，立即补派零文档变更的纯 meta 事务清空残余 Undo 栈，严守不变量 #47）；`editor.on("update")` 识别 `EXTERNAL_CONTENT_META` 或 `__uniqueIDTransaction` 直接抑制回声。
+4. **IME 合成期缓冲与代际保护**：中文输入法 `composing` 期间暂存外部受控修订并记录会话 `generation`，待 `compositionend` 且 `view.composing` 复位后应用最新受控值；一旦发生 Session 重建或 `content` 切回 `undefined`，立即清空陈旧 IME 缓冲。
+5. **按需惰性 HTML 序列化**：Full 编辑器仅在 `contentFormat === "html"` 或宿主显式监听了 `@update-html` 时才调用 `editor.getHTML()`。
 
 **A2 修订 — phase 切换顺序：emit 先，setEditable 后**：
 
@@ -576,65 +528,69 @@ onBeforeUnmount(() => offPhaseChange());
 
 ### sessionKey 包含
 
-- **Full**：host、locale、已启用 capability 的 id 列表、已开启 gate 的键名列表、各 capability 的 `schemaSignature`
-- **Inline**：同上（gates 由 `resolveInlineGates` 从 toolbar 推导），外加 `runtimeSignature` —— `placeholder` 与 `extraExtensions` 的扩展名列表
+- **Full & Inline 统一**：`version: 1`、`host`、`locale`、由 `resolveEnabledCapabilities` 产出的 `capIds` 列表、排序后的 `enabledGates` 列表、各已启用能力的 `schemaSignatures`、以及由 `normalizeExtraExtensionsSignature` 提取的 `extraExtensions` 结构化稳定签名（描述符 `{ kind: "descriptor", key, revision }` 或裸扩展 `{ kind: "raw", name }`），经 `stableJsonStringify` 确定性 JSON 序列化（杜绝分隔符注入碰撞）。
 
 ### sessionKey 不包含
 
 - phase、appearance、colorMode、`zIndexBase`、`defaultOutlineExpanded`
-- 受控内容回写
-- upload / gallery / templates / aiConfig 等回调（由 `buildCtx()` 的 getter 现取）
-- Inline 的 `editorProps`：它在 `EditorShell` 的 setup 阶段一次性读取并传给 `useEditorSession`，
-  **既不进签名也不响应式**；需要改它请自行换 `key` 重挂组件
+- 受控内容 `:content` 回写
+- `placeholder`、`maxLength`、`showCharacterCount`、`mentionItems`、upload / gallery / templates / aiConfig 等动态运行期配置（均由常驻插件或 getter 现取，0 Session 重建）
+- 双宿主安全 `editorProps`（`SafeHostEditorProps`）：核心布局 `class` 深合并保留，DOM 属性通过 `view.setProps` 响应式刷新，事件钩子由队尾 `HostEditorPropsBridge` 动态后置委托并自动驱动 `ensureListeners` 补绑，**零 Session 重建**
 
 ### sessionKey 签名计算规范（Normative）
 
-extensionGates 签名必须**同时包含** gate 开关布尔与**影响 ProseMirror schema 的 capability 选项**，不得仅用布尔串：
+`computeSessionKey` 与 `buildExtensions` 共用同一纯函数 `resolveEnabledCapabilities(host, profile.gates, capabilities)`，确保签名变化集合与实际注册扩展集合 1:1 严格对齐：
 
 ```ts
-// runtime/computeSessionKey.ts
-function computeSessionKey(
+// core/runtime/computeSessionKey.ts
+export function computeSessionKey(
   profile: EditorRuntimeProfile,
   host: EditorShellHost,
   locale: LocaleCode,
   capabilities: ReadonlyArray<CapabilityDefinition>,
-  runtimeSignature = "",
+  extraInput?: SessionKeyExtraInput,
 ): string {
-  const enabledCaps = capabilities
-    .filter((c) => !c.featureKey || profile.gates[c.featureKey])
-    .filter((c) => (host === "inline" ? !!c.inlineToolbarSlugs?.length : true))
-    .sort((a, b) => a.order - b.order);
-
-  const gateIds = enabledCaps.map((c) => c.id).join(",");
-
-  // schemaSignature：仅影响 ProseMirror schema 注册的选项（如表格列数限制、heading levels）
-  // 影响行为但不影响 schema 的选项（如回调函数）不进签名
+  const enabledCaps = resolveEnabledCapabilities(host, profile.gates, capabilities);
+  const capIds = enabledCaps.map((c) => c.id);
+  const enabledGates = Object.entries(profile.gates)
+    .filter(([, v]) => v === true)
+    .map(([k]) => k)
+    .sort();
   const schemaSignatures = enabledCaps
-    .map((c) => c.schemaSignature?.(profile) ?? "")
-    .filter(Boolean)
-    .join("|");
+    .map((c) => c.schemaSignature?.(profile, host) ?? "")
+    .filter(Boolean);
 
-  return `${host}|${locale}|${gateIds}|${enabledGateEntries}|${schemaSignatures}|${runtimeSignature}`;
+  return stableJsonStringify({
+    v: 1,
+    host,
+    locale,
+    capIds,
+    enabledGates,
+    schemaSignatures,
+    extra: normalizeExtraExtensionsSignature(extraInput?.extraExtensions),
+    ...(extraInput?.legacyRuntimeTag ? { tag: extraInput.legacyRuntimeTag } : {}),
+  });
 }
 ```
 
-`enabledGateEntries` 为已开启 gate 的键名列表；Inline 路径下 `runtimeSignature` 包含 `placeholder` 与 `extraExtensions` 扩展名。
-
-**Capability 类型中必须声明 `schemaSignature`**：
+**Capability 类型声明（Normative）**：
 
 ```ts
 interface CapabilityDefinition {
   id: string;
+  /** 显式声明支持的宿主表面（取代 `id.startsWith("inline-")` 前缀耦合） */
+  hosts: ReadonlyArray<EditorShellHost>;
+  /** `"ui-only"` 仅驱动工具栏显隐（如 `inline-emoji`），不向 ProseMirror 注册空扩展 */
+  kind?: "extension" | "ui-only";
   tier: ExtensionTier;
   order: number;
   featureKey?: keyof FeatureConfig;
   /** 影响 ProseMirror schema 的因子，变化时触发 session rebuild */
-  schemaSignature?: (profile: EditorRuntimeProfile) => string;
+  schemaSignature?: (profile: EditorRuntimeProfile, host: EditorShellHost) => string;
   extensions: (ctx: BuildExtensionsCtx) => AnyExtension[] | Promise<AnyExtension[]>;
   fullToolbarSlugs?: string[];
   inlineToolbarSlugs?: ReadonlyArray<string>;
-  chrome?: string[];
-  /** Inline host 下始终注册（当前仅 inline-starter） */
+  /** Inline host 下始终注册（如 `inline-starter`） */
   inlineAlways?: boolean;
 }
 ```
@@ -872,38 +828,44 @@ rg "host\.registerInstance\(null\)" src/components/tools/block-menu/
 
 ```ts
 // capabilities/buildExtensions.ts
-async function buildExtensions(
+export async function buildExtensions(
   host: EditorShellHost,
   ctx: BuildExtensionsCtx,
 ): Promise<Extension[]> {
-  const enabled = CAPABILITIES.filter((c) =>
-    host === "inline" ? c.id.startsWith("inline-") : !c.id.startsWith("inline-"),
-  )
-    .filter((c) => {
-      if (host === "inline") {
-        if (c.inlineAlways) return true;
-        if (c.id === "inline-placeholder") return !!ctx.inlinePlaceholder;
-        if (!c.inlineToolbarSlugs?.length) return false;
-        return c.inlineToolbarSlugs.some((slug) => ctx.gates[slug] === true);
-      }
-      if (!c.featureKey) return true;
-      return ctx.gates[c.featureKey] === true;
-    })
-    .sort((a, b) => a.order - b.order);
+  const enabled = resolveEnabledCapabilities(host, ctx.gates, CAPABILITIES);
 
-  const result: Extension[] = [];
+  const builtIn: Extension[] = [];
   for (const cap of enabled) {
-    const exts = await cap.extensions(ctx);
+    const resolved = (await cap.extensions(ctx)) as Extension[];
     if (cap.tier === "interaction") {
-      result.push(...exts.map((ext) => withTransactionGuard(ext, ctx.isEditable)));
+      builtIn.push(...resolved.map((ext) => withTransactionGuard(ext, ctx.isEditable)));
     } else {
-      result.push(...exts);
+      builtIn.push(...resolved);
     }
   }
 
-  // 宿主自带扩展追加在最末（仅 Inline 生效）：既不参与 gate 过滤，也不包守卫
-  if (host === "inline" && ctx.extraExtensions?.length) {
-    result.push(...ctx.extraExtensions);
+  let result: Extension[] = builtIn;
+  if (ctx.extraExtensions?.length) {
+    const seenPluginKeys = new Set<string>();
+    const probedBuiltIn = collectBuiltInPluginKeysProbe(builtIn, seenPluginKeys) as Extension[];
+    const guardedExtras = resolveAndGuardExtraExtensions(
+      ctx.extraExtensions,
+      builtIn,
+      ctx.isEditable,
+      seenPluginKeys,
+    ) as Extension[];
+    result = [...probedBuiltIn, ...guardedExtras];
+  }
+
+  result.push(createReadonlyTransactionGuardExtension(ctx.isEditable));
+
+  if (ctx.hostEditorProps) {
+    result.push(
+      HostEditorPropsBridge.configure({
+        getHostProps: ctx.hostEditorProps,
+        isEditable: ctx.isEditable,
+      }),
+    );
   }
 
   return result;
@@ -997,7 +959,7 @@ interface BuildExtensionsCtx {
   /** 图库数据 — getter 模式 */
   galleryImages: () => GalleryImage[];
 
-  /** `@` 提及候选项 — getter 模式；返回 undefined / 空数组时扩展回退内置占位数据 */
+  /** `@` 提及候选项 — getter 模式；返回 undefined / 空数组时展示本地化「无匹配结果」，严禁回退硬编码假数据 */
   mentionItems: () => MentionItem[] | undefined;
 
   /** Office 粘贴处理 — getter 模式 */
@@ -1253,9 +1215,9 @@ type EditorShellHost = "full" | "inline";
 
 `host` 影响：① ContentAdapter 使用 JSON 还是 HTML 协议；② sessionKey 计算逻辑（Full 含 extensionGates 签名，Inline 含 toolbar 签名）；③ `buildExtensions` 过滤仅 inlineToolbarSlugs 的能力。
 
-- Full：内容协议 JSON（`@update`）
-- Inline：内容协议 HTML（`v-model:content`）
-- 共用 `useEditorRuntime` + `useEditorSession` + `ContentAdapter`
+- Full：受控内容协议 `v-model:content`（固定 `contentFormat` 默认 `"json"`，可选 `"html"`；兼容非受控 `initialContent` + `@update` + 按需惰性 `@update-html`）
+- Inline：受控内容协议 `v-model:content`（固定 HTML 字符串）
+- 共用 `useEditorRuntime` + `useEditorSession` + `useControlledContent` + `ContentAdapter`
 
 ### ContentAdapter 容错策略（B4 修订 — 与实现对齐）
 
@@ -1885,6 +1847,39 @@ src/shared/
     （保留图片/文本既有合法 `width`/`height`/`color`/`text-align` 并结合 `<colgroup>`/`colSpan`/`rowSpan` 二维网格计算表格跨列像素宽度），
     严禁使用正则表达式拼接或替换 HTML；目标平台发生任何交互或语义有损展开（如 `<details>` 展开、外链剥离、复选框转符号）必须通过返回值的
     `warnings` 数组如实汇报代码与次数，且便携输出严禁回写覆盖规范编辑源。
+
+69. **Registry 显式宿主声明、`ui-only` 隔离与结构化确定性 `sessionKey` 单一真源** —
+    每条 `CapabilityDefinition` 必须显式声明非空 `hosts: ReadonlyArray<"full" | "inline">` 与可选 `kind: "extension" | "ui-only"`，
+    禁止靠 `id.startsWith("inline-")` 字符串前缀猜宿主；`resolveEnabledCapabilities(host, gates, capabilities)` 为驱动 `buildExtensions` 与
+    `computeSessionKey` 的唯一真源（`ui-only` 能力如 `inline-emoji` 仅驱动工具栏显隐、不注册空扩展、不抖动 `sessionKey`）。`computeSessionKey`
+    必须采用递归对象键排序的 `stableJsonStringify` 确定性序列化，杜绝 `|` / `,` 分隔符碰撞；`src/inline.ts` 禁止对重型可选评论积木做顶层静态重导出
+    （护栏：`src/capabilities/capabilityHostMatrix.test.ts`、`src/core/runtime/sessionSignatureDeterminism.test.ts`）。
+
+70. **固定实例级 `contentFormat`、`doc.eq` 语义短路受控同步与 IME 合成期缓冲** —
+    受控编辑器在实例生命周期内固定 `contentFormat`（Full 默认 `"json"`，Inline 固定 `"html"`，禁止每帧靠 `typeof` 猜格式或运行期篡改格式），
+    显式区分 `content === undefined`（非受控）与 `content === ""`（受控清空为空段落文档）。外部受控输入解析为 `targetDoc` 后必须先检查
+    `editor.state.doc.eq(targetDoc)`：相等时零事务直接返回（不 `dispatch`、不动光标位置、不清 Undo 历史、零回声）；不等时派发携带递增
+    `EXTERNAL_CONTENT_META` 的替换事务并抑制回声；中文 IME `compositionstart` 至 `compositionend` 期间必须缓冲外部受控修订防打断组词；
+    Full 的 `@update-html` 仅在宿主实际监听或 `contentFormat === "html"` 时按需惰性序列化。
+
+71. **两阶段 `lastGoodSnapshot` 恢复、`extraExtensions` 递归子树守卫与关闭 gate 原子节点防静默蒸发** —
+    `useEditorSession` 仅在新 `Editor` 构造、`onReady` 与初始 `phase` 全部提交成功且 `generation` 有效后才推进 `lastGoodSnapshot`；
+    任何构建期或初始化失败强制 `destroy()` 半成品实例、保留既有 `lastGoodSnapshot` 并输出细化错误诊断（`dependency-missing` /
+    `extension-conflict` / `content-incompatible` / `runtime-error`）。`extraExtensions` 支持 `{ key, revision, create }` 稳定描述符，
+    构建期递归遍历 `addExtensions()` 子树前置检测扩展重名与具名 `PluginKey` 冲突并统一挂载 `preview` 只读事务守卫；运行时关闭能力 gate
+    若将导致当前编辑快照中已有的无子原子节点（`image`、`video`、`math`、`embed`、`mention` 等）丢失，必须显式触发 `content-incompatible` 拒绝静默蒸发数据。
+
+72. **Mention 实例级键盘所有权零假数据与统一受控图片导入管线** —
+    `Mention` 候选浮层的键盘导航（`ArrowUp`/`ArrowDown`/`Enter`/`Escape`）必须收敛于所属聚焦且 `editable` 实例的 ProseMirror `handleKeyDown`
+    插件（过滤 `event.isComposing`），严禁在组件内绑定 `window` 全局 `keydown` 监听；未注入或传空 `mentionItems` 时一律返回 `[]` 显示本地化「无匹配结果」，
+    严禁回退任何硬编码业务假数据。图片本地选择、拖拽（`handleDrop`）与粘贴（`handlePaste`）统一收口至 `executeImageUploadWorkflow`，
+    执行光栅图片 MIME 白名单（拒绝 `image/svg+xml`）与字节上限校验、实时事务映射插入锚点、绑定 `(editor, isEditable)` 取消保护并校验插入命令真实返回值，
+    未配置 `uploadImage` 时仅允许 `blob:` 会话预览提示，严禁向文档直塞 Base64 DataURL。
+
+73. **前后端同构 `Intl.Segmenter` 字素簇 `maxLength` 零静默裁剪与动态免重建 `placeholder` / `editorProps`** —
+    Full 与 Inline 共用 `countGraphemes` / `countDocumentGraphemes`（基于 `Intl.Segmenter` 字素簇计数，ZWJ 组合 Emoji 与行内原子节点均计为 `1`）；
+    `MaxLengthGuard` 绝不静默裁剪历史超长旧文档（允许用户删减并放行外部权威受控同步，仅拦截继续变长的用户输入）。`maxLength`、`placeholder`
+    （`""` 显式禁用占位）与安全 `SafeHostEditorProps`（深合并保留核心布局类名，事件钩子由队尾 `HostEditorPropsBridge` 后置动态委托）均支持运行期动态更新且零 Session 重建。
 
 ---
 

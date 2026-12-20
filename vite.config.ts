@@ -89,7 +89,7 @@ function consolidateLibCssPlugin(): Plugin {
       );
       const chunkByFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
 
-      /** 从入口 chunk 沿静态 import 做传递闭包，收集途经 chunk 的 importedCss */
+      /** 从入口 chunk 沿 import 图做传递闭包，收集途经 chunk 的 importedCss */
       const reachableCss = (entryName: string): string[] => {
         const entry = chunks.find((chunk) => chunk.isEntry && chunk.name === entryName);
         if (!entry) return [];
@@ -105,6 +105,15 @@ function consolidateLibCssPlugin(): Plugin {
 
           const chunk = chunkByFileName.get(fileName);
           if (!chunk) continue;
+
+          // Inline 入口不含 AI 能力（AI 属于 index / ai 入口）；排除 registry 动态引用带来的 AI 浮层专属 CSS
+          if (
+            entryName === "inline" &&
+            (chunk.facadeModuleId?.includes("/src/features/ai/") ||
+              chunk.moduleIds.some((id) => id.includes("/src/features/ai/")))
+          ) {
+            continue;
+          }
 
           const imported = (chunk as ChunkCssMeta).viteMetadata?.importedCss;
           if (imported) {
@@ -332,6 +341,10 @@ const libConfig: UserConfig = {
       ),
       "@yanivjs/yaniv-editor": resolve(__dirname, "src/index.ts"),
     },
+  },
+  optimizeDeps: {
+    // 预打包按需异步门控子模块依赖，防止并发 E2E 首次命中懒加载组件时触发 Vite 504 Outdated Optimize Dep 重载抖动
+    include: ["@tiptap/pm/history", "parse5", "katex", "lowlight"],
   },
   server: {
     port: 9527,

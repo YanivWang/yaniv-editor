@@ -1,6 +1,7 @@
 import type {
   GalleryImage,
   MediaUploadHandler,
+  MentionItem,
   YanivEditorAiConfig,
   YanivEditorProps,
 } from "@yanivjs/yaniv-editor";
@@ -71,6 +72,15 @@ export const DEMO_CUSTOM_TEMPLATES: TemplateItem[] = [
  * 集成方托管 AI：不写 localStorage，默认隐藏「AI 设置」。
  * 无 apiKey 时若构建启用 VITE_AI_DEMO_MODE 则走演示流。
  */
+/** 演示侧显式注入的 `@` 提及候选列表（库核心已移除硬编码占位假数据回退） */
+export const DEMO_MENTION_ITEMS: MentionItem[] = [
+  { id: "page-home", label: "首页", href: "#home", type: "page" },
+  { id: "page-docs", label: "文档", href: "#docs", type: "page" },
+  { id: "page-roadmap", label: "路线图", href: "#roadmap", type: "page" },
+  { id: "user-architect", label: "架构组", href: "#team-arch", type: "user" },
+  { id: "user-pm", label: "产品负责人", href: "#team-pm", type: "user" },
+];
+
 export const DEMO_HOST_AI_CONFIG: YanivEditorAiConfig = {
   provider: "openai",
   enabled: true,

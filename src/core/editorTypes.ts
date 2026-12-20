@@ -2,13 +2,38 @@
  * Yaniv Editor Types
  * @description Full Editor public API types
  */
+import type {
+  ExtraExtensionDescriptor,
+  ExtraExtensionEntry,
+} from "@/capabilities/extraExtensionsGuard";
 import type { TemplateItem } from "@/components/editor/template/templates";
 import type { EditorAppearance, EditorColorMode, ShadcnColorFormat } from "@/configs/editorConfig";
-import type { MentionItem } from "@/extensions/mention";
+import type { SafeHostEditorProps } from "@/core/session/mergeSafeEditorProps";
+import type {
+  ContentFormat,
+  ContentSyncDiagnostic,
+  EditorSessionErrorDiagnostic,
+  EditorSessionErrorKind,
+} from "@/core/session/types";
+import type { MaxLengthExceedPayload } from "@/extensions/maxLengthGuard";
+import type { MentionItem, MentionType } from "@/extensions/mention";
 import type { AiProvider, AiStorageMode } from "@/features/ai/config/types";
 
 import type { JSONContent } from "@tiptap/core";
 import type { Editor } from "@tiptap/vue-3";
+
+export type {
+  ContentFormat,
+  ContentSyncDiagnostic,
+  EditorSessionErrorDiagnostic,
+  EditorSessionErrorKind,
+  ExtraExtensionDescriptor,
+  ExtraExtensionEntry,
+  MaxLengthExceedPayload,
+  MentionItem,
+  MentionType,
+  SafeHostEditorProps,
+};
 
 /** 集成方通过 YanivEditor `ai-config` 注入的 AI 配置（不写入 localStorage） */
 export interface YanivEditorAiConfig {
@@ -23,19 +48,11 @@ export interface YanivEditorAiConfig {
   /** 是否显示工具栏「AI 设置」菜单项；有 ai-config 时默认 false */
   showSettings?: boolean;
   /**
-   * 未配置 API Key 时是否走**模拟 AI 流**（演示用）。可以单独传，不必同时给 `provider`。
-   *
-   * ⚠ 这是接入方**唯一真正可用**的演示开关。构建期 `VITE_AI_DEMO_MODE` 对**已发布的 npm 包
-   * 无效**——vite 在库构建时就把 `import.meta.env.VITE_*` 静态替换成字面量，冻结的是发布者
-   * 机器上的值（`0.3.0` 因此把 demo 模式恒开发了出去，见 CHANGELOG 0.3.1 / 0.3.2）。
+   * 未配置 API Key 时是否走模拟 AI 流（演示用）。
    */
   demoMode?: boolean;
   /**
    * 送进 AI 上下文的文档全文字符上限，超出即截断并提示用户。
-   *
-   * 单位是**字符**不是 token：项目同时支持 openai / aliyun / ollama 且模型可配，
-   * 各家 tokenizer 不同，没有统一换算。默认 8000，按实际用的模型调整；
-   * 传 0 或负数关闭这个保护（超长文档可能让请求 400 失败）。
    * @default 8000
    */
   documentContextLimit?: number;
@@ -97,18 +114,38 @@ export interface YanivEditorProps {
   /** custom 外观的 CSS 变量（实例级，不污染全局） */
   customAppearanceVars?: Record<string, string>;
   /**
-   * 浮层 z-index 基准值，映射为编辑器根节点上的 `--ye-z-base`。
-   * 宿主页面有高层级 UI（如 Ant Design Modal）时可提高此值；默认 1000。
+   * 浮层 z-index 基准值，映射为编辑器根节点上的 `--ye-z-base`，默认 1000。
    */
   zIndexBase?: number;
   /** 亮色、暗色或跟随系统 */
   colorMode?: EditorColorMode;
-  /** 初始内容 — HTML 字符串或 ProseMirror JSON（type: doc） */
+  /** 非受控初始内容 — HTML 字符串或 ProseMirror JSON（type: doc）；未传受控 `content` 时生效 */
   initialContent?: string | JSONContent;
+  /**
+   * 受控内容（`v-model:content`，闭环 B5）：
+   * - `undefined`：非受控模式（使用 `initialContent`）；
+   * - `""`：受控清空为空段落文档；
+   * - 非空值：按固定的 `contentFormat` 解析并经 `doc.eq` 语义短路比对同步。
+   */
+  content?: JSONContent | string;
+  /**
+   * 受控模式实例级固定格式（创建后不可动态切换），默认 `"json"`。
+   */
+  contentFormat?: ContentFormat;
+  /**
+   * 普通段落占位文案（`undefined` 使用默认 locale 占位，`""` 显式禁用占位符；动态更新零 Session 重建）。
+   */
+  placeholder?: string;
+  /**
+   * 可见字素簇（`Intl.Segmenter` grapheme）上限（零自动裁剪旧数据，仅拦截超限新增输入；动态更新零 Session 重建）。
+   */
+  maxLength?: number;
   /** 能力开关覆盖 */
   features?: FeatureConfig;
   /** 图片上传函数；未传时本地上传回退为 `blob:` 对象 URL（刷新即失效，仅供预览） */
   uploadImage?: MediaUploadHandler;
+  /** 单张上传图片字节上限（默认 10 MB） */
+  maxImageSizeBytes?: number;
   /** 视频上传函数；未传时本地上传回退为 `blob:` 对象 URL（刷新即失效，仅供预览） */
   uploadVideo?: MediaUploadHandler;
   /** 外部图库图片源；未传时图库从当前文档收集图片 */
@@ -117,9 +154,13 @@ export interface YanivEditorProps {
   customTemplates?: TemplateItem[];
   /**
    * `@` 提及的候选项（页面 / 人员）；slashCommand 能力开启时生效。
-   * 未传时使用内置占位示例数据。变更不触发 session 重建（扩展经 getter 现取）。
+   * 未传或传空数组时展示本地化「无匹配结果」（不注入任何硬编码假数据）；变更不触发 session 重建。
    */
   mentionItems?: MentionItem[];
+  /** 自定义附加扩展或稳定描述符 `{ key, revision, create }` */
+  extraExtensions?: ReadonlyArray<ExtraExtensionEntry>;
+  /** 安全 ProseMirror EditorProps 子集（深合并核心布局 class，宿主事件钩子置于内置安全守卫之后且动态调用免重建） */
+  editorProps?: SafeHostEditorProps;
   /** 语言设置 */
   locale?: string;
   /** 大纲面板初始是否展开；outline 能力开启时生效，默认 false */
@@ -138,4 +179,6 @@ export interface YanivEditorExpose {
   getJSON: () => JSONContent | null;
   getHTML: () => string;
   getText: () => string;
+  /** 获取当前文档精确可见字素簇数量（与 `maxLength` 同源计数） */
+  getCharacterCount: () => number;
 }

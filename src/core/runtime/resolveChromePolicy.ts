@@ -6,7 +6,15 @@ import type {
 } from "./types";
 
 export function resolveChromePolicy(input: ResolveChromePolicyInput): ResolvedChromePolicy {
-  const { profile, layout, gates, uiFlags, host, showInlineToolbar = false } = input;
+  const {
+    profile,
+    layout,
+    gates,
+    uiFlags,
+    host,
+    showInlineToolbar = false,
+    showInlineCharacterCount = false,
+  } = input;
   const isEdit = profile.mode === "edit";
   const showEditChrome = isEdit;
 
@@ -16,6 +24,9 @@ export function resolveChromePolicy(input: ResolveChromePolicyInput): ResolvedCh
       showEditChrome,
       showInlineToolbar: showEditChrome && showInlineToolbar,
       showLinkBubble: showEditChrome && gates.link === true,
+      showImageToolbar: showEditChrome && gates.image === true,
+      showMentionMenu: showEditChrome && gates.mention === true,
+      showCharacterCount: showEditChrome && showInlineCharacterCount,
     };
     return policy;
   }

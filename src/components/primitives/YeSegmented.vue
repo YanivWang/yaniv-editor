@@ -100,3 +100,55 @@ function onKeyDown(event: KeyboardEvent, currentIdx: number) {
   }
 }
 </script>
+
+<style>
+.ye-segmented {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  background: var(--ye-bg-secondary);
+  border: 1px solid var(--ye-border);
+  border-radius: var(--ye-radius-sm);
+}
+
+.ye-segmented__item {
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ye-text-secondary);
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--ye-radius-sm) - 1px);
+  transition:
+    background-color var(--ye-transition-fast),
+    color var(--ye-transition-fast),
+    box-shadow var(--ye-transition-fast);
+}
+
+.ye-segmented__item:hover:not(:disabled) {
+  color: var(--ye-text);
+}
+
+.ye-segmented__item.is-active {
+  color: var(--ye-text);
+  background: var(--ye-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.ye-segmented__item:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: -1px;
+}
+
+.ye-segmented__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+</style>

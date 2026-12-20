@@ -1,12 +1,17 @@
 import { computed, type ComputedRef, type Ref } from "vue";
 
 import { applyGatesToToolbarConfig } from "@/capabilities/applyGatesToToolbarConfig";
+import {
+  normalizeExtraExtensionsSignature,
+  type ExtraExtensionEntry,
+} from "@/capabilities/extraExtensionsGuard";
 import { CAPABILITIES } from "@/capabilities/registry";
 import { resolveShowInlineToolbar } from "@/capabilities/resolveShowInlineToolbar";
 import { fullEditorPresetConfig } from "@/configs/editorPreset";
 import { DEFAULT_INLINE_TOOLBAR } from "@/configs/inlineToolbar";
 import type { InlineToolbarConfig } from "@/configs/inlineTypes";
 import type { YanivEditorProps } from "@/core/editorTypes";
+import { normalizeMaxLengthLimit } from "@/extensions/maxLengthGuard";
 import type { LocaleCode } from "@/locales/types";
 
 import { computeSessionKey } from "./computeSessionKey";
@@ -16,7 +21,6 @@ import { resolveEditorProfile } from "./resolveEditorProfile";
 import { resolveInlineGates } from "./resolveInlineGates";
 
 import type { UiFlags } from "./types";
-import type { AnyExtension } from "@tiptap/core";
 
 export interface UseEditorRuntimeFullOptions {
   host: "full";
@@ -29,8 +33,11 @@ export interface UseEditorRuntimeInlineOptions {
   mode: Ref<"edit" | "preview">;
   toolbar: Ref<InlineToolbarConfig | undefined>;
   locale: Ref<LocaleCode>;
-  inlinePlaceholder?: Ref<string | undefined> | ComputedRef<string | undefined>;
-  extraExtensions?: Ref<AnyExtension[] | undefined> | ComputedRef<AnyExtension[] | undefined>;
+  maxLength?: Ref<number | undefined> | ComputedRef<number | undefined>;
+  showCharacterCount?: Ref<boolean | undefined> | ComputedRef<boolean | undefined>;
+  extraExtensions?:
+    | Ref<ReadonlyArray<ExtraExtensionEntry> | undefined>
+    | ComputedRef<ReadonlyArray<ExtraExtensionEntry> | undefined>;
 }
 
 export function useEditorRuntime(
@@ -79,7 +86,7 @@ export function useEditorRuntime(
       return {
         linkBubble: gates.link === true,
         tableTools: false,
-        image: false,
+        image: gates.image === true,
         video: false,
         floatingMenu: false,
       };
@@ -107,6 +114,14 @@ export function useEditorRuntime(
       : false,
   );
 
+  const showInlineCharacterCount = computed(() => {
+    if (host !== "inline") return false;
+    if (options.showCharacterCount?.value !== undefined) {
+      return options.showCharacterCount.value === true;
+    }
+    return normalizeMaxLengthLimit(options.maxLength?.value) !== undefined;
+  });
+
   const chrome = computed(() =>
     resolveChromePolicy({
       profile: profile.value,
@@ -115,15 +130,16 @@ export function useEditorRuntime(
       uiFlags: uiFlags.value,
       host,
       showInlineToolbar: showInlineToolbar.value,
+      showInlineCharacterCount: showInlineCharacterCount.value,
     }),
   );
 
+  // placeholder、maxLength、editorProps 均通过动态 getter 生效，不再写入 runtimeSignature 触发误重建
   const runtimeSignature = computed(() => {
-    if (host !== "inline") return "";
-    return JSON.stringify({
-      inlinePlaceholder: options.inlinePlaceholder?.value ?? "",
-      extraExtensions: (options.extraExtensions?.value ?? []).map((extension) => extension.name),
-    });
+    const extras =
+      host === "full" ? options.props.value.extraExtensions : options.extraExtensions?.value;
+    const normalizedExtras = normalizeExtraExtensionsSignature(extras);
+    return normalizedExtras.length > 0 ? { extraExtensions: normalizedExtras } : "";
   });
 
   const sessionKey = computed(() =>

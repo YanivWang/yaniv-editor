@@ -45,3 +45,52 @@ function onUpdate(next: boolean) {
   emit("change", next);
 }
 </script>
+
+<style>
+.ye-switch-root {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  appearance: none;
+  cursor: pointer;
+  background: var(--ye-border-hover);
+  border: none;
+  border-radius: 999px;
+  transition: background-color var(--ye-transition-normal);
+}
+
+.ye-switch-root[data-state="checked"] {
+  background: var(--ye-primary);
+}
+
+.ye-switch-root:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 2px;
+}
+
+.ye-switch-root:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ye-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform var(--ye-transition-normal);
+}
+
+.ye-switch-thumb[data-state="checked"] {
+  background: var(--ye-primary-foreground);
+  transform: translateX(16px);
+}
+</style>

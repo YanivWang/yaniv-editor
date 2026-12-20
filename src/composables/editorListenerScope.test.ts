@@ -233,13 +233,50 @@ const SUBSET_EVENTS = ["update", "selectionUpdate"] as const;
 /** 只认具名 handler：匿名箭头函数无法比较身份，且另有护栏管它们摘不掉的问题 */
 const EVENT_ON_CALL = /\.on\(\s*["'](update|selectionUpdate|transaction)["']\s*,\s*(\w+)\s*\)/g;
 
+/**
+ * 识别单语句无条件转发薄包装：
+ * - `const fnA = (...) => target(...)`
+ * - `const fnA = (...) => { return target(...); }` / `{ target(...); }`
+ * - `function fnA(...) { return target(...); }` / `{ target(...); }`
+ * 防止通过拆出两个异名同体包装函数绕过不变量 #37 护栏。
+ */
+function collectTrivialForwardTargets(text: string): Map<string, string> {
+  const forwardMap = new Map<string, string>();
+  const arrowExprRe = /const\s+(\w+)\s*=\s*\([^)]*\)\s*(?::[^=]*?)?=>\s*(\w+)\s*\([^;{}]*\)\s*;?/g;
+  for (const m of text.matchAll(arrowExprRe)) {
+    if (m[1] !== m[2]) forwardMap.set(m[1], m[2]);
+  }
+
+  const blockFnRe =
+    /(?:function\s+(\w+)\s*\([^)]*\)\s*(?::[^{]*?)?|const\s+(\w+)\s*=\s*\([^)]*\)\s*(?::[^=]*?)?=>\s*)\{\s*(?:return\s+)?(\w+)\s*\([^;{}]*\)\s*;?\s*\}/g;
+  for (const m of text.matchAll(blockFnRe)) {
+    const wrapper = m[1] ?? m[2];
+    const target = m[3];
+    if (wrapper && target && wrapper !== target && target !== "if" && target !== "return") {
+      forwardMap.set(wrapper, target);
+    }
+  }
+  return forwardMap;
+}
+
 export function findRedundantSubscription(text: string): string[] {
   EVENT_ON_CALL.lastIndex = 0;
+  const forwardTargets = collectTrivialForwardTargets(text);
+  const resolveCanonical = (name: string): string => {
+    let curr = name;
+    const seen = new Set<string>();
+    while (forwardTargets.has(curr) && !seen.has(curr)) {
+      seen.add(curr);
+      curr = forwardTargets.get(curr)!;
+    }
+    return curr;
+  };
 
   const byHandler = new Map<string, Set<string>>();
   let match: RegExpExecArray | null;
   while ((match = EVENT_ON_CALL.exec(text)) !== null) {
-    const [, event, handler] = match;
+    const [, event, rawHandler] = match;
+    const handler = resolveCanonical(rawHandler);
     const events = byHandler.get(handler) ?? new Set<string>();
     events.add(event);
     byHandler.set(handler, events);
@@ -294,6 +331,17 @@ describe("同一 handler 不得重复订阅 transaction 的子集事件", () => 
       e.on("transaction", updateUndoRedoState);
     `;
     expect(findRedundantSubscription(withEditable)).toEqual([]);
+
+    // 识别用两个异名无条件转发包装函数绕过护栏的写法
+    const disguisedAlias = `
+      const onTx = () => syncFromEditor();
+      const onUp = () => syncFromEditor();
+      e.on("transaction", onTx);
+      e.on("update", onUp);
+    `;
+    expect(findRedundantSubscription(disguisedAlias)).toEqual([
+      "syncFromEditor 同时订阅了 transaction 与 update",
+    ]);
 
     // 只订 update（ZoomBar：字数只随文档变）也不该报
     expect(findRedundantSubscription(`ed.on("update", updateCounts);`)).toEqual([]);

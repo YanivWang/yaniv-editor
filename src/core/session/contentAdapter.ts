@@ -1,36 +1,30 @@
 import { getSchema, type Extensions, type JSONContent } from "@tiptap/core";
-import { DOMParser, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
-import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { DOMParser, Mark, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
+import { EditorState, Selection, type Plugin, type Transaction } from "@tiptap/pm/state";
 
 import { BYPASS_GUARD_META } from "@/capabilities/transactionGuard";
 import { sanitizeLinkHrefMarks } from "@/utils/linkHrefPolicy";
 import { sanitizeMediaSrcAttrs } from "@/utils/mediaSrcPolicy";
 import { sanitizeNodeStyleAndEmbedAttrs, sanitizeStyleMarks } from "@/utils/styleValuePolicy";
 
+import { EXTERNAL_CONTENT_META, type ExternalContentMetaPayload } from "./externalContentMeta";
+
+import type { ContentFormat, ContentSyncDiagnostic } from "./types";
 import type { Editor } from "@tiptap/vue-3";
 
 export interface SetContentOptions {
   addToHistory?: boolean;
   source?: "external" | "phase" | "session-rebuild";
   /**
-   * 是否连同撤销历史一起清空，默认 `true`。
-   *
-   * `setContent` 换掉的是**整份文档**，此前那些历史步骤指向的是另一份内容，
-   * 撤销回去没有意义——prosemirror-history 也确实做不到：整文档替换会把已有步骤
-   * 全部 rebase 成空，撤销时文档一动不动。但它的事件计数还在，于是
-   * `can().undo()` 仍返回 `true`，撤销按钮亮着、点一次没有任何反应、再看才变灰。
-   * 清空历史把这个「假的可撤销」变成诚实的不可撤销。
+   * 是否连同撤销历史一起清空，默认 `true`（不变量 #47）。
    */
   resetHistory?: boolean;
+  /** 外部受控同步元数据（携带单调递增 `revision` 与 `generation`，用于回声抑制与追踪） */
+  externalMeta?: ExternalContentMetaPayload;
 }
 
 const EMPTY_DOC_HTML = "<p></p>";
 
-/**
- * prosemirror-history 的插件 key 名（`new PluginKey("history")` → `"history$"`）。
- * `@tiptap/pm/history` 没有导出 `historyKey`，只能按名字从 `state.plugins` 里认。
- * 认不出来就当作「宿主关掉了撤销能力」，静默跳过。
- */
 const HISTORY_PLUGIN_KEY_PREFIX = "history$";
 
 function findHistoryPlugin(state: EditorState): Plugin | null {
@@ -42,15 +36,6 @@ function findHistoryPlugin(state: EditorState): Plugin | null {
   );
 }
 
-/**
- * 把一份干净的撤销历史挂到事务上。
- *
- * prosemirror-history 的 `apply` 第一件事就是 `tr.getMeta(historyKey)`——带了就直接
- * 采用其中的 `historyState`，这是它给自己的 undo/redo 命令留的入口，也是唯一不碰
- * 内部类就能重置历史的办法。干净的 `HistoryState` 从一个**只装了 history 插件**的
- * 临时 `EditorState` 里取：`EditorState.create` 会重新 init 插件，拿到的正是初始态。
- * 只放这一个插件是为了不触发其他插件 init 的副作用。
- */
 function attachHistoryReset(state: EditorState, tr: Transaction): void {
   const plugin = findHistoryPlugin(state);
   const key = plugin?.spec.key;
@@ -60,22 +45,13 @@ function attachHistoryReset(state: EditorState, tr: Transaction): void {
 }
 
 /**
- * 用惰性文档（inert document）解析 HTML 字符串。
- *
- * 不能用 `document.createElement("div").innerHTML = html`：那样建出的节点属于**当前活动
- * 文档**，`<img src=x onerror=...>` / `<svg onload=...>` 的事件处理器会立即执行，外链资源
- * 也会真实发起请求。Inline Editor 的 `v-model:content` 直接接收宿主传入的 HTML 字符串
- * （评论 / 表单等 UGC 场景），该路径因此构成存储型 XSS 面。
- *
- * `DOMParser.parseFromString(..., "text/html")` 产出的文档没有 browsing context
- * （`ownerDocument.defaultView === null`）：脚本不执行、事件处理器不触发、资源不加载。
- * 与 Tiptap 官方 `elementFromString` 的实现保持一致。
+ * 用惰性文档（inert document）解析 HTML 字符串，防止 `innerHTML` 在活动文档中触发存储型 XSS。
  */
 function htmlToElement(html: string): HTMLElement {
   return new window.DOMParser().parseFromString(`<body>${html}</body>`, "text/html").body;
 }
 
-function emptyDocNode(schema: Schema): ProseMirrorNode {
+export function emptyDocNode(schema: Schema): ProseMirrorNode {
   return schema.nodes.doc.create(null, [schema.nodes.paragraph.create()]);
 }
 
@@ -98,7 +74,6 @@ function isInlineish(node: JSONContent, schema: Schema): boolean {
   return !!nodeType?.isInline;
 }
 
-/** 将落到 block 上下文的 inline/text 收成 paragraph，避免非法 doc/block 内容 */
 function coalesceInlines(nodes: JSONContent[], schema: Schema): JSONContent[] {
   const result: JSONContent[] = [];
   let inlineBuf: JSONContent[] = [];
@@ -121,11 +96,6 @@ function coalesceInlines(nodes: JSONContent[], schema: Schema): JSONContent[] {
   return result;
 }
 
-/**
- * 将单个节点适配到目标 schema。
- * 未知节点：提升其子节点（保留文本/合法后代），而不是改写成 paragraph
- *（避免 table → paragraph 包 tableRow 这类非法嵌套）。
- */
 function adaptNode(
   node: JSONContent,
   schema: Schema,
@@ -142,13 +112,11 @@ function adaptNode(
   }
 
   const adapted: JSONContent = { type };
-  // JSON 不经过 parseHTML，媒体 src / 样式值 / Embed 属性白名单必须在这里统一清洗
   if (node.attrs !== undefined) {
     adapted.attrs = sanitizeNodeStyleAndEmbedAttrs(type, sanitizeMediaSrcAttrs(type, node.attrs));
   }
   if (node.text !== undefined) adapted.text = node.text;
 
-  // 同理，link 的 href 与 textStyle / highlight 的 CSS 值白名单在 JSON 路径在此补齐
   const marks = sanitizeStyleMarks(
     sanitizeLinkHrefMarks(stripUnknownMarks(node.marks, validMarks)),
   );
@@ -166,10 +134,6 @@ function adaptNode(
   return [adapted];
 }
 
-/**
- * 将 JSON 内容适配到目标 schema：剥离未知 mark；未知节点提升子内容。
- * 不修改入参。
- */
 export function adaptJsonToSchema(content: JSONContent, schema: Schema): JSONContent {
   const validNodes = new Set(Object.keys(schema.nodes));
   const validMarks = new Set(Object.keys(schema.marks));
@@ -193,10 +157,6 @@ export function adaptJsonToSchema(content: JSONContent, schema: Schema): JSONCon
   };
 }
 
-/**
- * 将 HTML / JSON 解析为符合 schema 的 ProseMirror doc。
- * JSON 路径先 adaptJsonToSchema，避免 nodeFromJSON 抛 Unknown node type。
- */
 export function parseContentToDoc(content: JSONContent | string, schema: Schema): ProseMirrorNode {
   try {
     if (typeof content === "string") {
@@ -210,9 +170,164 @@ export function parseContentToDoc(content: JSONContent | string, schema: Schema)
 }
 
 /**
- * 供 `new Editor({ content })` 使用：JSON 先按 extensions 推导的 schema 清洗；
- * HTML 原样返回（DOMParser 会静默丢弃未知标签）。
+ * 严格按实例固定的 `contentFormat` 解析受控输入（闭环 B5）：
+ * - 明确支持 `content === ""` 清空为空段落文档；
+ * - 禁止每帧靠 `typeof` 猜格式：当格式不匹配或 JSON 结构非法时返回 `{ ok: false, diagnostic }`，
+ *   绝不静默存空覆盖用户已有文档。
  */
+export function parseStrictControlledContent(
+  content: unknown,
+  format: ContentFormat,
+  schema: Schema,
+): { ok: true; doc: ProseMirrorNode } | { ok: false; diagnostic: ContentSyncDiagnostic } {
+  if (format === "html") {
+    if (typeof content !== "string") {
+      return {
+        ok: false,
+        diagnostic: {
+          reason: "invalid-content",
+          expectedFormat: "html",
+          message: `Expected HTML string for contentFormat="html", received ${typeof content}`,
+        },
+      };
+    }
+    if (content === "") {
+      return { ok: true, doc: emptyDocNode(schema) };
+    }
+    try {
+      const parsed = DOMParser.fromSchema(schema).parse(htmlToElement(content));
+      return { ok: true, doc: parsed };
+    } catch (err) {
+      return {
+        ok: false,
+        diagnostic: {
+          reason: "parse-error",
+          expectedFormat: "html",
+          message: err instanceof Error ? err.message : "Failed to parse HTML content",
+        },
+      };
+    }
+  }
+
+  // format === "json"
+  if (content === "") {
+    return { ok: true, doc: emptyDocNode(schema) };
+  }
+  if (!content || typeof content !== "object" || Array.isArray(content)) {
+    return {
+      ok: false,
+      diagnostic: {
+        reason: "invalid-content",
+        expectedFormat: "json",
+        message: `Expected ProseMirror JSONContent object (or "" to clear) for contentFormat="json", received ${
+          content === null ? "null" : Array.isArray(content) ? "array" : typeof content
+        }`,
+      },
+    };
+  }
+
+  const candidate = content as JSONContent;
+  if (typeof candidate.type !== "string" || !candidate.type.trim()) {
+    return {
+      ok: false,
+      diagnostic: {
+        reason: "invalid-content",
+        expectedFormat: "json",
+        message: 'Invalid JSONContent: missing string property "type"',
+      },
+    };
+  }
+
+  if (candidate.type !== "doc" && !schema.nodes[candidate.type]) {
+    return {
+      ok: false,
+      diagnostic: {
+        reason: "invalid-content",
+        expectedFormat: "json",
+        message: `Unknown root node type "${candidate.type}" for current editor schema`,
+      },
+    };
+  }
+
+  try {
+    const adapted = adaptJsonToSchema(candidate, schema);
+    const doc = schema.nodeFromJSON(adapted);
+    return { ok: true, doc };
+  } catch (err) {
+    return {
+      ok: false,
+      diagnostic: {
+        reason: "parse-error",
+        expectedFormat: "json",
+        message:
+          err instanceof Error ? err.message : "Failed to construct ProseMirror node from JSON",
+      },
+    };
+  }
+}
+
+function areAttrValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a !== null && b !== null && typeof a === "object" && typeof b === "object") {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function areNodesSemanticallyEqual(curr: ProseMirrorNode, target: ProseMirrorNode): boolean {
+  if (curr === target) return true;
+  if (curr.type !== target.type) return false;
+  if (!Mark.sameSet(curr.marks, target.marks)) return false;
+
+  if (curr.isText || target.isText) {
+    return curr.text === target.text;
+  }
+
+  const currAttrs = curr.attrs ?? {};
+  const targetAttrs = target.attrs ?? {};
+  const keys = new Set([...Object.keys(currAttrs), ...Object.keys(targetAttrs)]);
+  for (const key of keys) {
+    const cv = currAttrs[key];
+    const tv = targetAttrs[key];
+    if (areAttrValuesEqual(cv, tv)) continue;
+    // `UniqueID` 与 `TableOfContents` 扩展会在 `heading` 节点 `id == null` 时通过 `appendTransaction` 自动派生 `id` 与 `data-toc-id`；
+    // 当宿主受控源未显式携带这些派生锚点属性（为 null/undefined）而当前节点持有自动派生的字符串值时，视为语义等价。
+    if (
+      curr.type.name === "heading" &&
+      (key === "id" || key === "data-toc-id") &&
+      (tv === null || tv === undefined) &&
+      typeof cv === "string"
+    ) {
+      continue;
+    }
+    return false;
+  }
+
+  if (curr.childCount !== target.childCount) return false;
+  for (let i = 0; i < curr.childCount; i += 1) {
+    if (!areNodesSemanticallyEqual(curr.child(i), target.child(i))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 判断当前编辑器文档与受控目标文档是否语义等价（闭环 B5 & UniqueID 派生锚点对齐）。
+ * 快路径直接走 ProseMirror 原生 `doc.eq`，慢路径仅豁免 `UniqueID` 为无 `id` 的 `heading` 自动生成的锚点属性。
+ */
+export function areDocsSemanticallyEqual(
+  currentDoc: ProseMirrorNode,
+  targetDoc: ProseMirrorNode,
+): boolean {
+  if (currentDoc.eq(targetDoc)) return true;
+  return areNodesSemanticallyEqual(currentDoc, targetDoc);
+}
+
 export function prepareEditorContent(
   content: JSONContent | string,
   extensions: Extensions,
@@ -221,24 +336,61 @@ export function prepareEditorContent(
   return adaptJsonToSchema(content, getSchema(extensions));
 }
 
+export function setParsedDoc(
+  editor: Editor,
+  doc: ProseMirrorNode,
+  options: SetContentOptions = {},
+): void {
+  const view = editor.view;
+  const prevHead = view.state.selection.head;
+
+  const tr = view.state.tr
+    .setMeta(BYPASS_GUARD_META, true)
+    .setMeta("addToHistory", options.addToHistory ?? false)
+    .setMeta("yaniv:source", options.source ?? "external")
+    .replaceWith(0, view.state.doc.content.size, doc.content);
+
+  if (options.externalMeta) {
+    tr.setMeta(EXTERNAL_CONTENT_META, options.externalMeta);
+  }
+
+  // 将选区安全归位至新文档合法边界，防止长文档替换为短文档/空文档后选区越界
+  const clampedPos = Math.max(0, Math.min(prevHead, tr.doc.content.size));
+  tr.setSelection(Selection.near(tr.doc.resolve(clampedPos)));
+
+  if (options.resetHistory ?? true) {
+    attachHistoryReset(view.state, tr);
+  }
+
+  view.dispatch(tr);
+
+  // 若 `UniqueID` 等扩展的 `appendTransaction` 在 `rootTr` 重置历史后追加了派生属性修复事务，
+  // 立即补派一条零文档变更、不触发 `update` 的纯 meta 事务清空残余 Undo 栈（严守不变量 #47）
+  if ((options.resetHistory ?? true) && view.state.doc !== tr.doc) {
+    const cleanupTr = view.state.tr
+      .setMeta(BYPASS_GUARD_META, true)
+      .setMeta("addToHistory", false)
+      .setMeta("yaniv:source", options.source ?? "external");
+    if (options.externalMeta) {
+      cleanupTr.setMeta(EXTERNAL_CONTENT_META, options.externalMeta);
+    }
+    attachHistoryReset(view.state, cleanupTr);
+    view.dispatch(cleanupTr);
+  }
+}
+
 export const ContentAdapter = {
   adaptJsonToSchema,
+  areDocsSemanticallyEqual,
   parseContentToDoc,
+  parseStrictControlledContent,
   prepareEditorContent,
+  setParsedDoc,
 
   setContent(editor: Editor, content: JSONContent | string, options: SetContentOptions = {}): void {
     const view = editor.view;
     const doc = parseContentToDoc(content, view.state.schema);
-
-    const tr = view.state.tr
-      .setMeta(BYPASS_GUARD_META, true)
-      .setMeta("addToHistory", options.addToHistory ?? false)
-      .setMeta("yaniv:source", options.source ?? "external")
-      .replaceWith(0, view.state.doc.content.size, doc.content);
-
-    if (options.resetHistory ?? true) attachHistoryReset(view.state, tr);
-
-    view.dispatch(tr);
+    setParsedDoc(editor, doc, options);
   },
 
   setHtml(editor: Editor, html: string, options?: SetContentOptions): void {

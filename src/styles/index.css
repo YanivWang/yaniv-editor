@@ -40,6 +40,7 @@
 /* Features */
 @import "./table.css";
 @import "./image-toolbar.css";
+@import "./video.css";
 @import "./block-picker.css";
 @import "./drag-handle.css";
 @import "./placeholder.css";

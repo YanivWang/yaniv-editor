@@ -5,8 +5,19 @@
     <YeButton size="sm" @click="onZoomIn">+</YeButton>
     <YeButton size="sm" @click="onReset">{{ t("stats.resetZoom") }}</YeButton>
     <span class="page-info">{{ t("stats.total") }} {{ totalPages }} {{ t("stats.pages") }}</span>
-    <span v-if="showCharCount && editor" class="char-count">
-      {{ characterCount }} {{ t("stats.characters") }} / {{ wordCount }} {{ t("stats.words") }}
+    <span
+      v-if="showCharCount && editor"
+      class="char-count"
+      :class="{
+        'is-limit-reached':
+          normalizedMaxLength !== undefined && characterCount >= normalizedMaxLength,
+      }"
+    >
+      <template v-if="normalizedMaxLength !== undefined">
+        {{ characterCount }} / {{ normalizedMaxLength }} {{ t("stats.characters") }}
+      </template>
+      <template v-else> {{ characterCount }} {{ t("stats.characters") }} </template>
+      / {{ wordCount }} {{ t("stats.words") }}
     </span>
     <span
       v-if="showShortcutHints"
@@ -24,6 +35,8 @@ import { computed, ref, watch } from "vue";
 import YeButton from "@/components/primitives/YeButton.vue";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { normalizeMaxLengthLimit } from "@/extensions/maxLengthGuard";
+import { countDocumentGraphemes } from "@/utils/graphemeCount";
 
 import type { Editor } from "@tiptap/core";
 
@@ -40,6 +53,7 @@ const props = withDefaults(
     step?: number;
     placement?: "bottom" | "belowToolbar";
     showShortcutHints?: boolean;
+    maxLength?: number;
   }>(),
   {
     min: 50,
@@ -88,25 +102,22 @@ const classes = computed(() =>
     .join(" "),
 );
 
+const normalizedMaxLength = computed(() => normalizeMaxLengthLimit(props.maxLength));
 const characterCount = ref(0);
 const wordCount = ref(0);
 
 const updateCounts = () => {
-  if (!editor.value) {
+  if (!editor.value || editor.value.isDestroyed) {
     characterCount.value = 0;
     wordCount.value = 0;
     return;
   }
 
   try {
+    // Full 与 Inline 共用同一 Intl.Segmenter 字素簇计数真源（闭环 H11）
+    characterCount.value = countDocumentGraphemes(editor.value.state.doc);
     const storage = editor.value.storage.characterCount;
-    if (storage) {
-      characterCount.value = storage.characters?.() ?? 0;
-      wordCount.value = storage.words?.() ?? 0;
-    } else {
-      characterCount.value = 0;
-      wordCount.value = 0;
-    }
+    wordCount.value = storage?.words?.() ?? 0;
   } catch (error) {
     console.warn("Failed to get character count:", error);
     characterCount.value = 0;

@@ -5,6 +5,7 @@
       :total-pages="totalPages"
       :show-char-count="showCharCount"
       :show-shortcut-hints="showShortcutHints"
+      :max-length="maxLength"
       :min="min"
       :max="max"
       :step="step"
@@ -54,6 +55,8 @@ interface Props {
   step?: number;
   /** 缩放条位置，透传给 ZoomBar；来源为 preset 的 layout.zoomPlacement */
   placement?: "bottom" | "belowToolbar";
+  /** 可选字素上限 */
+  maxLength?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {

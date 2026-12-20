@@ -81,7 +81,11 @@
           <div v-if="config.link || config.table || config.image || config.video" class="tool-row">
             <LinkButton v-if="config.link" />
             <TableButton v-if="config.table" />
-            <ImageUpload v-if="config.image" :upload-image="uploadImage" />
+            <ImageUpload
+              v-if="config.image"
+              :upload-image="uploadImage"
+              :max-image-size-bytes="maxImageSizeBytes"
+            />
             <VideoUpload v-if="config.video" :upload-video="uploadVideo" />
           </div>
 
@@ -243,6 +247,7 @@ interface Props {
   editor?: Editor | null;
   config?: ToolbarToolsConfig;
   uploadImage?: MediaUploadHandler;
+  maxImageSizeBytes?: number;
   uploadVideo?: MediaUploadHandler;
   galleryImages?: GalleryImage[];
   customTemplates?: TemplateItem[];

@@ -263,28 +263,21 @@ function removeLink() {
 </script>
 
 <style scoped>
+.link-bubble-menu-content {
+  display: flex;
+  gap: 0;
+  align-items: center;
+}
+
 .link-bubble-menu-content:not(.appearance-notion) {
-  display: flex;
-  gap: 0;
-  align-items: center;
   padding: 8px 12px;
-  background: #fff;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-
-  [data-color-mode="dark"] & {
-    background: #1f1f1f;
-  }
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-bubble-shadow);
 }
 
-.link-bubble-menu-content.appearance-notion {
-  display: flex;
-  gap: 0;
-  align-items: center;
-}
-
-/* 链接URL显示区域 */
 .link-url-display {
   flex: 1;
   min-width: 0;
@@ -298,43 +291,23 @@ function removeLink() {
   text-overflow: ellipsis;
   font-size: 14px;
   line-height: 1.5;
+  color: inherit;
   white-space: nowrap;
 }
 
-.link-bubble-menu-content:not(.appearance-notion) .link-url-text {
-  color: #262626;
-
-  [data-color-mode="dark"] & {
-    color: #f0f0f0;
-  }
-}
-
-/* 操作按钮组 */
 .link-actions {
   display: flex;
   gap: 0;
   align-items: center;
 }
 
-/* 分隔线 */
-.link-bubble-menu-content:not(.appearance-notion) .link-divider {
+.link-divider {
   width: 1px;
   height: 20px;
   margin: 0 4px;
-  background: #e8e8e8;
-
-  [data-color-mode="dark"] & {
-    background: #434343;
-  }
+  background: var(--ye-border);
 }
 
-.link-bubble-menu-content.appearance-notion .link-divider {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-}
-
-/* 操作按钮 */
 .link-action-btn {
   display: flex;
   align-items: center;
@@ -342,27 +315,16 @@ function removeLink() {
   width: 32px;
   height: 32px;
   padding: 0;
+  color: inherit;
   cursor: pointer;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
 }
 
-.link-bubble-menu-content:not(.appearance-notion) .link-action-btn {
-  color: #262626;
-
-  [data-color-mode="dark"] & {
-    color: #f0f0f0;
-  }
-}
-
-.link-bubble-menu-content:not(.appearance-notion) .link-action-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-
-  [data-color-mode="dark"] & {
-    background: #303030;
-  }
+.link-action-btn:hover:not(:disabled) {
+  background: var(--ye-bg-hover);
 }
 
 .link-action-btn:disabled {
@@ -370,26 +332,16 @@ function removeLink() {
   opacity: 0.5;
 }
 
-/* 危险按钮样式（删除） */
-.link-bubble-menu-content:not(.appearance-notion) .link-action-btn--danger {
-  color: #ff4d4f;
-
-  [data-color-mode="dark"] & {
-    color: #ff7875;
-  }
+.link-action-btn--danger {
+  color: var(--ye-danger);
 }
 
-.link-bubble-menu-content:not(.appearance-notion) .link-action-btn--danger:hover:not(:disabled) {
-  background: #fff1f0;
-
-  [data-color-mode="dark"] & {
-    background: #3a1a1a;
-  }
+.link-action-btn--danger:hover:not(:disabled) {
+  background: var(--ye-danger-bg);
 }
 
-/* 响应式设计 */
 @media (width <= 768px) {
-  .link-bubble-menu-content {
+  .link-bubble-menu-content:not(.appearance-notion) {
     padding: 6px 10px;
   }
 

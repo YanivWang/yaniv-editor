@@ -71,6 +71,8 @@ export interface YePopoverProps {
   tooltip?: string;
   tooltipPlacement?: YeTooltipPlacement;
   portalTarget?: HTMLElement | null;
+  /** 显式指定触发器 DOM（如工具栏按钮带 `@mousedown.prevent` 时确保 Esc 关闭仍精准归还焦点至触发按钮） */
+  triggerEl?: HTMLElement | null;
 }
 
 const props = withDefaults(defineProps<YePopoverProps>(), {
@@ -86,11 +88,13 @@ const props = withDefaults(defineProps<YePopoverProps>(), {
   tooltip: "",
   tooltipPlacement: "top",
   portalTarget: undefined,
+  triggerEl: undefined,
 });
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
   openChange: [open: boolean];
+  openAutoFocus: [event: Event];
   escapeKeyDown: [event: KeyboardEvent];
   interactOutside: [event: Event];
 }>();
@@ -106,7 +110,7 @@ const focusRestore = useEditorFocusRestore();
 watch(
   modelOpen,
   (next) => {
-    focusRestore.onOverlayOpenChange(next);
+    focusRestore.onOverlayOpenChange(next, props.triggerEl);
   },
   { immediate: true },
 );
@@ -149,7 +153,8 @@ function handleOpenChange(next: boolean) {
 }
 
 function handleOpenAutoFocus(event: Event) {
-  if (!props.trapOpenFocus) {
+  emit("openAutoFocus", event);
+  if (!event.defaultPrevented && !props.trapOpenFocus) {
     event.preventDefault();
   }
 }
@@ -169,7 +174,7 @@ function onInteractOutside(event: Event) {
 }
 
 function onCloseAutoFocus(event: Event) {
-  focusRestore.handleCloseAutoFocus(event);
+  focusRestore.handleCloseAutoFocus(event, props.triggerEl);
 }
 
 defineExpose({

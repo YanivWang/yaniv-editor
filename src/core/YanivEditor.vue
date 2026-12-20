@@ -1,10 +1,22 @@
 <template>
-  <EditorShell ref="shellRef" host="full" :full-props="props" @update="$emit('update', $event)">
+  <EditorShell
+    ref="shellRef"
+    host="full"
+    :full-props="props"
+    :should-emit-html="hasHtmlUpdateListener"
+    @update="$emit('update', $event)"
+    @update:content="$emit('update:content', $event)"
+    @update-html="$emit('update-html', $event)"
+    @content-error="$emit('content-error', $event)"
+    @session-error="$emit('session-error', $event)"
+    @max-length-exceed="$emit('max-length-exceed', $event)"
+  >
     <template #edit-chrome="{ chrome, sessionKey: key }">
       <EditorEditChrome
         :key="key"
         :chrome="chrome"
         :upload-image="props.uploadImage"
+        :max-image-size-bytes="props.maxImageSizeBytes"
         :upload-video="props.uploadVideo"
         :gallery-images="props.galleryImages"
         :custom-templates="props.customTemplates"
@@ -18,6 +30,7 @@
         :chrome="chrome"
         :total-pages="totalPages"
         :zoom-level="zoomLevel"
+        :max-length="props.maxLength"
         @update:zoom-level="onUpdateZoomLevel"
       />
     </template>
@@ -25,14 +38,21 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from "vue";
+import { defineAsyncComponent, getCurrentInstance, ref } from "vue";
 
 import EditorEditChrome from "@/core/shell/EditorEditChrome.vue";
 import EditorShell from "@/core/shell/EditorShell.vue";
 import EditorWorkspace from "@/core/shell/EditorWorkspace.vue";
 import type { EditorShellExpose } from "@/core/shell/exposeTypes";
+import { useYanivAiConfig } from "@/core/useYanivAiConfig";
 
-import type { YanivEditorProps, YanivEditorExpose } from "./editorTypes";
+import type {
+  ContentSyncDiagnostic,
+  EditorSessionErrorDiagnostic,
+  MaxLengthExceedPayload,
+  YanivEditorExpose,
+  YanivEditorProps,
+} from "./editorTypes";
 import type { JSONContent } from "@tiptap/core";
 
 const AsyncEditorStatusChrome = defineAsyncComponent(
@@ -45,11 +65,27 @@ const props = withDefaults(defineProps<YanivEditorProps>(), {
   appearance: "default",
   colorMode: "light",
   initialContent: "<p>开始编辑你的文档...</p>",
+  content: undefined,
+  contentFormat: "json",
 });
+
+useYanivAiConfig(() => props);
 
 defineEmits<{
   update: [content: JSONContent];
+  "update:content": [content: JSONContent | string];
+  "update-html": [html: string];
+  "content-error": [diagnostic: ContentSyncDiagnostic];
+  "session-error": [diagnostic: EditorSessionErrorDiagnostic];
+  "max-length-exceed": [payload: MaxLengthExceedPayload];
 }>();
+
+const instance = getCurrentInstance();
+function hasHtmlUpdateListener(): boolean {
+  const vnodeProps = instance?.vnode.props;
+  if (!vnodeProps) return false;
+  return Boolean(vnodeProps["onUpdate-html"] || vnodeProps.onUpdateHtml);
+}
 
 const shellRef = ref<EditorShellExpose | null>(null);
 
@@ -58,5 +94,6 @@ defineExpose({
   getJSON: () => shellRef.value?.getJSON() ?? null,
   getHTML: () => shellRef.value?.getHTML() ?? "",
   getText: () => shellRef.value?.getText() ?? "",
+  getCharacterCount: () => shellRef.value?.getCharacterCount() ?? 0,
 } satisfies YanivEditorExpose);
 </script>

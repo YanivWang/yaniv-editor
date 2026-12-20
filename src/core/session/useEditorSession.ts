@@ -1,3 +1,4 @@
+import { getSchema, type JSONContent } from "@tiptap/core";
 import { Editor } from "@tiptap/vue-3";
 import {
   computed,
@@ -11,18 +12,34 @@ import {
 } from "vue";
 
 import { buildExtensions } from "@/capabilities/buildExtensions";
+import { assertNoIncompatibleAtomicNodes } from "@/capabilities/extraExtensionsGuard";
 import type { BuildExtensionsCtx } from "@/capabilities/types";
 import type { EditorPhase, EditorRuntimeProfile, EditorShellHost } from "@/core/runtime/types";
 import type { BlockMenuHost } from "@/core/shell/useBlockMenuHost";
 import type { TiptapLocale } from "@/locales/types";
 
 import { applyPhaseTransition } from "./applyPhaseTransition";
-import { ContentAdapter } from "./contentAdapter";
+import { ContentAdapter, parseStrictControlledContent } from "./contentAdapter";
+import { buildMergedViewEditorProps, type SafeHostEditorProps } from "./mergeSafeEditorProps";
+import { classifySessionError, type EditorSessionErrorDiagnostic } from "./sessionErrors";
 
-import type { PhaseChangeEvent, PhaseChangeHandler, PhaseChangeOff, SessionStatus } from "./types";
-import type { JSONContent } from "@tiptap/core";
+import type {
+  ContentFormat,
+  ContentSyncDiagnostic,
+  PhaseChangeEvent,
+  PhaseChangeHandler,
+  PhaseChangeOff,
+  SessionStatus,
+} from "./types";
+import type { Schema } from "@tiptap/pm/model";
 
 const EMPTY_DOC: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
+
+export interface AuthoritativeControlledSource {
+  active: boolean;
+  value: JSONContent | string | undefined;
+  format: ContentFormat;
+}
 
 export interface UseEditorSessionOptions {
   host: EditorShellHost;
@@ -36,8 +53,14 @@ export interface UseEditorSessionOptions {
   retryLocale?: () => Promise<void>;
   blockMenuHost: BlockMenuHost;
   buildCtx: () => Omit<BuildExtensionsCtx, "locale" | "gates" | "isEditable" | "blockMenuHost">;
-  editorProps?: Record<string, unknown>;
+  /** 兼容静态传入与响应式 getter 传入宿主安全 `editorProps` */
+  editorProps?: SafeHostEditorProps | Record<string, unknown>;
+  getEditorProps?: () => SafeHostEditorProps | Record<string, unknown> | undefined;
+  /** 受控模式下读取宿主当前最新权威内容源，避免关闭能力 gate 同时切换合法新 `:content` 时误拿旧快照报错死锁 */
+  getControlledSource?: () => AuthoritativeControlledSource;
   onReady?: (editor: Editor) => void;
+  onSessionError?: (diagnostic: EditorSessionErrorDiagnostic) => void;
+  onContentError?: (diagnostic: ContentSyncDiagnostic) => void;
 }
 
 export function useEditorSession(options: UseEditorSessionOptions) {
@@ -51,17 +74,30 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     blockMenuHost,
     buildCtx,
     editorProps,
+    getEditorProps,
+    getControlledSource,
     onReady,
+    onSessionError,
+    onContentError,
   } = options;
 
   const editor = shallowRef<Editor | null>(null);
   const status = ref<SessionStatus>("idle");
   const sessionError = ref<string | null>(null);
+  const sessionErrorDiagnostic = ref<EditorSessionErrorDiagnostic | null>(null);
   const isEditable = computed(() => profile.value.mode === "edit");
 
   let generation = 0;
   let disposed = false;
-  let contentSnapshot: JSONContent | string | null = null;
+  /**
+   * 两阶段持久化 `lastGoodSnapshot`（闭环 B6）：
+   * - 仅在拥有已就绪健康 `previousEditor` 时采样更新，或在新 `candidateEditor` 完整通过构造、内容适配、
+   *   `onReady` 与初始 `phase` 提交成功后才推进；
+   * - 任何构建期冲突（`extension-conflict`）、关闭 gate 原子节点不兼容（`content-incompatible`）或运行时异常
+   *   均保留此快照不被清空，确保宿主修正配置或点击 `retrySession()` 时 100% 无损恢复。
+   */
+  let lastGoodSnapshot: JSONContent | string | null = null;
+  let lastGoodSchema: Schema | null = null;
   let lastAppliedPhase: EditorPhase | null = null;
   let pendingPhase: EditorPhase | null = null;
 
@@ -95,31 +131,24 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     lastAppliedPhase = nextPhase;
   }
 
+  const resolveLiveEditorProps = () => getEditorProps?.() ?? editorProps;
+
   async function rebuild(): Promise<void> {
     if (!locale.value) return;
 
     const myGen = ++generation;
     status.value = "loading";
     sessionError.value = null;
+    sessionErrorDiagnostic.value = null;
 
-    /**
-     * 快照由 `rebuild()` 自己取，不能指望调用方先设好（不变量 44）。
-     * `if (previousEditor)` 而非无条件赋值：并发 rebuild 时后一次读到的已是 `null`，
-     * 此时要保留前一次存下的快照而不是覆盖成空。
-     */
     const previousEditor = editor.value;
-    if (previousEditor) {
-      // full 保留 JSON（属性更完整）；inline 用 HTML。
-      // 灌入新 schema 前由 ContentAdapter.prepareEditorContent 清洗未知节点。
-      contentSnapshot = host === "inline" ? previousEditor.getHTML() : previousEditor.getJSON();
+    if (previousEditor && !previousEditor.isDestroyed) {
+      lastGoodSnapshot = host === "inline" ? previousEditor.getHTML() : previousEditor.getJSON();
+      lastGoodSchema = previousEditor.state.schema;
     }
 
     editor.value = null;
 
-    /**
-     * 摘下来了就要销毁到底（不变量 44）：旧实例一旦离开 `editor.value`，
-     * 除本次 rebuild 再无人持有它——被取代时直接 `return` 会永久泄漏一个完整编辑器。
-     */
     let previousDestroyed = false;
     const destroyPrevious = (): void => {
       if (previousDestroyed) return;
@@ -130,37 +159,64 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     let candidateEditor: Editor | null = null;
 
     try {
-      // `nextTick()` 交出的是当次 flush 的 promise，这一轮里任何组件更新抛错都会让它
-      // reject；它曾在 try 之外，异常经 `void rebuild()` 逃逸，status 永久卡在
-      // "loading"（白屏骨架）。建不出来必须落到 "error" 这个确定终态（不变量 44）。
       await nextTick();
       destroyPrevious();
       if (disposed || myGen !== generation) return;
+
+      const userBuildCtx = buildCtx();
       const ctx: BuildExtensionsCtx = {
         locale: locale.value,
         gates: profile.value.gates,
         isEditable,
         blockMenuHost,
-        ...buildCtx(),
+        hostEditorProps: resolveLiveEditorProps,
+        ...userBuildCtx,
       };
 
       const extensions = await buildExtensions(host, ctx);
       if (disposed || myGen !== generation) return;
 
-      const initialContent = ContentAdapter.prepareEditorContent(
-        contentSnapshot ?? EMPTY_DOC,
-        extensions,
-      );
+      const nextSchema = getSchema(extensions);
+      const controlled = getControlledSource?.();
+      let seedContent: JSONContent | string = lastGoodSnapshot ?? EMPTY_DOC;
+
+      if (controlled?.active) {
+        const parsed = parseStrictControlledContent(
+          controlled.value,
+          controlled.format,
+          nextSchema,
+        );
+        if (parsed.ok) {
+          // 仅在运行期从已有会话迁移 Schema（`lastGoodSchema !== null`）时校验关闭能力 gate 的原子节点兼容性：
+          // 1) 首次冷启动挂载时由目标 Schema 自然过滤未开启标签（不会对外部脏 HTML 误报 `content-incompatible`）；
+          // 2) 运行期同步关闭 `image` gate 并将 `:content` 切换为合法纯文本时，直接放行不死锁；
+          // 3) 运行期关闭 `image` gate 但受控 `:content` 仍包含原本受支持的 `<img>` 时，精准抛出 `content-incompatible`。
+          if (
+            lastGoodSchema !== null &&
+            controlled.value !== "" &&
+            controlled.value !== undefined
+          ) {
+            assertNoIncompatibleAtomicNodes(controlled.value, lastGoodSchema, nextSchema);
+          }
+          seedContent = controlled.value === "" ? EMPTY_DOC : parsed.doc.toJSON();
+        } else {
+          onContentError?.(parsed.diagnostic);
+          if (lastGoodSnapshot !== null) {
+            assertNoIncompatibleAtomicNodes(lastGoodSnapshot, lastGoodSchema, nextSchema);
+          }
+        }
+      } else if (lastGoodSnapshot !== null) {
+        // 非受控模式下保护用户当前编辑快照中的无子原子节点不因关闭 gate 而静默蒸发
+        assertNoIncompatibleAtomicNodes(lastGoodSnapshot, lastGoodSchema, nextSchema);
+      }
+
+      const initialContent = ContentAdapter.prepareEditorContent(seedContent, extensions);
 
       candidateEditor = new Editor({
         editable: profile.value.mode === "edit",
         extensions,
         content: initialContent,
-        editorProps: editorProps ?? {
-          attributes: {
-            class: host === "inline" ? "inline-prose" : "document-editor-content",
-          },
-        },
+        editorProps: buildMergedViewEditorProps(host, resolveLiveEditorProps),
       });
 
       if (disposed || myGen !== generation) {
@@ -193,25 +249,27 @@ export function useEditorSession(options: UseEditorSessionOptions) {
         lastAppliedPhase = targetPhase;
       }
 
-      // 两阶段提交：仅在 Editor 构造、onReady 与初始 phase 全部成功后才消费快照并发布实例
-      contentSnapshot = null;
+      // 两阶段提交完成：仅在全部环节成功且代际仍有效后推进快照与 schema，并正式发布实例
+      lastGoodSnapshot = host === "inline" ? candidateEditor.getHTML() : candidateEditor.getJSON();
+      lastGoodSchema = candidateEditor.state.schema;
       editor.value = candidateEditor;
       candidateEditor = null;
       status.value = "ready";
     } catch (error) {
-      // 强制销毁尚未提交或初始化半途抛错的候选实例，防止孤儿 Editor 泄漏（G9）
+      // 强制销毁任何半成品候选实例，同时严格保留前一次健康的 `lastGoodSnapshot` 供重试恢复
       candidateEditor?.destroy();
       candidateEditor = null;
       if (disposed || myGen !== generation) return;
       console.error("[useEditorSession] rebuild failed:", error);
-      sessionError.value =
-        error instanceof Error
-          ? error.message
-          : (locale.value?.editor.sessionInitFailed ?? "Editor initialization failed");
+
+      const fallbackMsg = locale.value?.editor.sessionInitFailed ?? "Editor initialization failed";
+      const diagnostic = classifySessionError(error, fallbackMsg);
+      sessionError.value = diagnostic.message;
+      sessionErrorDiagnostic.value = diagnostic;
       status.value = "error";
       editor.value = null;
+      onSessionError?.(diagnostic);
     } finally {
-      // 兜住 `await nextTick()` 抛错这条路径——那时还没走到上面那次 destroy。
       destroyPrevious();
     }
   }
@@ -220,11 +278,10 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     if ((!locale.value || localeError?.value) && retryLocale) {
       status.value = "loading";
       sessionError.value = null;
+      sessionErrorDiagnostic.value = null;
       const beforeMessages = locale.value;
       void retryLocale().then(() => {
         if (disposed) return;
-        // 若 retryLocale 成功后 locale 引用已变，则 watch(locale) 已触发 rebuild；
-        // 若引用未变且无新的 localeError，则在此显式触发一次 rebuild
         if (!localeError?.value && locale.value && locale.value === beforeMessages) {
           void rebuild();
         }
@@ -266,10 +323,16 @@ export function useEditorSession(options: UseEditorSessionOptions) {
       localeError,
       (err) => {
         if (!err || disposed) return;
-        // 语言包加载失败时若尚未建立有效编辑器，显式转入 error 态暴露重试入口，杜绝永久停在 idle
         if (!editor.value) {
-          sessionError.value = err.message || "Failed to load editor locale";
+          const diagnostic: EditorSessionErrorDiagnostic = {
+            kind: "dependency-missing",
+            message: err.message || "Failed to load editor locale",
+            cause: err,
+          };
+          sessionError.value = diagnostic.message;
+          sessionErrorDiagnostic.value = diagnostic;
           status.value = "error";
+          onSessionError?.(diagnostic);
         }
       },
       { immediate: true },
@@ -280,7 +343,10 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     editor,
     status,
     sessionError,
+    sessionErrorDiagnostic,
     isEditable,
+    getGeneration: () => generation,
+    getLastGoodSnapshot: () => lastGoodSnapshot,
     onPhaseChange,
     requestPhaseTransition,
     retrySession,

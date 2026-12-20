@@ -1,24 +1,12 @@
 /**
- * Capability Registry — 能力定义的唯一真源。
+ * Capability Registry — 能力定义的唯一真源（闭环 H8、H10、H11、H12、L2）。
  *
- * ## 静态 vs 动态 import 的划分标准
- *
- * `extensions()` 允许返回 Promise，`buildExtensions` 会 await。据此：
- *
- * - **默认 preset（`basic`）已开启的能力**（core / image）走静态 import：它们必然被加载，
- *   拆成独立 chunk 只会多一次请求。
- * - **`basic` 默认关闭的能力**一律 `await import()`：table / video / outline / officePaste /
- *   searchReplace / formatPainter / math / ai / notionBlocks / dragHandle / slashCommand。
- *
- * 这样 `preset` 与 `features` 才真正决定**打包体积**，而不只是运行时是否注册。
- * 改动前所有能力都是静态 import，`preset="basic"` 的接入方仍会下载 DragHandle（1000+ 行）、
- * office-paste 流水线、search-replace 与全套 AI 扩展。
- *
- * 新增能力时：若它在 `basic` 下默认关闭，必须用动态 import。
+ * - 每个 `CapabilityDefinition` 显式声明 `hosts: ["full" | "inline"]` 与可选 `kind: "ui-only"`，
+ *   彻底移除靠 `id.startsWith("inline-")` 字符串前缀区分宿主的历史耦合；
+ * - Full `notion` 与 Inline 共享同一 `image` 与 `mention` 扩展工厂，杜绝重复注册或把其余 Notion 块带入 Inline；
+ * - `YanivPlaceholder` 与 `MaxLengthGuard` 在双宿主核心扩展中常驻并通过动态 getter 取值，
+ *   修改 `placeholder` 或 `maxLength` 零 Session 重建。
  */
-import { CharacterCount } from "@tiptap/extension-character-count";
-import { Subscript } from "@tiptap/extension-subscript";
-import { Superscript } from "@tiptap/extension-superscript";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TextStyle } from "@tiptap/extension-text-style";
@@ -26,39 +14,99 @@ import { Underline } from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
 
 import { FontSize } from "@/extensions/fontSize";
-import { LineHeight } from "@/extensions/lineHeight";
 import { createLinkExtension } from "@/extensions/linkExtension";
-import { ListShortcuts } from "@/extensions/listShortcuts";
-import { PasteImage } from "@/extensions/pasteImage";
-import { ResizableImage } from "@/extensions/resizableImage";
-import {
-  SafeColor,
-  SafeFontFamily,
-  SafeHighlight,
-  SafeTextAlign,
-} from "@/extensions/safeStyleExtensions";
+import { MaxLengthGuard } from "@/extensions/maxLengthGuard";
+import { SafeFontFamily, SafeTextAlign } from "@/extensions/safeStyleExtensions";
 import { YanivPlaceholder } from "@/extensions/yanivPlaceholder";
 import { resolveMessage } from "@/locales/resolveMessage";
 import { escapeHtml } from "@/utils/escapeHtml";
 import { AttributeStyleGuard } from "@/utils/styleValuePolicy";
 
 import type { BuildExtensionsCtx, CapabilityDefinition } from "./types";
+import type { AnyExtension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
-function resolveParagraphPlaceholder(ctx: BuildExtensionsCtx): string {
+function resolveDynamicPlaceholder(
+  ctx: BuildExtensionsCtx,
+  host: "full" | "inline",
+  node: ProseMirrorNode,
+): string {
+  const custom = ctx.placeholder ? ctx.placeholder() : ctx.inlinePlaceholder;
+  // 显式传空字符串 `""` 时禁用所有占位符装饰器（闭环 H12）
+  if (custom === "") return "";
+
+  if (node.type.name === "heading") {
+    if (host === "inline" && custom === undefined) return "";
+    return ctx.locale.placeholder.heading;
+  }
+  if (node.type.name === "codeBlock") {
+    if (host === "inline" && custom === undefined) return "";
+    return ctx.locale.placeholder.codeBlock;
+  }
+
+  if (typeof custom === "string" && custom.length > 0) {
+    return custom;
+  }
+
+  if (host === "inline") {
+    return "";
+  }
+
   return ctx.gates.slashCommand
     ? ctx.locale.placeholder.paragraphWithSlash
     : ctx.locale.placeholder.paragraph;
 }
 
+/** Full 与 Inline 共享的单一图片扩展异步工厂（按需加载，不污染最小 Inline 首屏静态闭包，闭环 H8、H10 & M2） */
+async function createSharedImageExtensions(ctx: BuildExtensionsCtx): Promise<AnyExtension[]> {
+  const [{ ResizableImage }, { PasteImage }] = await Promise.all([
+    import("@/extensions/resizableImage"),
+    import("@/extensions/pasteImage"),
+  ]);
+  return [
+    ResizableImage.configure({ inline: true, allowBase64: true, enableResize: true }),
+    PasteImage.configure({
+      getUploadImage: () => ctx.upload.image(),
+      getMaxImageBytes: () => ctx.upload.maxImageBytes?.(),
+      registerSessionBlobUrl: ctx.upload.registerSessionBlobUrl,
+      getIsEditable: () => ctx.isEditable.value,
+      getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
+      getOverlayPortal: () => ctx.overlayPortal?.() ?? null,
+    }),
+  ];
+}
+
+/** Full `notion` 与 Inline 共享的单一 `@` 提及扩展异步工厂（闭环 H8 & H9） */
+async function createSharedMentionExtensions(ctx: BuildExtensionsCtx): Promise<AnyExtension[]> {
+  const { Mention } = await import("@/extensions/mention");
+  return [Mention.configure({ getSuggestionItems: () => ctx.mentionItems() })];
+}
+
 export const CAPABILITIES: CapabilityDefinition[] = [
   {
     id: "core",
+    hosts: ["full"],
     tier: "core",
     order: 0,
     extensions: async (ctx) => {
-      const { codeBlockLowlightExtension } = await import("@/extensions/codeBlockLowlight");
-      const extensions = [
+      const [
+        { codeBlockLowlightExtension },
+        { CharacterCount },
+        { Subscript },
+        { Superscript },
+        { LineHeight },
+        { ListShortcuts },
+        { SafeColor, SafeHighlight },
+      ] = await Promise.all([
+        import("@/extensions/codeBlockLowlight"),
+        import("@tiptap/extension-character-count"),
+        import("@tiptap/extension-subscript"),
+        import("@tiptap/extension-superscript"),
+        import("@/extensions/lineHeight"),
+        import("@/extensions/listShortcuts"),
+        import("@/extensions/safeStyleExtensions"),
+      ]);
+      return [
         StarterKit.configure({
           heading: { levels: [1, 2, 3, 4, 5, 6] },
           link: false,
@@ -69,11 +117,8 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         codeBlockLowlightExtension,
         YanivPlaceholder.configure({
           includeChildren: true,
-          placeholder: ({ node }: { node: ProseMirrorNode }) => {
-            if (node.type.name === "heading") return ctx.locale.placeholder.heading;
-            if (node.type.name === "codeBlock") return ctx.locale.placeholder.codeBlock;
-            return resolveParagraphPlaceholder(ctx);
-          },
+          placeholder: ({ node }: { node: ProseMirrorNode }) =>
+            resolveDynamicPlaceholder(ctx, "full", node),
         }),
         SafeTextAlign.configure({ types: ["heading", "paragraph"] }),
         Underline,
@@ -89,26 +134,29 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         Superscript,
         LineHeight,
         CharacterCount,
+        MaxLengthGuard.configure({
+          getMaxLength: () => ctx.maxLength?.(),
+          onExceed: ctx.onMaxLengthExceed,
+        }),
         ListShortcuts,
         AttributeStyleGuard,
       ];
-      return extensions;
     },
   },
   {
     id: "image",
+    hosts: ["full", "inline"],
     tier: "content",
     order: 10,
     featureKey: "image",
     schemaSignature: () => "image",
     fullToolbarSlugs: ["image", "gallery"],
-    extensions: () => [
-      ResizableImage.configure({ inline: true, allowBase64: true, enableResize: true }),
-      PasteImage,
-    ],
+    inlineToolbarSlugs: ["image"],
+    extensions: (ctx) => createSharedImageExtensions(ctx),
   },
   {
     id: "table",
+    hosts: ["full"],
     tier: "content",
     order: 40,
     featureKey: "table",
@@ -131,6 +179,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "video",
+    hosts: ["full"],
     tier: "content",
     order: 50,
     featureKey: "video",
@@ -143,6 +192,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "outline",
+    hosts: ["full"],
     tier: "chromeCoupled",
     order: 60,
     featureKey: "outline",
@@ -172,6 +222,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "officePaste",
+    hosts: ["full"],
     tier: "content",
     order: 70,
     featureKey: "officePaste",
@@ -180,9 +231,6 @@ export const CAPABILITIES: CapabilityDefinition[] = [
       return [
         OfficePaste.configure({
           onPasteFromOfficeWithImages: ctx.officePaste.onPasteFromOfficeWithImages(),
-          // 占位段是**写进文档正文**的可见文案，必须跟随界面语言；扩展自带的默认值
-          // 是硬编码中文，而 YanivEditor 没有透传该选项的 prop，英文宿主此前只能拿到中文。
-          // 文案可被 `createI18n({ messages })` 覆盖，拼进 HTML 前先转义。
           imagePlaceholderHtml: `<span data-office-paste-image>${escapeHtml(
             ctx.locale.editor.officePasteImagePlaceholder,
           )}</span>`,
@@ -192,6 +240,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "searchReplace",
+    hosts: ["full"],
     tier: "auxiliary",
     order: 80,
     featureKey: "searchReplace",
@@ -203,6 +252,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "formatPainter",
+    hosts: ["full"],
     tier: "interaction",
     order: 90,
     featureKey: "formatPainter",
@@ -214,6 +264,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "math",
+    hosts: ["full"],
     tier: "content",
     order: 100,
     featureKey: "math",
@@ -226,15 +277,13 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "ai",
+    hosts: ["full"],
     tier: "content",
     order: 110,
     featureKey: "ai",
     schemaSignature: (profile) => (profile.gates.ai ? "ai" : ""),
     fullToolbarSlugs: ["ai"],
     extensions: async (ctx) => {
-      // 全部 getter 直透宿主 ai-config 原值，不填兜底：
-      // 兜底与 localStorage / .env 回退链由 client.ts 的 getAiConfig() 统一负责。
-      // 这里若给 provider 填默认值，getAiConfig() 会误判宿主已托管而跳过回退分支。
       const aiOpts = {
         getProvider: () => ctx.aiConfig()?.provider,
         getApiKey: () => ctx.aiConfig()?.apiKey,
@@ -246,8 +295,6 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         getDocumentContextLimit: () => ctx.aiConfig()?.documentContextLimit,
         getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
       };
-      // locale 由各扩展在发起 AI 会话时绑定（见 aiSuggestionManager.bindLocale 注释）：
-      // 在此处按构建顺序绑定会让同页多实例中后构建者覆盖前者的语言。
       const {
         AiHighlightMark,
         CustomAiExtension,
@@ -269,6 +316,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "notionBlocks",
+    hosts: ["full"],
     tier: "content",
     order: 115,
     featureKey: "slashCommand",
@@ -279,18 +327,15 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         { Callout },
         { Column, ColumnLayout },
         { Embed },
-        { Mention },
         { NotionMarkdownInput },
       ] = await Promise.all([
         import("@/extensions/toggle"),
         import("@/extensions/callout"),
         import("@/extensions/column"),
         import("@/extensions/embed"),
-        import("@/extensions/mention"),
         import("@/extensions/markdownInput/NotionMarkdownInput"),
       ]);
       return [
-        // aria-label 走实例 locale：扩展拿不到 Vue inject，同 DragHandle 的约定
         ToggleBlock.configure({
           getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
         }),
@@ -298,14 +343,23 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         Column,
         ColumnLayout,
         Embed,
-        // getter 而非数组：宿主换候选数据不该要求重建 session（同 upload / gallery 的约定）
-        Mention.configure({ getSuggestionItems: () => ctx.mentionItems() }),
         NotionMarkdownInput,
       ];
     },
   },
   {
+    id: "mention",
+    hosts: ["full", "inline"],
+    tier: "content",
+    order: 116,
+    featureKey: "slashCommand",
+    inlineToolbarSlugs: ["mention"],
+    schemaSignature: () => "mention",
+    extensions: (ctx) => createSharedMentionExtensions(ctx),
+  },
+  {
     id: "dragHandle",
+    hosts: ["full"],
     tier: "interaction",
     order: 200,
     featureKey: "dragHandle",
@@ -325,6 +379,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "slashCommand",
+    hosts: ["full"],
     tier: "interaction",
     order: 210,
     featureKey: "slashCommand",
@@ -342,9 +397,10 @@ export const CAPABILITIES: CapabilityDefinition[] = [
       ];
     },
   },
-  // ── Inline capabilities ──
+  // ── Inline 专属轻量分组与 ui-only 能力 ──
   {
     id: "inline-starter",
+    hosts: ["inline"],
     tier: "core",
     order: 0,
     inlineAlways: true,
@@ -359,11 +415,21 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           bold: g.textFormat ? {} : false,
           italic: g.textFormat ? {} : false,
           strike: g.textFormat ? {} : false,
-          undoRedo: g.undoRedo ? {} : false,
+          // 键盘 Mod-z / Mod-Shift-z 基础历史在可编辑评论框中始终可用（StarterKit 已内置 0 额外字节），
+          // `toolbar.undoRedo` 仅控制是否在工具栏渲染可见的撤销/重做按钮
+          undoRedo: {},
           link: false,
           underline: false,
           codeBlock: false,
           dropcursor: { width: 4, color: false },
+        }),
+        YanivPlaceholder.configure({
+          placeholder: ({ node }: { node: ProseMirrorNode }) =>
+            resolveDynamicPlaceholder(ctx, "inline", node),
+        }),
+        MaxLengthGuard.configure({
+          getMaxLength: () => ctx.maxLength?.(),
+          onExceed: ctx.onMaxLengthExceed,
         }),
         AttributeStyleGuard,
       ];
@@ -371,6 +437,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "inline-underline",
+    hosts: ["inline"],
     tier: "core",
     order: 5,
     inlineToolbarSlugs: ["textFormat"],
@@ -378,6 +445,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "inline-list",
+    hosts: ["inline"],
     tier: "core",
     order: 6,
     inlineToolbarSlugs: ["list"],
@@ -385,6 +453,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "inline-align",
+    hosts: ["inline"],
     tier: "core",
     order: 7,
     inlineToolbarSlugs: ["align"],
@@ -393,22 +462,25 @@ export const CAPABILITIES: CapabilityDefinition[] = [
   },
   {
     id: "inline-link",
+    hosts: ["inline"],
     tier: "content",
-    order: 10,
+    order: 11,
     inlineToolbarSlugs: ["link"],
     extensions: (ctx) => (ctx.gates.link ? [createLinkExtension()] : []),
   },
   {
     id: "inline-font",
+    hosts: ["inline"],
     tier: "content",
-    order: 11,
+    order: 12,
     inlineToolbarSlugs: ["font"],
     extensions: (ctx) => (ctx.gates.font ? [TextStyle, SafeFontFamily, FontSize] : []),
   },
   {
     id: "inline-codeBlock",
+    hosts: ["inline"],
     tier: "content",
-    order: 12,
+    order: 13,
     inlineToolbarSlugs: ["codeBlock"],
     extensions: async (ctx) => {
       if (!ctx.gates.codeBlock) return [];
@@ -417,21 +489,12 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     },
   },
   {
-    id: "inline-placeholder",
-    tier: "core",
-    order: 15,
-    extensions: (ctx) => {
-      const ph = ctx.inlinePlaceholder;
-      if (!ph) return [];
-      return [
-        YanivPlaceholder.configure({
-          placeholder: ({ node }: { node: ProseMirrorNode }) => {
-            if (node.type.name === "heading") return ctx.locale.placeholder.heading;
-            if (node.type.name === "codeBlock") return ctx.locale.placeholder.codeBlock;
-            return ph;
-          },
-        }),
-      ];
-    },
+    id: "inline-emoji",
+    hosts: ["inline"],
+    kind: "ui-only",
+    tier: "interaction",
+    order: 14,
+    inlineToolbarSlugs: ["emoji"],
+    extensions: () => [],
   },
 ];

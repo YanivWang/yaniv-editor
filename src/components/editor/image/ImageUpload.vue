@@ -37,7 +37,7 @@
       accept="image/*"
       multiple
       :aria-label="t('editor.localUploadImage')"
-      @select-file="handleLocalUpload"
+      @select-files="handleLocalBatchUpload"
     >
       <p class="ye-upload-dropzone__icon">
         <InboxOutlined />
@@ -64,14 +64,14 @@ import { useBatchUploadGate } from "@/composables/useBatchUploadGate";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
 import { useOverlayMountTarget } from "@/composables/useOverlayMount";
 import type { MenuItemConfig } from "@/configs/toolbarTypes";
-import { useYanivEditor } from "@/core/editorContext";
+import { useSessionBlobRegistryOptional, useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { InboxOutlined } from "@/shared/icons/InboxOutlined";
 import { LinkOutlined } from "@/shared/icons/LinkOutlined";
 import { PictureOutlined } from "@/shared/icons/PictureOutlined";
 import { UploadOutlined } from "@/shared/icons/UploadOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
-import { resolveMediaUrl } from "@/utils/mediaUpload";
+import { executeImageBatchUploadWorkflow } from "@/utils/imageUploadWorkflow";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
 
 import type { Editor } from "@tiptap/vue-3";
@@ -85,13 +85,17 @@ interface Props {
   editor?: Editor | null;
   /** 图片上传函数（可选） */
   uploadImage?: (file: File) => Promise<string>;
+  /** 单张图片字节上限（可选，默认 10 MB） */
+  maxImageSizeBytes?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   uploadImage: undefined,
+  maxImageSizeBytes: undefined,
 });
 
 const editor = useYanivEditor(() => props.editor);
+const registerSessionBlobUrl = useSessionBlobRegistryOptional();
 const runCommand = createCommandRunner(editor);
 
 // ===== 状态 =====
@@ -150,21 +154,22 @@ function applyImage() {
  *   并弹出「未配置上传处理器」提示。该地址只在当前页面会话内有效，刷新即失效，
  *   不适合持久化——生产集成必须传 `uploadImage`。
  */
-async function handleLocalUpload(file: File) {
+async function handleLocalBatchUpload(files: File[]) {
+  if (!files.length) return;
   localUploadGate.begin();
   try {
-    const url = await resolveMediaUrl({
-      file,
-      kind: "image",
+    const results = await executeImageBatchUploadWorkflow({
+      editor: editor.value,
+      files,
       upload: props.uploadImage,
+      maxBytes: props.maxImageSizeBytes,
       translate: t,
       overlayPortal: getOverlayContainer.value(),
+      registerSessionBlobUrl,
     });
-    runCommand((chain) => chain.insertContent({ type: "image", attrs: { src: url } }))();
-    localUploadGate.markSuccess();
-  } catch (e) {
-    console.error("[ImageUpload] Local upload failed:", e);
-    feedback.toast(t("messages.imageUploadFailed"), "error");
+    if (results.some((r) => r.ok || r.reason === "schema-missing")) {
+      localUploadGate.markSuccess();
+    }
   } finally {
     localUploadGate.end();
   }

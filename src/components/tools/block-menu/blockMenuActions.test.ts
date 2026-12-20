@@ -39,6 +39,10 @@ function insertContext(insertPos: number): BlockInsertContext {
   };
 }
 
+const TEST_MENTION_ITEMS = [
+  { id: "page-docs", label: "文档", href: "#docs", type: "page" as const },
+];
+
 const FULL_EXTENSIONS = [
   StarterKit,
   Callout,
@@ -46,7 +50,7 @@ const FULL_EXTENSIONS = [
   Column,
   ColumnLayout,
   Embed,
-  Mention,
+  Mention.configure({ getSuggestionItems: () => TEST_MENTION_ITEMS }),
   Video,
   TaskList,
   TaskItem,

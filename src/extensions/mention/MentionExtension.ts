@@ -1,5 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 
 import { normalizeSafeUrl } from "@/utils/safeUrl";
 import { createStyleAndAttrGuardPlugin } from "@/utils/styleValuePolicy";
@@ -28,43 +28,52 @@ declare module "@tiptap/core" {
   }
 }
 
-export const mentionPluginKey = new PluginKey("mention");
+export const mentionPluginKey = new PluginKey<MentionPluginState>("mention");
 
 export interface MentionOptions {
   /**
-   * 候选项数据源。
-   *
-   * 写成 getter 而非数组：候选数据（宿主的页面 / 人员列表）会在运行期变化，而
-   * `configure()` 是构建期一次性求值，直接存数组会让扩展闭包持有旧引用
-   * （同 `BuildExtensionsCtx` 的 stale-closure 约定）。
-   * 返回 `undefined` 或空数组时回退到内置占位数据 {@link DEFAULT_MENTION_ITEMS}。
-   *
-   * 消费方是 {@link resolveMentionItems}，内置的 `MentionSuggestionMenu` 与
-   * 块菜单的「页面链接」都经它取值。
+   * 候选项数据源（getter 模式，宿主运行期更换数组无需重建 Session）。
+   * 未传入或返回空数组时即视为当前无候选项（菜单展示本地化「无匹配结果」），
+   * **严禁回退至任何硬编码业务假数据**（闭环 H9）。
    */
   getSuggestionItems?: () => MentionItem[] | undefined;
-  /** 候选状态变化回调（查询词 / 是否激活），供自建菜单驱动显隐 */
+  /** 候选状态变化回调（查询词 / 是否激活），供外部自建菜单驱动显隐 */
   onSuggestionChange?: (query: string, active: boolean) => void;
 }
 
-interface MentionPluginState {
+export interface MentionPluginMeta {
+  deactivate?: boolean;
+  setIndex?: number;
+}
+
+export interface MentionPluginState {
   active: boolean;
   query: string;
   range: { from: number; to: number } | null;
+  selectedIndex: number;
+  /** 用户按 Escape 主动关闭当前 `@` token 的起始锚点；光标移出该 `@token` 或删改 `@` 后自动重置 */
+  dismissedAtPos: number | null;
 }
 
-/**
- * 内置候选项——**占位示例数据**，刻意不走 i18n：
- * 它既是菜单里的展示文案，也是插入文档后的节点 label（属于文档内容）。
- * 宿主接入真实数据请用 `YanivEditor` 的 `mention-items` prop（或直接
- * `Mention.configure({ getSuggestionItems })`），见 {@link MentionOptions.getSuggestionItems}。
- */
-const DEFAULT_MENTION_ITEMS: MentionItem[] = [
-  { id: "page-home", label: "首页", href: "#home", type: "page" },
-  { id: "page-docs", label: "文档", href: "#docs", type: "page" },
-  { id: "page-roadmap", label: "路线图", href: "#roadmap", type: "page" },
-  { id: "user-me", label: "我", href: "#me", type: "user" },
-];
+const INACTIVE_STATE: MentionPluginState = {
+  active: false,
+  query: "",
+  range: null,
+  selectedIndex: 0,
+  dismissedAtPos: null,
+};
+
+function isValidMentionTriggerRange(
+  state: EditorState,
+  range: { from: number; to: number } | null | undefined,
+): range is { from: number; to: number } {
+  if (!range) return false;
+  const maxPos = state.doc.content.size;
+  if (range.from < 0 || range.to > maxPos || range.from >= range.to) {
+    return false;
+  }
+  return state.doc.textBetween(range.from, Math.min(range.from + 1, maxPos)) === "@";
+}
 
 export const Mention = Node.create<MentionOptions>({
   name: "mention",
@@ -86,15 +95,6 @@ export const Mention = Node.create<MentionOptions>({
 
   addAttributes() {
     return {
-      /**
-       * `id` / `label` 一律以 `data-*` 输出，和同级的 `mentionType` 保持一致。
-       *
-       * 用默认的 renderHTML 会把它们原样写成 `id="..."` / `label="..."`：
-       * `id` 是 HTML **全局属性**，同一个页面被提及两次就产出重复的 DOM id，
-       * 且提及 id 由宿主数据决定，撞上宿主页面已有的 id 就会劫持 `getElementById`
-       * 与 `:target`；`label` 则根本不是 `span` 的合法属性。二者的值又与本节点
-       * `renderHTML` 里显式写的 `data-id` / `data-label` 完全重复，属于纯冗余。
-       */
       id: {
         default: null,
         parseHTML: (element) => element.getAttribute("data-id"),
@@ -134,8 +134,6 @@ export const Mention = Node.create<MentionOptions>({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    // data-id / data-label / href / data-mention-type 都由 addAttributes 渲染，
-    // 这里只补节点级的标识与样式类，避免同一属性存在两个来源。
     return [
       "span",
       mergeAttributes(HTMLAttributes, {
@@ -151,33 +149,35 @@ export const Mention = Node.create<MentionOptions>({
       insertMention:
         (item) =>
         ({ chain, state }) => {
-          const pluginState = mentionPluginKey.getState(state) as MentionPluginState | undefined;
+          const pluginState = mentionPluginKey.getState(state);
           const range = pluginState?.range;
-          if (!range) {
+          const nodePayload = {
+            type: this.name,
+            attrs: {
+              id: item.id,
+              label: item.label,
+              href: item.href ?? null,
+              mentionType: item.type ?? "page",
+            },
+          };
+
+          if (!isValidMentionTriggerRange(state, range)) {
             return chain()
-              .insertContent({
-                type: this.name,
-                attrs: {
-                  id: item.id,
-                  label: item.label,
-                  href: item.href ?? null,
-                  mentionType: item.type ?? "page",
-                },
+              .command(({ tr }) => {
+                tr.setMeta(mentionPluginKey, { deactivate: true } satisfies MentionPluginMeta);
+                return true;
               })
+              .insertContent(nodePayload)
               .run();
           }
 
           return chain()
-            .deleteRange(range)
-            .insertContent({
-              type: this.name,
-              attrs: {
-                id: item.id,
-                label: item.label,
-                href: item.href ?? null,
-                mentionType: item.type ?? "page",
-              },
+            .command(({ tr }) => {
+              tr.setMeta(mentionPluginKey, { deactivate: true } satisfies MentionPluginMeta);
+              return true;
             })
+            .deleteRange(range)
+            .insertContent(nodePayload)
             .insertContent(" ")
             .run();
         },
@@ -185,33 +185,47 @@ export const Mention = Node.create<MentionOptions>({
   },
 
   addProseMirrorPlugins() {
+    const editor = this.editor;
     const extensionOptions = this.options;
 
     return [
       createStyleAndAttrGuardPlugin({ nodes: ["mention"] }),
-      new Plugin({
+      new Plugin<MentionPluginState>({
         key: mentionPluginKey,
         state: {
           init(): MentionPluginState {
-            return { active: false, query: "", range: null };
+            return INACTIVE_STATE;
           },
           apply(tr, prev, _oldState, newState): MentionPluginState {
-            const meta = tr.getMeta(mentionPluginKey);
+            const meta = tr.getMeta(mentionPluginKey) as MentionPluginMeta | undefined;
             if (meta?.deactivate) {
-              return { active: false, query: "", range: null };
+              return {
+                active: false,
+                query: "",
+                range: null,
+                selectedIndex: 0,
+                dismissedAtPos: prev.range ? tr.mapping.map(prev.range.from, 1) : null,
+              };
             }
 
-            if (!tr.docChanged && !tr.selectionSet) return prev;
+            if (!newState.selection.empty) {
+              return prev.active || prev.dismissedAtPos !== null ? INACTIVE_STATE : prev;
+            }
 
-            const { selection } = newState;
-            if (!selection.empty) {
-              if (prev.active) return { active: false, query: "", range: null };
+            if (!tr.docChanged && !tr.selectionSet) {
+              if (typeof meta?.setIndex === "number" && prev.active) {
+                return {
+                  ...prev,
+                  selectedIndex: Math.max(0, Math.floor(meta.setIndex)),
+                };
+              }
               return prev;
             }
 
-            const { $from } = selection;
+            const { $from } = newState.selection;
+            const windowStart = Math.max(0, $from.parentOffset - 64);
             const textBefore = $from.parent.textBetween(
-              Math.max(0, $from.parentOffset - 40),
+              windowStart,
               $from.parentOffset,
               undefined,
               "\ufffc",
@@ -220,19 +234,155 @@ export const Mention = Node.create<MentionOptions>({
 
             if (match) {
               const query = match[1];
-              const from = $from.pos - query.length - 1;
-              const to = $from.pos;
-              return { active: true, query, range: { from, to } };
+              const atParentOffset = $from.parentOffset - query.length - 1;
+              // 防止滑动窗口左边界把紧邻非空白字符的邮箱/URL（如 `user@verylongdomain...`）伪装成段落行首 `^`
+              const hasValidBoundary =
+                atParentOffset === 0 ||
+                (atParentOffset > 0 &&
+                  /\s/.test(
+                    $from.parent.textBetween(
+                      atParentOffset - 1,
+                      atParentOffset,
+                      undefined,
+                      "\ufffc",
+                    ),
+                  ));
+
+              if (hasValidBoundary) {
+                const from = $from.pos - query.length - 1;
+                const to = $from.pos;
+
+                let mappedDismissed = prev.dismissedAtPos;
+                if (mappedDismissed !== null && tr.docChanged) {
+                  mappedDismissed = tr.mapping.map(mappedDismissed, 1);
+                }
+                // 若用户此前在该 `@` 锚点主动按了 Escape 且尚未离开该 `@token`，保持静默不死灰复燃
+                if (mappedDismissed !== null && mappedDismissed === from) {
+                  return {
+                    active: false,
+                    query: "",
+                    range: null,
+                    selectedIndex: 0,
+                    dismissedAtPos: mappedDismissed,
+                  };
+                }
+
+                const nextIndex = prev.active && prev.query === query ? prev.selectedIndex : 0;
+                return {
+                  active: true,
+                  query,
+                  range: { from, to },
+                  selectedIndex: nextIndex,
+                  dismissedAtPos: null,
+                };
+              }
             }
 
-            if (prev.active) return { active: false, query: "", range: null };
+            if (prev.active || prev.dismissedAtPos !== null) {
+              return INACTIVE_STATE;
+            }
             return prev;
+          },
+        },
+        props: {
+          handleKeyDown(view, event) {
+            if (!view.editable || !editor.isEditable) return false;
+            if (event.isComposing || event.keyCode === 229) return false;
+
+            const pluginState = mentionPluginKey.getState(view.state);
+            if (!pluginState?.active) return false;
+
+            const items = extensionOptions.getSuggestionItems?.() ?? [];
+            const suggestions = getMentionSuggestions(pluginState.query, items);
+            const count = suggestions.length;
+            const clampedIndex = count > 0 ? Math.min(pluginState.selectedIndex, count - 1) : 0;
+
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              if (count > 0) {
+                const nextIndex = (clampedIndex + 1) % count;
+                view.dispatch(
+                  view.state.tr.setMeta(mentionPluginKey, {
+                    setIndex: nextIndex,
+                  } satisfies MentionPluginMeta),
+                );
+              }
+              return true;
+            }
+
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              if (count > 0) {
+                const nextIndex = (clampedIndex - 1 + count) % count;
+                view.dispatch(
+                  view.state.tr.setMeta(mentionPluginKey, {
+                    setIndex: nextIndex,
+                  } satisfies MentionPluginMeta),
+                );
+              }
+              return true;
+            }
+
+            if (event.key === "Enter") {
+              if (count === 0) {
+                // 无匹配候选项时不拦截回车换行，同时关闭候选浮层
+                view.dispatch(
+                  view.state.tr.setMeta(mentionPluginKey, {
+                    deactivate: true,
+                  } satisfies MentionPluginMeta),
+                );
+                return false;
+              }
+              event.preventDefault();
+              const chosen = suggestions[clampedIndex];
+              if (chosen) {
+                editor.chain().focus().insertMention(chosen).run();
+              }
+              return true;
+            }
+
+            if (event.key === "Escape") {
+              event.preventDefault();
+              view.dispatch(
+                view.state.tr.setMeta(mentionPluginKey, {
+                  deactivate: true,
+                } satisfies MentionPluginMeta),
+              );
+              return true;
+            }
+
+            return false;
+          },
+          handleDOMEvents: {
+            blur(view, event) {
+              // 当触屏点击或辅助技术将焦点移入当前编辑器实例自身的提及候选菜单时，保留 active 与替换 range 不提前卸载
+              // （采用鸭子类型 nodeType 判定替代 instanceof Node，免疫 iframe / 跨 realm 原型不一致）
+              const related = (event as FocusEvent | undefined)
+                ?.relatedTarget as globalThis.Node | null;
+              if (related && typeof related.nodeType === "number") {
+                const editorRoot = view.dom.closest(".yaniv-editor");
+                const ownMenu = editorRoot?.querySelector('[data-yaniv-mention-menu="true"]');
+                if (ownMenu?.contains(related)) {
+                  return false;
+                }
+              }
+
+              const pluginState = mentionPluginKey.getState(view.state);
+              if (pluginState?.active) {
+                view.dispatch(
+                  view.state.tr.setMeta(mentionPluginKey, {
+                    deactivate: true,
+                  } satisfies MentionPluginMeta),
+                );
+              }
+              return false;
+            },
           },
         },
         view() {
           return {
             update(view) {
-              const state = mentionPluginKey.getState(view.state) as MentionPluginState | undefined;
+              const state = mentionPluginKey.getState(view.state);
               extensionOptions.onSuggestionChange?.(state?.query ?? "", state?.active ?? false);
             },
           };
@@ -243,22 +393,18 @@ export const Mention = Node.create<MentionOptions>({
 });
 
 /**
- * 取当前编辑器实际生效的候选项：宿主注入的优先，否则内置占位数据。
- *
- * 从 `extensionManager` 现取而不是缓存：`getSuggestionItems` 是 getter，
- * 宿主换数据后下一次打开菜单就该看到新列表。
+ * 读取当前编辑器实例实际生效的 `@` 提及候选项。
+ * 未配置或已销毁时严格返回空数组 `[]`（绝不回退任何硬编码假数据）。
  */
 export function resolveMentionItems(editor: Editor | null | undefined): MentionItem[] {
-  if (!editor || editor.isDestroyed) return DEFAULT_MENTION_ITEMS;
+  if (!editor || editor.isDestroyed) return [];
   const extension = editor.extensionManager.extensions.find((item) => item.name === "mention");
   const items = (extension?.options as MentionOptions | undefined)?.getSuggestionItems?.();
-  return items?.length ? items : DEFAULT_MENTION_ITEMS;
+  return Array.isArray(items) ? items : [];
 }
 
-export function getMentionSuggestions(
-  query: string,
-  items: MentionItem[] = DEFAULT_MENTION_ITEMS,
-): MentionItem[] {
+export function getMentionSuggestions(query: string, items: MentionItem[] = []): MentionItem[] {
+  if (!items.length) return [];
   const normalized = query.trim().toLowerCase();
   if (!normalized) return items;
   return items.filter((item) => item.label.toLowerCase().includes(normalized));

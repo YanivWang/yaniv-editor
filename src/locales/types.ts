@@ -52,6 +52,7 @@ export interface TiptapLocale {
     pages: string;
     resetZoom: string;
     total: string;
+    characterLimitAria: string;
   };
 
   placeholder: {
@@ -88,6 +89,7 @@ export interface TiptapLocale {
     aiNotConfigured: string;
     aiRequestFailed: string;
     aiDocumentContextTruncated: string;
+    maxLengthReached: string;
   };
 
   editor: {
@@ -140,6 +142,15 @@ export interface TiptapLocale {
     insertImage: string;
     insertTable: string;
     insertCodeBlock: string;
+    insertEmoji: string;
+    insertMention: string;
+    emoji: string;
+    emojiCategorySmileys: string;
+    emojiCategoryGestures: string;
+    emojiCategoryCelebration: string;
+    emojiCategoryNature: string;
+    emojiCategoryFood: string;
+    emojiCategoryObjects: string;
     image: string;
     link: string;
     editLink: string;

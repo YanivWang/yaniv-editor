@@ -151,8 +151,8 @@ function isSafeBlobUrl(cleaned: string): string | null {
     const parsed = new URL(cleaned);
     if (parsed.protocol !== "blob:") return null;
     const inner = cleaned.slice("blob:".length);
-    // 仅放行 Web 源（http/https）或浏览器沙箱/测试创建的 null 源 blob URL，拦截 blob:file:/// 等
-    if (!/^(?:https?:\/\/[^/\\]|null\/)/i.test(inner)) return null;
+    // 仅放行 Web 源（http/https）、浏览器沙箱 null 源或 Node 原生内存句柄 nodedata:<uuid>，拦截 blob:file:/// 等
+    if (!/^(?:https?:\/\/[^/\\]|null\/|nodedata:[\da-f-]+$)/i.test(inner)) return null;
     return parsed.href;
   } catch {
     return null;

@@ -1,9 +1,11 @@
 <template>
-  <teleport v-if="overlayPortal" :to="overlayPortal">
+  <teleport v-if="overlayPortal && overlayPortal.isConnected" :to="overlayPortal">
     <div
       v-if="isVisible"
       :id="popupId"
+      ref="menuEl"
       class="mention-suggestion-menu"
+      data-yaniv-mention-menu="true"
       role="listbox"
       :aria-label="t('slashCommand.mentionMenuLabel')"
       :class="appearanceClass"
@@ -18,11 +20,11 @@
         type="button"
         role="option"
         class="mention-suggestion-menu__item"
-        :class="{ 'is-active': index === selectedIndex }"
-        :aria-selected="index === selectedIndex"
+        :class="{ 'is-active': index === clampedSelectedIndex }"
+        :aria-selected="index === clampedSelectedIndex"
         @click="selectItem(item)"
-        @focus="selectedIndex = index"
-        @mouseenter="selectedIndex = index"
+        @focus="setActiveIndex(index)"
+        @mouseenter="setActiveIndex(index)"
       >
         <span class="mention-suggestion-menu__type">{{ item.type === "user" ? "@" : "#" }}</span>
         <span class="mention-suggestion-menu__label">{{ item.label }}</span>
@@ -35,7 +37,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+/**
+ * MentionSuggestionMenu — 实例级 `@` 提及候选浮层（闭环 H9）。
+ *
+ * 键盘事件（ArrowUp / ArrowDown / Enter / Escape）已 100% 收敛至所属编辑器实例的
+ * `MentionExtension` ProseMirror `handleKeyDown` 插件中（物理隔离多编辑器实例并过滤 IME 合成态），
+ * 本组件绝不向 `window` 绑定全局 `keydown` 监听器。
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { useVirtualFocusPopup } from "@/composables/useVirtualFocusPopup";
@@ -46,7 +55,9 @@ import {
   mentionPluginKey,
   resolveMentionItems,
   type MentionItem,
+  type MentionPluginMeta,
 } from "@/extensions/mention";
+import { resolveFloatingMenuPosition } from "@/utils/floatingMenuPosition";
 
 const t = useEditorT();
 const editor = useYanivEditor();
@@ -58,21 +69,27 @@ const appearanceClass = computed(() =>
 );
 const resolvedColorMode = computed(() => appearanceCtx?.resolvedMode.value ?? "light");
 
+const menuEl = ref<HTMLElement | null>(null);
 const isVisible = ref(false);
 const query = ref("");
-const selectedIndex = ref(0);
+const rawSelectedIndex = ref(0);
 const position = ref({ x: 0, y: 0 });
 
-// 候选数据取自扩展 options（宿主 `mention-items` prop → registry getter），未注入时回退内置占位项
 const suggestions = computed(() =>
   getMentionSuggestions(query.value, resolveMentionItems(editor.value)),
 );
 
-/** 虚拟焦点：焦点留在正文，用 aria-activedescendant 指向当前候选项 */
+const clampedSelectedIndex = computed(() => {
+  const len = suggestions.value.length;
+  if (len === 0) return 0;
+  return Math.min(Math.max(0, rawSelectedIndex.value), len - 1);
+});
+
+/** 虚拟焦点：焦点留在正文，用 aria-activedescendant 指向当前候选项（不变量 #18） */
 const popupId = `yaniv-mention-menu-${useId()}`;
 const optionId = (index: number) => `${popupId}-option-${index}`;
 const activeOptionId = computed(() =>
-  isVisible.value && suggestions.value.length ? optionId(selectedIndex.value) : null,
+  isVisible.value && suggestions.value.length ? optionId(clampedSelectedIndex.value) : null,
 );
 
 useVirtualFocusPopup({ editor, visible: isVisible, popupId, activeOptionId });
@@ -82,15 +99,89 @@ const menuStyle = computed(() => ({
   top: `${position.value.y}px`,
 }));
 
-function syncFromEditor() {
+function deactivateInPlugin(): void {
   const e = editor.value;
-  if (!e || !e.state.schema.nodes.mention) {
+  if (!e || e.isDestroyed) {
+    isVisible.value = false;
+    return;
+  }
+  const state = mentionPluginKey.getState(e.state);
+  if (state?.active) {
+    e.view.dispatch(
+      e.state.tr.setMeta(mentionPluginKey, { deactivate: true } satisfies MentionPluginMeta),
+    );
+  } else {
+    isVisible.value = false;
+  }
+}
+
+function setActiveIndex(index: number): void {
+  rawSelectedIndex.value = index;
+  const e = editor.value;
+  if (!e || e.isDestroyed) return;
+  const state = mentionPluginKey.getState(e.state);
+  if (state?.active && state.selectedIndex !== index) {
+    e.view.dispatch(
+      e.state.tr.setMeta(mentionPluginKey, { setIndex: index } satisfies MentionPluginMeta),
+    );
+  }
+}
+
+function updateMenuCoords(): void {
+  const e = editor.value;
+  if (!e || e.isDestroyed || !isVisible.value) return;
+
+  const { from } = e.state.selection;
+  const clampedPos = Math.max(0, Math.min(from, e.state.doc.content.size));
+  const coords = e.view.coordsAtPos(clampedPos);
+  const rawX = coords.left;
+  const rawY = coords.bottom + 8;
+
+  const el = menuEl.value;
+  if (el) {
+    const rect = el.getBoundingClientRect();
+    position.value = resolveFloatingMenuPosition({
+      x: rawX,
+      y: rawY,
+      menuWidth: rect.width || 220,
+      menuHeight: rect.height || 180,
+    });
+  } else {
+    position.value = resolveFloatingMenuPosition({
+      x: rawX,
+      y: rawY,
+      menuWidth: 220,
+      menuHeight: 180,
+    });
+    void nextTick(() => {
+      const mountedEl = menuEl.value;
+      if (!mountedEl || !isVisible.value) return;
+      const rect = mountedEl.getBoundingClientRect();
+      position.value = resolveFloatingMenuPosition({
+        x: rawX,
+        y: rawY,
+        menuWidth: rect.width || 220,
+        menuHeight: rect.height || 180,
+      });
+    });
+  }
+}
+
+function syncFromEditor(): void {
+  const e = editor.value;
+  if (!e || e.isDestroyed || !e.state.schema.nodes.mention) {
     isVisible.value = false;
     return;
   }
 
-  const state = mentionPluginKey.getState(e.state) as
-    { active: boolean; query: string } | undefined;
+  const state = mentionPluginKey.getState(e.state);
+  if (!e.isEditable) {
+    if (state?.active) {
+      deactivateInPlugin();
+    }
+    isVisible.value = false;
+    return;
+  }
 
   if (!state?.active) {
     isVisible.value = false;
@@ -98,73 +189,78 @@ function syncFromEditor() {
   }
 
   query.value = state.query;
-  selectedIndex.value = 0;
+  rawSelectedIndex.value = state.selectedIndex;
   isVisible.value = true;
-
-  const { from } = e.state.selection;
-  const coords = e.view.coordsAtPos(from);
-  position.value = {
-    x: coords.left,
-    y: coords.bottom + 8,
-  };
+  updateMenuCoords();
 }
 
-function selectItem(item: MentionItem) {
-  editor.value?.chain().focus().insertMention(item).run();
+function selectItem(item: MentionItem): void {
+  const e = editor.value;
+  if (!e || e.isDestroyed || !e.isEditable) return;
+  e.chain().focus().insertMention(item).run();
   isVisible.value = false;
 }
 
-function onKeyDown(event: KeyboardEvent) {
+function onDocumentPointerDown(event: PointerEvent): void {
   if (!isVisible.value) return;
-
-  if (event.key === "ArrowDown") {
-    event.preventDefault();
-    selectedIndex.value = (selectedIndex.value + 1) % Math.max(suggestions.value.length, 1);
-    return;
-  }
-
-  if (event.key === "ArrowUp") {
-    event.preventDefault();
-    selectedIndex.value =
-      (selectedIndex.value - 1 + Math.max(suggestions.value.length, 1)) %
-      Math.max(suggestions.value.length, 1);
-    return;
-  }
-
-  if (event.key === "Enter") {
-    event.preventDefault();
-    const item = suggestions.value[selectedIndex.value];
-    if (item) selectItem(item);
-    return;
-  }
-
-  if (event.key === "Escape") {
-    event.preventDefault();
-    isVisible.value = false;
-  }
+  const target = event.target as Node | null;
+  if (!target) return;
+  if (menuEl.value?.contains(target)) return;
+  const e = editor.value;
+  if (e && !e.isDestroyed && e.view.dom.contains(target)) return;
+  // 点击在当前编辑器与候选浮层外部（如工具栏按钮或页面空白处）时统一在状态机内 deactivate
+  deactivateInPlugin();
 }
 
-let offTransaction: (() => void) | undefined;
+watch(
+  isVisible,
+  (visible, _prev, onCleanup) => {
+    if (!visible || typeof window === "undefined") return;
+    const onViewportChange = () => updateMenuCoords();
+    window.addEventListener("scroll", onViewportChange, { capture: true, passive: true });
+    window.addEventListener("resize", onViewportChange, { passive: true });
+    onCleanup(() => {
+      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("resize", onViewportChange);
+    });
+  },
+  { flush: "post" },
+);
 
 watch(
   editor,
-  (e) => {
-    offTransaction?.();
-    if (!e) return;
-    const handler = () => syncFromEditor();
-    e.on("transaction", handler);
-    offTransaction = () => e.off("transaction", handler);
+  (e, _prev, onCleanup) => {
+    if (!e) {
+      isVisible.value = false;
+      return;
+    }
+    let lastKnownEditable = e.isEditable;
+    const handleTransaction = () => {
+      lastKnownEditable = e.isEditable;
+      syncFromEditor();
+    };
+    // `setEditable(false)` 不产生事务、只 emit `update`：仅在 `isEditable` 实际翻转时同步，杜绝每次按键双倍 `coordsAtPos` 回流（不变量 #37）
+    const handleEditableUpdate = () => {
+      if (e.isEditable === lastKnownEditable) return;
+      lastKnownEditable = e.isEditable;
+      syncFromEditor();
+    };
+    e.on("transaction", handleTransaction);
+    e.on("update", handleEditableUpdate);
+    onCleanup(() => {
+      e.off("transaction", handleTransaction);
+      e.off("update", handleEditableUpdate);
+    });
     syncFromEditor();
   },
   { immediate: true },
 );
 
 onMounted(() => {
-  window.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
 });
 
 onBeforeUnmount(() => {
-  offTransaction?.();
-  window.removeEventListener("keydown", onKeyDown, true);
+  document.removeEventListener("pointerdown", onDocumentPointerDown, true);
 });
 </script>

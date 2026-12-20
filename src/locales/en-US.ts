@@ -37,6 +37,7 @@ export const enUS: TiptapLocale = {
     pages: "Pages",
     resetZoom: "Reset Zoom",
     total: "Total",
+    characterLimitAria: "{count} of {max} characters",
   },
 
   placeholder: {
@@ -76,6 +77,7 @@ export const enUS: TiptapLocale = {
     aiRequestFailed: "AI request failed",
     aiDocumentContextTruncated:
       "Document is too long; only the first {kept} of {total} characters were sent as AI context.",
+    maxLengthReached: "Character limit reached ({max})",
   },
 
   editor: {
@@ -128,6 +130,15 @@ export const enUS: TiptapLocale = {
     insertImage: "Insert Image",
     insertTable: "Insert Table",
     insertCodeBlock: "Insert Code Block",
+    insertEmoji: "Insert Emoji",
+    insertMention: "Mention (@)",
+    emoji: "Emoji",
+    emojiCategorySmileys: "Smileys & Emotion",
+    emojiCategoryGestures: "People & Gestures",
+    emojiCategoryCelebration: "Celebration & Symbols",
+    emojiCategoryNature: "Animals & Nature",
+    emojiCategoryFood: "Food & Drink",
+    emojiCategoryObjects: "Objects & Office",
     image: "Image",
     link: "Link",
     editLink: "Edit Link",

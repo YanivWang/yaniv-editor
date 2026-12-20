@@ -201,18 +201,17 @@ describe("computeSessionKey", () => {
     );
   });
 
-  test("inline placeholder 和 extraExtensions 变化会产生不同 sessionKey", () => {
-    const placeholder = ref<string | undefined>(undefined);
+  test("inline extraExtensions 与稳定描述符 revision 变化产生不同 sessionKey，ui-only emoji 不改 sessionKey", () => {
     const extraExtensions = ref([Extension.create({ name: "runtimeExtensionA" })]);
+    const toolbar = ref<{ textFormat?: boolean; emoji?: boolean }>({ textFormat: true });
     let runtime!: ReturnType<typeof useEditorRuntime>;
     const app = createApp({
       setup() {
         runtime = useEditorRuntime({
           host: "inline",
           mode: ref("edit"),
-          toolbar: ref({ textFormat: true }),
+          toolbar,
           locale: ref("zh-CN"),
-          inlinePlaceholder: placeholder,
           extraExtensions,
         });
         return () => null;
@@ -223,12 +222,12 @@ describe("computeSessionKey", () => {
     try {
       const initialKey = runtime.sessionKey.value;
 
-      placeholder.value = "Type here";
-      expect(runtime.sessionKey.value).not.toBe(initialKey);
+      // 开启 ui-only 的 emoji 工具栏开关不改变 Schema，因此不改变 sessionKey（零重建）
+      toolbar.value = { textFormat: true, emoji: true };
+      expect(runtime.sessionKey.value).toBe(initialKey);
 
-      const withPlaceholderKey = runtime.sessionKey.value;
       extraExtensions.value = [Extension.create({ name: "runtimeExtensionB" })];
-      expect(runtime.sessionKey.value).not.toBe(withPlaceholderKey);
+      expect(runtime.sessionKey.value).not.toBe(initialKey);
     } finally {
       app.unmount();
     }
@@ -283,8 +282,11 @@ describe("resolveShowInlineToolbar", () => {
     ).toBe(false);
   });
 
-  test("任一 registry slug 为 true → 展示", () => {
+  test("任一 registry slug 为 true（包括 ui-only 的 emoji）→ 展示", () => {
     expect(resolveShowInlineToolbar({ link: true }, CAPABILITIES)).toBe(true);
+    expect(resolveShowInlineToolbar({ emoji: true }, CAPABILITIES)).toBe(true);
+    expect(resolveShowInlineToolbar({ mention: true }, CAPABILITIES)).toBe(true);
+    expect(resolveShowInlineToolbar({ image: true }, CAPABILITIES)).toBe(true);
   });
 });
 

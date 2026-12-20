@@ -36,6 +36,7 @@
         :upload-video="uploadVideoHandler"
         :gallery-images="galleryImagesProp"
         :custom-templates="customTemplatesProp"
+        :mention-items="DEMO_MENTION_ITEMS"
         :ai-config="aiConfigProp"
         :custom-appearance-vars="customAppearanceVarsProp"
       />
@@ -66,6 +67,7 @@ import {
   DEMO_CUSTOM_TEMPLATES,
   DEMO_GALLERY_IMAGES,
   DEMO_HOST_AI_CONFIG,
+  DEMO_MENTION_ITEMS,
   demoUploadImage,
   demoUploadVideo,
   type DemoIntegrationFlags,

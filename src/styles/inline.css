@@ -28,6 +28,8 @@
 @import "./task-list.css";
 @import "./placeholder.css";
 @import "./code-block.css";
+@import "./mention.css";
+@import "./image-toolbar.css";
 
 /* Inline content area typography and focus reset. */
 @import "./inline-content.css";
@@ -56,4 +58,18 @@
 .yaniv-inline-editor__content {
   min-height: 120px;
   padding: 12px 16px;
+}
+
+.yaniv-inline-editor__char-count {
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ye-text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.yaniv-inline-editor__char-count.is-limit-reached {
+  font-weight: 500;
+  color: var(--ye-danger);
 }

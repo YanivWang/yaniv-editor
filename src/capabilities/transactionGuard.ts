@@ -1,6 +1,6 @@
-import { Plugin } from "@tiptap/pm/state";
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 
-import type { Extension } from "@tiptap/core";
 import type { Ref } from "vue";
 
 /**
@@ -19,6 +19,33 @@ import type { Ref } from "vue";
  */
 export const BYPASS_GUARD_META = "yaniv:bypassGuard";
 
+export const readonlyTransactionGuardKey = new PluginKey("yanivReadonlyTransactionGuard");
+
+/**
+ * 双宿主（Full 全部 preset + Inline）无条件常驻的实例级只读事务守卫扩展：
+ * 确保 `mode="preview"` 只读态下，任何未经 `BYPASS_GUARD_META` 授权的编程命令（如 `insertContent`）
+ * 100% 被拦截，不依赖是否启用了某个 `interaction` 扩展或 `extraExtensions`。
+ */
+export function createReadonlyTransactionGuardExtension(
+  isEditable: Readonly<Ref<boolean>>,
+): Extension {
+  return Extension.create({
+    name: "readonlyTransactionGuard",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: readonlyTransactionGuardKey,
+          filterTransaction: (tr) => {
+            if (!tr.docChanged) return true;
+            if (tr.getMeta(BYPASS_GUARD_META) || tr.getMeta("__uniqueIDTransaction")) return true;
+            return isEditable.value;
+          },
+        }),
+      ];
+    },
+  });
+}
+
 export function withTransactionGuard(
   ext: Extension,
   isEditable: Readonly<Ref<boolean>>,
@@ -32,7 +59,7 @@ export function withTransactionGuard(
         new Plugin({
           filterTransaction: (tr) => {
             if (!tr.docChanged) return true;
-            if (tr.getMeta(BYPASS_GUARD_META)) return true;
+            if (tr.getMeta(BYPASS_GUARD_META) || tr.getMeta("__uniqueIDTransaction")) return true;
             return isEditable.value;
           },
         }),

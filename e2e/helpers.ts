@@ -62,12 +62,15 @@ export async function readBubbleZIndex(page: Page): Promise<number> {
 
 /** 选中编辑器内指定文本，触发 floating / bubble menu */
 export async function selectEditorText(page: Page, text: string) {
-  const target = page.locator(".ProseMirror").getByText(text, { exact: false }).first();
+  const prose = page.locator(".ProseMirror").first();
+  const target = prose.getByText(text, { exact: false }).first();
   await expect(target).toBeVisible();
+  // 等待首轮门控浮层异步组件挂载稳定后再建立选区，避免 6 worker 并发高负载下早于 BubbleMenu 挂载完成选区
+  await page.waitForTimeout(150);
+  await prose.focus();
   await target.click();
-  // Playwright selectText 会建立真实用户选区，ProseMirror 能收到
   await target.selectText();
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(300);
 }
 
 /**

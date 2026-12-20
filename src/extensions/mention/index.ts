@@ -5,5 +5,7 @@ export {
   resolveMentionItems,
   type MentionItem,
   type MentionOptions,
+  type MentionPluginMeta,
+  type MentionPluginState,
   type MentionType,
 } from "./MentionExtension";

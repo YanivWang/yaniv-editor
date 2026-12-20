@@ -44,6 +44,7 @@ const props = withDefaults(defineProps<YeUploadDropzoneProps>(), {
 
 const emit = defineEmits<{
   selectFile: [file: File];
+  selectFiles: [files: File[]];
 }>();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -59,6 +60,7 @@ function emitFiles(fileList: FileList | null | undefined) {
   const files = Array.from(fileList);
   if (!files.length) return;
   const selected = props.multiple ? files : [files[0]];
+  emit("selectFiles", selected);
   for (const file of selected) {
     emit("selectFile", file);
   }

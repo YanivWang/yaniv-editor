@@ -3,6 +3,7 @@
     v-if="chrome.showHeader && editor"
     :config="toolbarConfig"
     :upload-image="uploadImage"
+    :max-image-size-bytes="maxImageSizeBytes"
     :upload-video="uploadVideo"
     :gallery-images="galleryImages"
     :custom-templates="customTemplates"
@@ -27,6 +28,7 @@
     v-if="chrome.showBlockPicker && editor"
     :features="profile.gates"
     :upload-image="uploadImage"
+    :max-image-size-bytes="maxImageSizeBytes"
     :upload-video="uploadVideo"
   />
 </template>
@@ -74,6 +76,7 @@ const BlockPickerMenu = defineGatedAsyncComponent("BlockPickerMenu", () =>
 defineProps<{
   chrome: FullChromePolicy;
   uploadImage?: MediaUploadHandler;
+  maxImageSizeBytes?: number;
   uploadVideo?: MediaUploadHandler;
   galleryImages?: GalleryImage[];
   customTemplates?: TemplateItem[];

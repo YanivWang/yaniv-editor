@@ -207,14 +207,11 @@ function deleteImage() {
   gap: 4px;
   align-items: center;
   padding: 8px;
-  background: #fff;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-
-  [data-color-mode="dark"] & {
-    background: #1f1f1f;
-  }
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-bubble-shadow);
 }
 
 .image-menu-group {
@@ -236,24 +233,16 @@ function deleteImage() {
   width: 32px;
   height: 32px;
   padding: 0;
-  color: #333;
+  color: inherit;
   cursor: pointer;
   background: transparent;
   border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
-
-  [data-color-mode="dark"] & {
-    color: #f0f0f0;
-  }
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
 }
 
 .image-menu-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-
-  [data-color-mode="dark"] & {
-    background: #303030;
-  }
+  background: var(--ye-bg-hover);
 }
 
 .image-menu-btn:disabled {
@@ -262,28 +251,15 @@ function deleteImage() {
 }
 
 .image-menu-btn.active {
-  color: #1677ff;
-  background: #e6f4ff;
-
-  [data-color-mode="dark"] & {
-    color: #4fc3f7;
-    background: #15395b;
-  }
+  color: var(--ye-primary);
+  background: var(--ye-primary-light);
 }
 
 .image-menu-btn--danger {
-  color: #ff4d4f;
-
-  [data-color-mode="dark"] & {
-    color: #ff7875;
-  }
+  color: var(--ye-danger);
 }
 
-.image-menu-btn--danger:hover {
-  background: #fff1f0;
-
-  [data-color-mode="dark"] & {
-    background: #3a1a1a;
-  }
+.image-menu-btn--danger:hover:not(:disabled) {
+  background: var(--ye-danger-bg);
 }
 </style>

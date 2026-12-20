@@ -313,16 +313,20 @@
   transition: border-color var(--ye-transition-fast);
 }
 
-.ye-input-wrap:hover:not(.is-disabled) {
+.ye-input-wrap:hover:not(.is-disabled),
+.ye-textarea:hover:not(:disabled),
+.ye-select-trigger:hover:not(:disabled) {
   border-color: var(--ye-border-hover);
 }
 
-.ye-input-wrap:focus-within:not(.is-disabled) {
+.ye-input-wrap:focus-within:not(.is-disabled),
+.ye-textarea:focus:not(:disabled) {
   border-color: var(--ye-primary);
   box-shadow: 0 0 0 2px var(--ye-primary-light);
 }
 
-.ye-input-wrap.is-disabled {
+.ye-input-wrap.is-disabled,
+.ye-textarea:disabled {
   cursor: not-allowed;
   background: var(--ye-bg-secondary);
   opacity: 0.65;
@@ -397,21 +401,6 @@
   transition: border-color var(--ye-transition-fast);
 }
 
-.ye-textarea:hover:not(:disabled) {
-  border-color: var(--ye-border-hover);
-}
-
-.ye-textarea:focus:not(:disabled) {
-  border-color: var(--ye-primary);
-  box-shadow: 0 0 0 2px var(--ye-primary-light);
-}
-
-.ye-textarea:disabled {
-  cursor: not-allowed;
-  background: var(--ye-bg-secondary);
-  opacity: 0.65;
-}
-
 /* ========== YeSelect ========== */
 .ye-select-trigger {
   box-sizing: border-box;
@@ -436,10 +425,6 @@
   transition:
     border-color var(--ye-transition-fast),
     background-color var(--ye-transition-fast);
-}
-
-.ye-select-trigger:hover:not(:disabled) {
-  border-color: var(--ye-border-hover);
 }
 
 .ye-select-trigger:focus-visible {
@@ -472,23 +457,29 @@
   color: var(--ye-text-secondary);
 }
 
-.ye-select-content {
+.ye-select-content,
+.ye-dropdown-content {
   z-index: var(--ye-z-dropdown, 1070);
   box-sizing: border-box;
-  min-width: var(--reka-select-trigger-width, 140px);
-  max-height: 300px;
   padding: 4px;
   overflow-y: auto;
   font-family: var(--ye-font-family);
   font-size: 13px;
   color: var(--ye-text);
+  outline: none;
   background: var(--ye-bubble-bg);
   border: 1px solid var(--ye-border);
   border-radius: var(--ye-radius-md);
   box-shadow: var(--ye-toolbar-dropdown-shadow);
 }
 
-.ye-select-item {
+.ye-select-content {
+  min-width: var(--reka-select-trigger-width, 140px);
+  max-height: 300px;
+}
+
+.ye-select-item,
+.ye-dropdown-item {
   position: relative;
   display: flex;
   gap: 8px;
@@ -504,17 +495,20 @@
   border-radius: var(--ye-radius-sm);
 }
 
-.ye-select-item[data-highlighted] {
+.ye-select-item[data-highlighted],
+.ye-dropdown-item[data-highlighted]:not([data-disabled]) {
   background: var(--ye-bg-hover);
 }
 
-.ye-select-item[data-state="checked"] {
+.ye-select-item[data-state="checked"],
+.ye-dropdown-item.is-selected {
   font-weight: 500;
   color: var(--ye-primary);
   background: var(--ye-primary-light);
 }
 
-.ye-select-item[data-disabled] {
+.ye-select-item[data-disabled],
+.ye-dropdown-item[data-disabled] {
   pointer-events: none;
   opacity: 0.45;
 }
@@ -594,105 +588,6 @@
   line-height: 1;
 }
 
-/* ========== YeSwitch ========== */
-.ye-switch-root {
-  position: relative;
-  box-sizing: border-box;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  width: 36px;
-  height: 20px;
-  padding: 2px;
-  appearance: none;
-  cursor: pointer;
-  background: var(--ye-border-hover);
-  border: none;
-  border-radius: 999px;
-  transition: background-color var(--ye-transition-normal);
-}
-
-.ye-switch-root[data-state="checked"] {
-  background: var(--ye-primary);
-}
-
-.ye-switch-root:focus-visible {
-  outline: 2px solid var(--ye-primary);
-  outline-offset: 2px;
-}
-
-.ye-switch-root:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.ye-switch-thumb {
-  display: block;
-  width: 16px;
-  height: 16px;
-  pointer-events: none;
-  background: #ffffff;
-  border-radius: 50%;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
-  transition: transform var(--ye-transition-normal);
-}
-
-.ye-switch-thumb[data-state="checked"] {
-  background: var(--ye-primary-foreground);
-  transform: translateX(16px);
-}
-
-/* ========== YeSegmented ========== */
-.ye-segmented {
-  display: inline-flex;
-  gap: 2px;
-  align-items: center;
-  padding: 2px;
-  background: var(--ye-bg-secondary);
-  border: 1px solid var(--ye-border);
-  border-radius: var(--ye-radius-sm);
-}
-
-.ye-segmented__item {
-  height: 26px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--ye-text-secondary);
-  white-space: nowrap;
-  appearance: none;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: calc(var(--ye-radius-sm) - 1px);
-  transition:
-    background-color var(--ye-transition-fast),
-    color var(--ye-transition-fast),
-    box-shadow var(--ye-transition-fast);
-}
-
-.ye-segmented__item:hover:not(:disabled) {
-  color: var(--ye-text);
-}
-
-.ye-segmented__item.is-active {
-  color: var(--ye-text);
-  background: var(--ye-bg);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
-}
-
-.ye-segmented__item:focus-visible {
-  outline: 2px solid var(--ye-primary);
-  outline-offset: -1px;
-}
-
-.ye-segmented__item:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
 /* ========== YeUploadDropzone ========== */
 .ye-upload-dropzone {
   box-sizing: border-box;
@@ -760,50 +655,8 @@
 
 /* ========== DropdownMenu (reka-ui DropdownMenuContent / Item / Sub) ========== */
 .ye-dropdown-content {
-  z-index: var(--ye-z-dropdown, 1070);
-  box-sizing: border-box;
   min-width: 160px;
   max-height: 360px;
-  padding: 4px;
-  overflow-y: auto;
-  font-family: var(--ye-font-family);
-  font-size: 13px;
-  color: var(--ye-text);
-  background: var(--ye-bubble-bg);
-  border: 1px solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-toolbar-dropdown-shadow);
-}
-
-.ye-dropdown-content:focus {
-  outline: none;
-}
-
-.ye-dropdown-item {
-  position: relative;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ye-text);
-  cursor: pointer;
-  user-select: none;
-  outline: none;
-  border-radius: var(--ye-radius-sm);
-  transition: background-color var(--ye-transition-fast);
-}
-
-.ye-dropdown-item[data-highlighted]:not([data-disabled]) {
-  background: var(--ye-bg-hover);
-}
-
-.ye-dropdown-item.is-selected {
-  font-weight: 500;
-  color: var(--ye-primary);
-  background: var(--ye-primary-light);
 }
 
 .ye-dropdown-item.is-selected[data-highlighted]:not([data-disabled]) {
@@ -817,11 +670,6 @@
 .ye-dropdown-item.is-danger[data-highlighted]:not([data-disabled]) {
   color: var(--ye-danger);
   background: var(--ye-danger-bg);
-}
-
-.ye-dropdown-item[data-disabled] {
-  pointer-events: none;
-  opacity: 0.45;
 }
 
 .ye-dropdown-separator {

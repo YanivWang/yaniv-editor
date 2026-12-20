@@ -33,6 +33,18 @@ const EDITOR_ROOT_KEY: InjectionKey<Ref<HTMLElement | null>> = Symbol("yanivEdit
 const OVERLAY_PORTAL_KEY: InjectionKey<Ref<HTMLElement | null>> = Symbol(
   "yanivEditorOverlayPortal",
 );
+const SESSION_BLOB_REGISTRY_KEY: InjectionKey<(blobUrl: string) => void> = Symbol(
+  "yanivSessionBlobRegistry",
+);
+
+/** 在 EditorShell 根挂载会话级预览 `blob:` URL 登记器，组件卸载时统一 revoke */
+export function provideSessionBlobRegistry(register: (blobUrl: string) => void): void {
+  provide(SESSION_BLOB_REGISTRY_KEY, register);
+}
+
+export function useSessionBlobRegistryOptional(): ((blobUrl: string) => void) | null {
+  return inject(SESSION_BLOB_REGISTRY_KEY, null);
+}
 
 /** 在 EditorShell 根挂载 editor 实例后调用 */
 export function provideYanivEditor(editor: Ref<VueEditor | null>): void {
