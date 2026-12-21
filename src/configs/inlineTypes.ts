@@ -7,7 +7,7 @@ import type {
 } from "@/capabilities/extraExtensionsGuard";
 import type { ToolbarToolsConfig } from "@/components/tools/header-nav/toolbarConfig";
 import type { EditorAppearance, EditorColorMode, ShadcnColorFormat } from "@/configs/editorConfig";
-import type { MediaUploadHandler } from "@/core/editorTypes";
+import type { MarkdownPasteConfig, MediaUploadHandler } from "@/core/editorTypes";
 import type { SafeHostEditorProps } from "@/core/session/mergeSafeEditorProps";
 import type { ContentSyncDiagnostic, EditorSessionErrorDiagnostic } from "@/core/session/types";
 import type { MaxLengthExceedPayload } from "@/extensions/maxLengthGuard";
@@ -21,6 +21,7 @@ export type {
   EditorSessionErrorDiagnostic,
   ExtraExtensionDescriptor,
   ExtraExtensionEntry,
+  MarkdownPasteConfig,
   MaxLengthExceedPayload,
   SafeHostEditorProps,
 };
@@ -82,6 +83,10 @@ export interface YanivInlineEditorProps {
    * 浮层 z-index 基准值，映射为编辑器根节点上的 `--ye-z-base`，默认 1000。
    */
   zIndexBase?: number;
+  /**
+   * 剪贴板 Markdown 自动识别与粘贴策略（`false` 或 `{ autoDetect: false }` 关闭自动识别；动态更新零 Session 重建）。
+   */
+  markdownPaste?: boolean | MarkdownPasteConfig;
 }
 
 export interface YanivInlineEditorExpose {

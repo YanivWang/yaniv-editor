@@ -66,6 +66,7 @@ const props = withDefaults(defineProps<YanivEditorProps>(), {
   initialContent: "<p>开始编辑你的文档...</p>",
   content: undefined,
   contentFormat: "json",
+  markdownPaste: undefined,
 });
 
 useYanivAiConfig(() => props);

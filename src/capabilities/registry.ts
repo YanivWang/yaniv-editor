@@ -246,6 +246,21 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     },
   },
   {
+    id: "markdownPaste",
+    hosts: ["full", "inline"],
+    tier: "content",
+    order: 75,
+    inlineAlways: true,
+    extensions: async (ctx) => {
+      const { MarkdownPaste } = await import("@/extensions/markdownPaste");
+      return [
+        MarkdownPaste.configure({
+          getConfig: () => ctx.markdownPaste?.(),
+        }),
+      ];
+    },
+  },
+  {
     id: "searchReplace",
     hosts: ["full"],
     tier: "auxiliary",

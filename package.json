@@ -55,6 +55,16 @@
         "default": "./dist/content.cjs"
       }
     },
+    "./markdown": {
+      "import": {
+        "types": "./dist/markdown.d.ts",
+        "default": "./dist/markdown.esm.js"
+      },
+      "require": {
+        "types": "./dist/markdown.d.cts",
+        "default": "./dist/markdown.cjs"
+      }
+    },
     "./style.css": "./dist/style.css",
     "./inline.css": "./dist/inline.css",
     "./content.css": "./dist/content.css",

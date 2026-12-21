@@ -59,6 +59,9 @@ export interface UseEditorKernelOptions<TChrome extends ResolvedChromePolicy> {
   customAppearanceVars: ComputedRef<Record<string, string> | undefined>;
   placeholder: ComputedRef<string | undefined>;
   maxLength: ComputedRef<number | undefined>;
+  markdownPaste?: ComputedRef<
+    boolean | import("@/core/editorTypes").MarkdownPasteConfig | undefined
+  >;
   hostEditorProps: ComputedRef<SafeHostEditorProps | Record<string, unknown> | undefined>;
   initialContent: ComputedRef<JSONContent | string | undefined>;
   content: ComputedRef<JSONContent | string | undefined>;
@@ -176,6 +179,7 @@ export function useEditorKernel<TChrome extends ResolvedChromePolicy>(
     buildCtx: () => ({
       placeholder: () => options.placeholder.value,
       maxLength: () => options.maxLength.value,
+      markdownPaste: () => options.markdownPaste?.value,
       onMaxLengthExceed: options.onMaxLengthExceed,
       overlayPortal: () => overlayPortalRef.value,
       ...options.buildHostExtensionsCtx({ registerSessionBlobUrl }),

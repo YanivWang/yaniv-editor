@@ -201,6 +201,49 @@ function selectItem(item: BlockMenuItemDef) {
   if (!e || !mode.value) return;
 
   const blockId = item.id;
+  if (blockId === "pasteMarkdown") {
+    const currentMode = mode.value;
+    const context = insertContext.value;
+
+    if (currentMode === "slash") {
+      const pluginState = slashCommandKey.getState(e.state) as SlashCommandState | undefined;
+      const slashRange = pluginState?.range ? { ...pluginState.range } : null;
+      const insertPos = slashRange?.from ?? e.state.selection.from;
+      if (slashRange) {
+        e.chain().focus().deleteRange(slashRange).run();
+      }
+      hide();
+      if (typeof e.commands.pasteAsMarkdown === "function") {
+        e.commands.pasteAsMarkdown(undefined, { insertAt: insertPos });
+      } else {
+        void import("@/markdown/index").then(({ pasteClipboardAsMarkdown }) =>
+          pasteClipboardAsMarkdown(e, undefined, { insertAt: insertPos }),
+        );
+      }
+      return;
+    }
+
+    const releaseBookmark = context?.retainInsertBookmark?.();
+    hide();
+    void import("@/markdown/index")
+      .then(async ({ insertMarkdown }) => {
+        if (!context || typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+        const text = await navigator.clipboard.readText().catch(() => "");
+        if (!text) return;
+        const livePos = context.resolveInsertPos ? context.resolveInsertPos() : context.insertPos;
+        if (livePos === null) return;
+        if (typeof e.commands.insertMarkdown === "function") {
+          e.commands.insertMarkdown(text, { insertAt: livePos });
+        } else {
+          insertMarkdown(e, text, { insertAt: livePos });
+        }
+      })
+      .finally(() => {
+        releaseBookmark?.();
+      });
+    return;
+  }
+
   if (blockId === "embed") {
     const currentMode = mode.value;
     const context = insertContext.value;

@@ -226,6 +226,7 @@ export const enUS: TiptapLocale = {
     officePasteImageBatchHint:
       "Merged {count} paste notifications containing local images in this session.",
     officePasteImagePlaceholder: "[Image will be carried in by the document HTML]",
+    pasteAsMarkdown: "Paste as Markdown",
 
     enterValidLink: "Please enter a valid link URL",
 
@@ -361,6 +362,8 @@ export const enUS: TiptapLocale = {
     mathDesc: "Insert a block math formula",
     horizontalRule: "Divider",
     horizontalRuleDesc: "Insert a horizontal divider",
+    pasteMarkdown: "Paste as Markdown",
+    pasteMarkdownDesc: "Read Markdown source from clipboard and insert as rich blocks",
   },
 
   aiSettings: {

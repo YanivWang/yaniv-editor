@@ -18,6 +18,7 @@ export default defineConfig({
       "@yanivjs/yaniv-editor/inline": resolve(__dirname, "src/inline.ts"),
       "@yanivjs/yaniv-editor/ai": resolve(__dirname, "src/ai.ts"),
       "@yanivjs/yaniv-editor/content": resolve(__dirname, "src/content.ts"),
+      "@yanivjs/yaniv-editor/markdown": resolve(__dirname, "src/markdown.ts"),
       "@yanivjs/yaniv-editor": resolve(__dirname, "src/index.ts"),
     },
   },

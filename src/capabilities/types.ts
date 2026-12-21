@@ -2,6 +2,7 @@ import type { ExtraExtensionEntry } from "@/capabilities/extraExtensionsGuard";
 import type {
   FeatureConfig,
   GalleryImage,
+  MarkdownPasteConfig,
   MediaUploadHandler,
   YanivEditorAiConfig,
 } from "@/core/editorTypes";
@@ -46,6 +47,8 @@ export interface BaseBuildExtensionsCtx {
   overlayPortal?: () => HTMLElement | null;
   /** 宿主安全 `editorProps` 动态 getter（由队尾 `HostEditorPropsBridge` 后置委托，免 Session 重建） */
   hostEditorProps?: () => SafeHostEditorProps | Record<string, unknown> | undefined;
+  /** 剪贴板 Markdown 粘贴动态策略 getter（免 Session 重建） */
+  markdownPaste?: () => boolean | MarkdownPasteConfig | undefined;
   /** 兼容旧调用方的静态 inlinePlaceholder（已被动态 `placeholder()` 取代，保留可选兼容签名） */
   inlinePlaceholder?: string;
   extraExtensions?: ReadonlyArray<ExtraExtensionEntry>;

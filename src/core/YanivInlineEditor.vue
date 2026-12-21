@@ -46,6 +46,7 @@ import type { Editor } from "@tiptap/vue-3";
 const props = withDefaults(defineProps<YanivInlineEditorProps>(), {
   content: undefined,
   showCharacterCount: undefined,
+  markdownPaste: undefined,
   mode: "edit",
   locale: "zh-CN",
   colorMode: "light",

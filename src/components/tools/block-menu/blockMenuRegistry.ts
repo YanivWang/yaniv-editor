@@ -185,6 +185,14 @@ const BLOCK_MENU_ITEMS: BlockMenuItemSource[] = [
     icon: MinusOutlined,
     keywords: ["divider", "hr", "horizontal", "rule", "分割线", "水平线"],
   },
+  {
+    id: "pasteMarkdown",
+    group: "advanced",
+    titleKey: "pasteMarkdown",
+    descKey: "pasteMarkdownDesc",
+    icon: FileTextOutlined,
+    keywords: ["markdown", "md", "paste", "粘贴", "粘贴为 markdown"],
+  },
 ];
 
 const GROUP_ORDER: BlockMenuGroupId[] = ["basicBlocks", "lists", "notionBlocks", "advanced"];

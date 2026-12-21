@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
+      "@yanivjs/yaniv-editor/markdown": resolve(__dirname, "src/markdown.ts"),
     },
   },
   test: {

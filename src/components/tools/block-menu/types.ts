@@ -19,7 +19,8 @@ export type BlockMenuItemId =
   | "callout"
   | "columnLayout"
   | "embed"
-  | "mention";
+  | "mention"
+  | "pasteMarkdown";
 
 export type BlockMenuGroupId = "basicBlocks" | "lists" | "advanced" | "notionBlocks";
 

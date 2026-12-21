@@ -1917,6 +1917,11 @@ src/shared/
     凡处于 `transform: scale()` 缩放工作区内的绝对定位控件（`DragHandleExtension`、`CodeBlockLanguageBadge`）及位移交互（`ResizableImage` Pointer Events + `setPointerCapture`）必须统一经 `src/utils/zoomCoordinates.ts` 执行视口视觉坐标 ↔ 局部布局坐标逆变换；所有 `position: fixed` 浮层定位必须经 `src/utils/floatingMenuPosition.ts` 兼容 `visualViewport` 与 transformed 外层包含块。
     `DragHandleExtension` 打开块菜单或 `+` 插入选择器时必须在实例 Plugin State（`dragHandleKey`）中锁定目标书签并随每笔 `tr.mapping` 实时映射及执行 `node.eq(initialNode)` 身份复核（目标被覆盖、整文档替换或删除时立即关闭浮层，严禁闭包持有过期静态整数偏移）；隐藏态手柄必须保持 `tabindex="-1"`、`aria-hidden="true"` 与 `visibility: hidden` 退出 Tab 序，动态原生块菜单严禁嵌套 `<button>` 并须提供完整 WAI-ARIA Menu 键盘状态机；所有 `rAF`、`setTimeout` 与 `ResizeObserver` 句柄必须在销毁时按具体 ID 显式释放（护栏：`src/extensions/asyncHandleLeakGuard.test.ts`、`e2e/zoom-and-handle-governance.spec.ts`）。
 
+76. **同构双向 Markdown AST 转换引擎、`allowDangerousHtml: false` 安全沙箱与多源剪贴板优先级路由契约** —
+    公开子入口 `@yanivjs/yaniv-editor/markdown`（`src/markdown/`）提供零 DOM 依赖、ESM/CJS 同构双向转换管线（`parseMarkdownToDoc` / `parseMarkdownToSlice` / `serializeDocToMarkdown`）与多源剪贴板路由（`classifyClipboardForMarkdown` / `MarkdownPaste`）。
+    安全与 Schema 硬约束：① 强制 `allowDangerousHtml: false`，原始 HTML 标签一律按纯文本保留，写出严禁回退吐出原始 HTML；② 顶层块级公式 `$$...$$` 必须包裹进 `paragraph` 生成 `math({ latex, block: true })`，严禁将 `inline: true` 的 `MathExtension` 直接作为 `doc` 顶层块节点插入；③ 图片与媒体 URL 统一经静态安全白名单 `normalizeSafeMediaUrl(..., { surface: "static" })` 校验（拒绝 `blob:`、`javascript:`、`data:image/svg+xml`），`profile: "ai-strict"` 下强制剥离一切自动加载媒体；④ 未注入受权 `mentionResolver` 时严禁从普通 `@handle` 文本伪造 `Mention` 节点与用户 ID；⑤ 所有不可逆样式/结构展平（合并带底色表格、Toggle、分栏、Video/Embed、纯视觉 Marks）必须返回结构化 `warnings` 诊断。
+    剪贴板优先级与历史封口：`MarkdownPaste`（`priority: 90`）必须严格礼让 `data-pm-slice`、媒体文件、`OfficePaste`（`1000`）、`PasteImage`（`100`）、`codeBlock`/行内 `code` 上下文、`Cmd/Ctrl+Shift+V` 纯文本粘贴以及真实网页渲染语义富文本 HTML（仅在纯 `text/plain` 或代码编辑器语法高亮包装壳命中高置信度 Markdown 评分时自动转换，支持 `markdownPaste` prop 免重建动态开关与显式 `insertMarkdown` / `pasteAsMarkdown` 命令）；所有 Markdown 插入必须硬校验 `isEditable` 并前后以 `closeHistory` 封口单事务提交，保证 1 次 `Undo` 完整回退（护栏：`src/markdown/markdownEngine.test.ts`、`src/markdown/clipboardRouting.test.ts`、`scripts/check-dist-entries.mjs`、`e2e/markdown-engine.spec.ts`）。
+
 ---
 
 ## CSS 分层

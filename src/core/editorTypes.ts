@@ -15,6 +15,7 @@ import type {
   EditorSessionErrorDiagnostic,
   EditorSessionErrorKind,
 } from "@/core/session/types";
+import type { MarkdownPasteConfig } from "@/extensions/markdownPaste";
 import type { MaxLengthExceedPayload } from "@/extensions/maxLengthGuard";
 import type { MentionItem, MentionType } from "@/extensions/mention";
 import type { AiProvider, AiStorageMode } from "@/features/ai/config/types";
@@ -29,6 +30,7 @@ export type {
   EditorSessionErrorKind,
   ExtraExtensionDescriptor,
   ExtraExtensionEntry,
+  MarkdownPasteConfig,
   MaxLengthExceedPayload,
   MentionItem,
   MentionType,
@@ -169,6 +171,10 @@ export interface YanivEditorProps {
    * 集成方注入的 AI 配置；传入后完全托管（忽略 localStorage 与 .env），默认隐藏「AI 设置」
    */
   aiConfig?: YanivEditorAiConfig;
+  /**
+   * 剪贴板 Markdown 自动识别与粘贴策略（`false` 或 `{ autoDetect: false }` 关闭自动识别，显式命令与快捷键仍可用；动态更新零 Session 重建）。
+   */
+  markdownPaste?: boolean | MarkdownPasteConfig;
 }
 
 /**

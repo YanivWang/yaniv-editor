@@ -21,6 +21,7 @@ export const LIB_ENTRIES = {
     { name: "inline", subpath: "./inline", src: "src/inline.ts" },
     { name: "ai", subpath: "./ai", src: "src/ai.ts" },
     { name: "content", subpath: "./content", src: "src/content.ts" },
+    { name: "markdown", subpath: "./markdown", src: "src/markdown.ts" },
   ],
   css: [
     {
@@ -223,6 +224,7 @@ function removeCssEntryDeclarationsPlugin(): Plugin {
  */
 const AI_DECLARE_MODULE_MARKER_RE =
   /\b(?:aiHighlight|continueWriting|customAi|polish|summarize|translation)\s*:/;
+const MARKDOWN_DECLARE_MODULE_MARKER_RE = /\bmarkdownPaste\s*:/;
 
 function sortAmbientModuleBlocksPlugin(): Plugin {
   return {
@@ -267,7 +269,9 @@ function sortAmbientModuleBlocksPlugin(): Plugin {
 
         const keptBlocks = blocks.filter((block) => {
           const isAiBlock = AI_DECLARE_MODULE_MARKER_RE.test(block);
-          return entry === "ai" ? isAiBlock : !isAiBlock;
+          if (entry === "ai") return isAiBlock;
+          if (entry === "markdown") return MARKDOWN_DECLARE_MODULE_MARKER_RE.test(block);
+          return !isAiBlock;
         });
 
         const sorted = [...keptBlocks].sort();

@@ -2,6 +2,9 @@
  * Office / WPS 剪贴 HTML 辅助（思路参考 Umo Editor office-paste）
  */
 import { TAG_INNARDS } from "@/utils/htmlTagPattern";
+import { isOfficeHtml } from "@/utils/isOfficeHtml";
+
+export { isOfficeHtml };
 
 export function parseRomanNumber(roman: string): number {
   const r = roman.toUpperCase();
@@ -88,26 +91,6 @@ export function parseCssDeclarations(cssText: string): Record<string, string> {
 
 export function parseStyleAttribute(el: Element): Record<string, string> {
   return parseCssDeclarations(el.getAttribute("style") || "");
-}
-
-export function isOfficeHtml(html: string): boolean {
-  if (!html) return false;
-  const n = html.toLowerCase();
-  const hasMsOfficeSignature =
-    (n.includes("microsoft-com") && n.includes("office")) ||
-    n.includes("urn:schemas-microsoft-com:office") ||
-    n.includes("class=mso") ||
-    n.includes('class="mso') ||
-    n.includes("mso-") ||
-    n.includes("w:worddocument");
-
-  const hasWpsSignature =
-    n.includes("wps office") ||
-    n.includes("kingsoft") ||
-    n.includes("xmlns:wps") ||
-    n.includes('name="generator" content="wps');
-
-  return hasMsOfficeSignature || hasWpsSignature;
 }
 
 export function hasImageInPastePayload(files: File[], html: string): boolean {

@@ -237,6 +237,7 @@ export interface TiptapLocale {
     officePasteImageBatchHint: string;
     /** 写进文档正文的图片占位文案（会被转义后包进 `<span data-office-paste-image>`） */
     officePasteImagePlaceholder: string;
+    pasteAsMarkdown: string;
 
     enterValidLink: string;
 
@@ -381,6 +382,8 @@ export interface TiptapLocale {
     mathDesc: string;
     horizontalRule: string;
     horizontalRuleDesc: string;
+    pasteMarkdown: string;
+    pasteMarkdownDesc: string;
   };
 
   aiSettings: {

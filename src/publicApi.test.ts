@@ -5,6 +5,8 @@ import * as contentEntry from "@/content";
 import * as mainEntry from "@/index";
 import * as inlineEntry from "@/inline";
 
+import * as markdownEntry from "@yanivjs/yaniv-editor/markdown";
+
 /**
  * 公开 API 表面锁。
  *
@@ -181,6 +183,30 @@ describe("公开 API 表面", () => {
         "sanitizeYanivHtml",
         "stripUrlControlsAndTrim",
         "toPortableHtml",
+      ]
+    `);
+  });
+
+  it("双向 Markdown 与剪贴板路由入口 @yanivjs/yaniv-editor/markdown", () => {
+    expect(runtimeExports(markdownEntry)).toMatchInlineSnapshot(`
+      [
+        "CALLOUT_ALERT_TO_ATTRS",
+        "DEFAULT_MARKDOWN_SCHEMA",
+        "MarkdownPaste",
+        "buildAtomicMarkdownInsertTransaction",
+        "classifyClipboardForMarkdown",
+        "classifyClipboardHtml",
+        "computeMarkdownConfidenceScore",
+        "createDefaultMarkdownSchema",
+        "insertMarkdown",
+        "markdownPastePluginKey",
+        "parseInlineMarkdown",
+        "parseMarkdownToDoc",
+        "parseMarkdownToMdast",
+        "parseMarkdownToSlice",
+        "pasteClipboardAsMarkdown",
+        "serializeDocToMarkdown",
+        "splitGfmTableRow",
       ]
     `);
   });

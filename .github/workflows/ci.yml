@@ -106,11 +106,11 @@ jobs:
 
       - name: Assert type declarations are actually bundled
         # check-dist-entries.mjs 已通过真实 tsc（Node16 / NodeNext / Bundler，skipLibCheck: false）
-        # 编译消费探针；此处额外对全部 4 个入口 × 2 种声明文件做转发空壳快检
+        # 编译消费探针；此处额外对全部 5 个入口 × 2 种声明文件做转发空壳快检
         run: |
           set -euo pipefail
-          for f in dist/index.d.ts dist/inline.d.ts dist/ai.d.ts dist/content.d.ts \
-                   dist/index.d.cts dist/inline.d.cts dist/ai.d.cts dist/content.d.cts; do
+          for f in dist/index.d.ts dist/inline.d.ts dist/ai.d.ts dist/content.d.ts dist/markdown.d.ts \
+                   dist/index.d.cts dist/inline.d.cts dist/ai.d.cts dist/content.d.cts dist/markdown.d.cts; do
             size=$(wc -c < "$f")
             echo "${f}: ${size}B"
             if grep -qE "^export \* from '\./src/" "$f"; then
@@ -155,6 +155,26 @@ jobs:
           budget dist/style.css                             19000 "style.css"
           budget dist/inline.css                            10500 "inline.css"
           budget dist/content.css                            8500 "content.css"
+          node -e '
+            const fs = require("fs"), path = require("path"), zlib = require("zlib");
+            const visit = (abs, seen = new Set()) => {
+              if (seen.has(abs) || !fs.existsSync(abs)) return seen;
+              seen.add(abs);
+              for (const m of fs.readFileSync(abs, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*)["'\''](\.[^"'\'']+)["'\'']/g)) {
+                const next = path.resolve(path.dirname(abs), m[1]);
+                if (fs.existsSync(next)) visit(next, seen);
+              }
+              return seen;
+            };
+            let total = 0;
+            const closure = visit(path.resolve("dist/markdown.esm.js"));
+            for (const f of closure) total += zlib.gzipSync(fs.readFileSync(f)).byteLength;
+            console.log(`markdown 完整静态闭包 (${closure.size} ESM chunks): ${total}B (预算 26000B)`);
+            if (total > 26000) {
+              console.error(`::error::markdown 完整静态闭包 gzip ${total}B 超出预算 26000B`);
+              process.exit(1);
+            }
+          '
 
       - name: Assert gated capabilities are code-split out of the startup chunks
         # preset/features 必须真正决定打包体积，而不只是运行时是否注册（check-dist-entries.mjs 已做 ESM+CJS 递归闭包校验，此处做快速复验）

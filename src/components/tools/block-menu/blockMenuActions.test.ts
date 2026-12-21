@@ -224,10 +224,11 @@ describe("blockId 分类判定", () => {
     expect(isMediaBlockId("paragraph")).toBe(false);
   });
 
-  it("isAsyncBlockId 覆盖媒体与嵌入", () => {
+  it("isAsyncBlockId 覆盖媒体、嵌入与剪贴板 Markdown 粘贴", () => {
     expect(isAsyncBlockId("image")).toBe(true);
     expect(isAsyncBlockId("video")).toBe(true);
     expect(isAsyncBlockId("embed")).toBe(true);
+    expect(isAsyncBlockId("pasteMarkdown")).toBe(true);
     expect(isAsyncBlockId("callout")).toBe(false);
   });
 });

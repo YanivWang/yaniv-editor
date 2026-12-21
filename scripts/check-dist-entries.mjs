@@ -186,6 +186,7 @@ function verifyStaticStartupClosureAndCodeSplit() {
   const GATED_MARKERS = [
     'new PluginKey("dragHandle")',
     'new PluginKey("slashCommand")',
+    'new PluginKey("markdownPaste")',
     "yanivSearchReplace",
     "chat/completions",
   ];
@@ -416,6 +417,113 @@ async function verifyContentIsomorphicZeroKernel() {
   }
 }
 
+async function verifyMarkdownIsomorphic() {
+  const savedGlobals = {
+    DOMParser: globalThis.DOMParser,
+    window: globalThis.window,
+    document: globalThis.document,
+  };
+  try {
+    delete globalThis.DOMParser;
+    delete globalThis.window;
+    delete globalThis.document;
+
+    const esmMod = await import(pathToFileURL(resolve(root, "dist/markdown.esm.js")).href);
+    const cjsMod = require(resolve(root, "dist/markdown.cjs"));
+
+    const sampleMd = [
+      "# 标题与公式",
+      "",
+      "> [!NOTE]",
+      "> 这是提示段落，含 **加粗** 与行内公式 $a^2 + b^2 = c^2$ 以及价格 $100 and $200。",
+      "",
+      "$$",
+      "E = mc^2",
+      "$$",
+      "",
+      "| 列 A | 列 B |",
+      "| :--- | :---: |",
+      "| 数据 1 | 数据 2 |",
+      "",
+      "- [x] 已完成任务",
+      "- [ ] 待办任务",
+    ].join("\n");
+
+    const esmParsed = esmMod.parseMarkdownToDoc(sampleMd);
+    const cjsParsed = cjsMod.parseMarkdownToDoc(sampleMd);
+    const esmOut = esmMod.serializeDocToMarkdown(esmParsed.doc);
+    const cjsOut = cjsMod.serializeDocToMarkdown(cjsParsed.doc);
+
+    const mathPara = esmParsed.json.content?.find(
+      (n) =>
+        n.type === "paragraph" &&
+        n.content?.[0]?.type === "math" &&
+        n.content[0].attrs?.block === true,
+    );
+
+    if (
+      JSON.stringify(esmParsed.json) !== JSON.stringify(cjsParsed.json) ||
+      esmOut.markdown !== cjsOut.markdown
+    ) {
+      fail("markdown 同构探针：ESM 与 CJS 解析/序列化输出不一致");
+    } else if (!mathPara) {
+      fail("markdown 同构探针：顶层块级 $$...$$ 未包裹为 paragraph > math({ block: true })");
+    } else if (esmParsed.warnings.length > 0 || esmOut.warnings.length > 0) {
+      fail(
+        `markdown 同构探针：无损子集意外产生告警: ${JSON.stringify([...esmParsed.warnings, ...esmOut.warnings])}`,
+      );
+    } else {
+      pass(
+        "markdown 同构探针：无 DOM 纯 Node 22 下 ESM / CJS 双向往返一致且严守 inline math 包装契约",
+      );
+    }
+
+    // 安全红队载荷校验：allowDangerousHtml: false + 静态媒体白名单 + @mention 零伪造 + ai-strict 零媒体
+    const hostileMd = [
+      "<script>alert(1)</script>",
+      "",
+      "![svg](data:image/svg+xml;base64,PHN2Zz4=)",
+      "",
+      "![blob](blob:https://example.com/uuid)",
+      "",
+      "[bad](javascript:alert(1)) @alice",
+    ].join("\n");
+
+    const hostileRes = esmMod.parseMarkdownToDoc(hostileMd);
+    const hostileJsonStr = JSON.stringify(hostileRes.json);
+    const strictRes = esmMod.parseMarkdownToDoc(
+      "![ok](https://example.com/a.png) [link](https://example.com)",
+      {
+        profile: "ai-strict",
+      },
+    );
+
+    if (
+      hostileJsonStr.includes('"type":"image"') ||
+      hostileJsonStr.includes('"type":"mention"') ||
+      hostileJsonStr.includes("javascript:") ||
+      !hostileJsonStr.includes("<script>alert(1)</script>") ||
+      !hostileRes.warnings.some((w) => w.code === "UNSAFE_MEDIA_URL_REJECTED") ||
+      !hostileRes.warnings.some((w) => w.code === "UNSAFE_LINK_URL_STRIPPED")
+    ) {
+      fail(`markdown 安全探针：危险载荷或伪造 Mention 未被正确拦截: ${hostileJsonStr}`);
+    } else if (
+      JSON.stringify(strictRes.json).includes('"type":"image"') ||
+      !strictRes.warnings.some((w) => w.code === "STRICT_MEDIA_STRIPPED")
+    ) {
+      fail("markdown 安全探针：ai-strict 未剥离外部图片媒体");
+    } else {
+      pass(
+        "markdown 安全探针：allowDangerousHtml:false、静态媒体白名单、@mention 零伪造与 ai-strict 零媒体全部通过",
+      );
+    }
+  } finally {
+    if (savedGlobals.DOMParser !== undefined) globalThis.DOMParser = savedGlobals.DOMParser;
+    if (savedGlobals.window !== undefined) globalThis.window = savedGlobals.window;
+    if (savedGlobals.document !== undefined) globalThis.document = savedGlobals.document;
+  }
+}
+
 function stagePublishedPackageInto(nmDir) {
   const pkgTarget = join(nmDir, "@yanivjs/yaniv-editor");
   mkdirSync(pkgTarget, { recursive: true });
@@ -515,13 +623,17 @@ function verifyRealTypeScriptConsumers() {
         'import { YanivInlineEditor, DEFAULT_INLINE_TOOLBAR, type InlineToolbarConfig } from "@yanivjs/yaniv-editor/inline";',
         'import { createAiClient, AI_PROVIDERS } from "@yanivjs/yaniv-editor/ai";',
         'import { sanitizeYanivHtml, normalizeSafeUrlForSink, type UrlSink } from "@yanivjs/yaniv-editor/content";',
+        'import { parseMarkdownToDoc, serializeDocToMarkdown, classifyClipboardForMarkdown, type ParseMarkdownResult } from "@yanivjs/yaniv-editor/markdown";',
         "",
         'const profile: EditorRuntimeProfile = resolveEditorProfile({ preset: "basic" });',
         "const toolbar: InlineToolbarConfig = { ...DEFAULT_INLINE_TOOLBAR };",
         'const sink: UrlSink = "a:href";',
         'const safe = normalizeSafeUrlForSink("https://example.com", sink);',
         'const html: string = sanitizeYanivHtml("<p>probe</p>");',
-        "void [YanivEditor, YanivInlineEditor, createAiClient, AI_PROVIDERS, profile, toolbar, safe, html];",
+        'const mdParsed: ParseMarkdownResult = parseMarkdownToDoc("# Hello");',
+        "const mdOut = serializeDocToMarkdown(mdParsed.doc);",
+        'const route = classifyClipboardForMarkdown({ plainText: "# Hello\\n\\n- item" });',
+        "void [YanivEditor, YanivInlineEditor, createAiClient, AI_PROVIDERS, profile, toolbar, safe, html, mdOut, route];",
         "",
       ].join("\n"),
     );
@@ -533,12 +645,14 @@ function verifyRealTypeScriptConsumers() {
         'import inlinePkg = require("@yanivjs/yaniv-editor/inline");',
         'import aiPkg = require("@yanivjs/yaniv-editor/ai");',
         'import contentPkg = require("@yanivjs/yaniv-editor/content");',
+        'import mdPkg = require("@yanivjs/yaniv-editor/markdown");',
         "",
         'const profile = mainPkg.resolveEditorProfile({ preset: "basic" });',
         "const toolbar = inlinePkg.DEFAULT_INLINE_TOOLBAR;",
         "const providers = aiPkg.AI_PROVIDERS;",
         'const clean: string = contentPkg.sanitizeYanivHtml("<p>cjs</p>");',
-        "void [profile, toolbar, providers, clean];",
+        'const mdRes = mdPkg.parseMarkdownToDoc("# CJS");',
+        "void [profile, toolbar, providers, clean, mdRes];",
         "",
       ].join("\n"),
     );
@@ -655,6 +769,7 @@ async function main() {
   }
 
   await verifyContentIsomorphicZeroKernel();
+  await verifyMarkdownIsomorphic();
   verifyStaticStartupClosureAndCodeSplit();
   verifyRealTypeScriptConsumers();
   verifyGzipBudgets();
@@ -719,6 +834,22 @@ function verifyGzipBudgets() {
   } else {
     pass(
       `体积预算 [gzip]: Full 壳层 + 共享内核合计 (${fullShellGzip}B + ${kernelGzip}B) = ${combinedFullKernelGzip}B <= 46000B`,
+    );
+  }
+
+  // 锁死 /markdown 子入口完整静态可达 chunk 闭包累计 gzip <= 26000B（防 Rollup 共享 chunk 拆分掏空单文件预算）
+  const mdClosure = collectStaticStartupChunkClosure(resolve(root, "dist/markdown.esm.js"));
+  let mdTotalGzip = 0;
+  for (const chunkAbs of mdClosure) {
+    mdTotalGzip += gzipSync(readFileSync(chunkAbs)).byteLength;
+  }
+  if (mdTotalGzip > 26000) {
+    fail(
+      `/markdown 完整静态闭包 (${mdClosure.size} 文件) 合计 gzip ${mdTotalGzip}B 超出 26000B 预算`,
+    );
+  } else {
+    pass(
+      `体积预算 [gzip]: /markdown 完整静态闭包 (${mdClosure.size} 文件) = ${mdTotalGzip}B <= 26000B`,
     );
   }
 }

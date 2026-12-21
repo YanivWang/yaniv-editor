@@ -653,4 +653,54 @@ describe("块菜单：嵌入与媒体这类要等用户再输入一次的项", (
 
     expect(h.editor.state.doc.resolve(0).nodeAfter?.type.name).toBe("video");
   });
+
+  it("slash 与 + 号模式点击「粘贴为 Markdown」读取系统剪贴板并精准插到记录的位置", async () => {
+    const readText = vi.fn().mockResolvedValue("## 剪贴板标题\n\n- 剪贴板列表项");
+    Object.defineProperty(navigator, "clipboard", {
+      value: { readText },
+      configurable: true,
+    });
+
+    const h = await createDirectHarness({ content: "<p>首段</p><p></p>" });
+    h.editor.commands.setTextSelection(h.editor.state.doc.content.size - 1);
+
+    await h.typeSlash();
+    h.menu.updateQuery("markdown");
+    await nextTick();
+    expect(h.titles()).toEqual(["粘贴为 Markdown"]);
+
+    await h.clickItem("粘贴为 Markdown");
+    for (let i = 0; i < 15; i += 1) {
+      await flushPromises();
+      await new Promise((r) => setTimeout(r, 0));
+      if (h.editor.getHTML().includes("<h2>")) break;
+    }
+
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(h.editor.getHTML()).toContain("<h2>剪贴板标题</h2>");
+    expect(h.editor.getHTML()).toContain("<ul>");
+    expect(h.editor.getText()).not.toContain("/");
+
+    // + 号插入模式：锁定插入位置（在首段之前）
+    let released = false;
+    h.menu.openInsert({
+      ...insertContextAt(0),
+      resolveInsertPos: () => 0,
+      retainInsertBookmark: () => () => {
+        released = true;
+      },
+    });
+    await nextTick();
+    readText.mockResolvedValueOnce("### 顶部插入标题");
+    await h.clickItem("粘贴为 Markdown");
+    for (let i = 0; i < 15; i += 1) {
+      await flushPromises();
+      await new Promise((r) => setTimeout(r, 0));
+      if (released) break;
+    }
+
+    expect(released).toBe(true);
+    expect(h.editor.state.doc.firstChild?.type.name).toBe("heading");
+    expect(h.editor.state.doc.firstChild?.attrs.level).toBe(3);
+  });
 });

@@ -153,7 +153,7 @@ export function isMediaBlockId(blockId: BlockMenuItemId): blockId is MediaBlockI
 }
 
 export function isAsyncBlockId(blockId: BlockMenuItemId): boolean {
-  return isMediaBlockId(blockId) || blockId === "embed";
+  return isMediaBlockId(blockId) || blockId === "embed" || blockId === "pasteMarkdown";
 }
 
 function pickLocalFile(accept: string): Promise<File | null> {

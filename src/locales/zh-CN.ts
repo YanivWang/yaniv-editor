@@ -219,6 +219,7 @@ export const zhCN: TiptapLocale = {
       "内联图片已替换为占位符，并尽可能保留 HTML 样式。若要嵌入原图，请通过「插入图片」上传，或粘贴图片更少的内容后再试。",
     officePasteImageBatchHint: "本次会话已合并 {count} 次含本地图片的粘贴提示。",
     officePasteImagePlaceholder: "[图片将由文档 HTML 带入]",
+    pasteAsMarkdown: "粘贴为 Markdown",
 
     enterValidLink: "请输入有效的链接地址",
 
@@ -354,6 +355,8 @@ export const zhCN: TiptapLocale = {
     mathDesc: "插入块级数学公式",
     horizontalRule: "分割线",
     horizontalRuleDesc: "插入水平分割线",
+    pasteMarkdown: "粘贴为 Markdown",
+    pasteMarkdownDesc: "从剪贴板读取 Markdown 源码并解析为富文本块",
   },
 
   aiSettings: {

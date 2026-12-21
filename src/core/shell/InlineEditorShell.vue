@@ -107,6 +107,7 @@ const {
   customAppearanceVars: computed(() => props.inlineProps.customAppearanceVars),
   placeholder: computed(() => props.inlineProps.placeholder),
   maxLength: computed(() => props.inlineProps.maxLength),
+  markdownPaste: computed(() => props.inlineProps.markdownPaste),
   hostEditorProps: computed(() => props.inlineProps.editorProps),
   initialContent: computed(() => "<p></p>"),
   content: computed(() => props.inlineProps.content),
