@@ -13,6 +13,7 @@
  * ⚠️ 断言里的末尾 `<p></p>` 是 StarterKit 自带的 `trailingNode`（文档最后一个块不是
  * 段落时自动补一个），不是本扩展的产物——实测确认，别当成缺陷。
  */
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Editor } from "@tiptap/vue-3";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -312,8 +313,12 @@ describe("块菜单：结构、目标与开合", () => {
     expect(h.menu.querySelector('[data-item-id="delete"]')?.classList.contains("is-danger")).toBe(
       true,
     );
-    // 「转换为」是有子菜单的容器，本身不可点，只能是非 button
-    expect(h.menu.querySelector('[data-item-id="turnInto"]')?.tagName).toBe("DIV");
+    // 「转换为」为独立 <button role="menuitem" aria-haspopup="menu">，与兄弟子菜单同处 role="none" 包装层（零嵌套 <button>）
+    const turnIntoEl = h.menu.querySelector<HTMLElement>('[data-item-id="turnInto"]');
+    expect(turnIntoEl?.tagName).toBe("BUTTON");
+    expect(turnIntoEl?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(turnIntoEl?.getAttribute("aria-expanded")).toBe("false");
+    expect(turnIntoEl?.querySelector("button")).toBeNull();
     expect(h.menu.querySelector('[data-item-id="paragraph"]')?.tagName).toBe("BUTTON");
   });
 
@@ -580,5 +585,239 @@ describe("拖拽生命周期与资源收回", () => {
     } finally {
       tracker.restore();
     }
+  });
+});
+
+describe("G1：块菜单目标 tr.mapping 实时映射与节点身份复核", () => {
+  it("打开块菜单后，外部在目标块前方插入新段落时，动作精确作用于映射后的原目标块而非原整数偏移", () => {
+    const h = createHarness("<p>第一段</p><p>目标段落</p><p>第三段</p>");
+    // 第二段（目标段落）起始 pos = 5，nodeSize = 6
+    h.hover(7);
+    h.handle.click();
+    expect(h.menu.classList.contains("is-visible")).toBe(true);
+
+    // 模拟外部受控同步在文档开头 pos = 0 插入一段 <p>置顶插队</p>（nodeSize = 6）
+    // 此时旧偏移 pos = 5 落在新插入段与原第一段上！原目标段落已推到 pos = 11
+    h.editor.view.dispatch(
+      h.editor.state.tr.insert(
+        0,
+        h.editor.state.schema.nodes.paragraph.create(null, h.editor.state.schema.text("置顶插队")),
+      ),
+    );
+
+    // 菜单保持打开且点击删除只删掉「目标段落」
+    expect(h.menu.classList.contains("is-visible")).toBe(true);
+    h.menu.querySelector<HTMLElement>('[data-item-id="delete"]')!.click();
+
+    expect(h.editor.getHTML()).toBe("<p>置顶插队</p><p>第一段</p><p>第三段</p>");
+  });
+
+  it("打开块菜单后，若目标块自身被外部篡改或整文档替换（含同位置同类型段落），立即关闭菜单并阻断误覆盖", () => {
+    const h = createHarness("<p>甲</p><p>乙</p>");
+    h.hover(2); // 锁定第一段 <p>甲</p>（pos = 0）
+    h.handle.click();
+    const staleDeleteBtn = h.menu.querySelector<HTMLElement>('[data-item-id="delete"]')!;
+    expect(h.menu.classList.contains("is-visible")).toBe(true);
+
+    // 整文档替换为同结构甚至首段同为 paragraph 的新文档
+    const schema = h.editor.state.schema;
+    const replacementDoc = schema.nodes.doc.create(null, [
+      schema.nodes.paragraph.create(null, schema.text("全新首段")),
+      schema.nodes.paragraph.create(null, schema.text("全新次段")),
+    ]);
+    h.editor.view.dispatch(
+      h.editor.state.tr.replaceWith(0, h.editor.state.doc.content.size, replacementDoc.content),
+    );
+
+    // 菜单已自动关闭；即便外部持有旧按钮引用强行 click，身份复核也会拦截，绝不误删「全新首段」
+    expect(h.menu.classList.contains("is-visible")).toBe(false);
+    staleDeleteBtn.click();
+    expect(h.editor.getHTML()).toBe("<p>全新首段</p><p>全新次段</p>");
+  });
+
+  it("+ 号插入菜单通过 resolveInsertPos 动态跟随前方插入，整文档替换后自动失效关闭", () => {
+    const contexts: DragInsertMenuContext[] = [];
+    let closedCount = 0;
+    const h = createHarness("<p>甲</p><p>乙</p>", {
+      onOpenInsertMenu: (ctx) => contexts.push(ctx),
+      onCloseInsertMenu: () => {
+        closedCount += 1;
+      },
+    });
+    h.hover(2); // 第一段 <p>甲</p>：pos 0, nodeSize 3, 初始 insertPos 3
+    h.plusButton.click();
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].resolveInsertPos?.()).toBe(3);
+
+    // 在开头插入一段 <p>前置</p>（nodeSize 4），原第一段移动到 pos 4，insertPos 应实时变为 7
+    const schema = h.editor.state.schema;
+    h.editor.view.dispatch(
+      h.editor.state.tr.insert(0, schema.nodes.paragraph.create(null, schema.text("前置"))),
+    );
+    expect(contexts[0].resolveInsertPos?.()).toBe(7);
+
+    // 整文档替换后目标块失效：自动通知关闭插入菜单且 resolveInsertPos 返回 null
+    const nextDoc = schema.nodes.doc.create(null, [
+      schema.nodes.paragraph.create(null, schema.text("新文档")),
+    ]);
+    h.editor.view.dispatch(
+      h.editor.state.tr.replaceWith(0, h.editor.state.doc.content.size, nextDoc.content),
+    );
+    expect(closedCount).toBe(1);
+    expect(h.editor.storage.dragHandle.insertMenuOpen).toBe(false);
+    expect(contexts[0].resolveInsertPos?.()).toBeNull();
+  });
+
+  it("retainInsertBookmark 让异步媒体上传书签在 UI 菜单关闭与外部点击后继续跟踪 tr.mapping，且 notifyInsertMenuClosed 立即复位 aria-expanded", () => {
+    const contexts: DragInsertMenuContext[] = [];
+    const h = createHarness("<p>首段</p><p>目标锚点段</p>", {
+      onOpenInsertMenu: (ctx) => contexts.push(ctx),
+    });
+
+    const secondPos = h.editor.state.doc.firstChild!.nodeSize;
+    h.hover(secondPos + 1);
+    h.plusButton.click();
+
+    expect(h.plusButton.getAttribute("aria-expanded")).toBe("true");
+    const ctx = contexts[0];
+    const release = ctx.retainInsertBookmark!();
+
+    // 模拟 BlockPickerMenu 选择「视频/图片」后先关闭 UI 菜单，且用户在等待上传期间点击了外部文档并插入前置段落
+    h.editor.storage.dragHandle.insertMenuOpen = false;
+    ctx.notifyInsertMenuClosed!();
+    expect(h.plusButton.getAttribute("aria-expanded")).toBe("false");
+    document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+    const { schema } = h.editor.state;
+    const prefixNode = schema.nodes.paragraph.create(null, schema.text("上传期间新插段落"));
+    h.editor.view.dispatch(h.editor.state.tr.insert(0, prefixNode));
+
+    // 异步上传完成后仍能解析到经 tr.mapping 推进的最新插入位置
+    expect(ctx.resolveInsertPos!()).toBe(ctx.insertPos + prefixNode.nodeSize);
+
+    // 释放异步租约后，书签彻底注销
+    release();
+    expect(ctx.resolveInsertPos!()).toBeNull();
+  });
+
+  it("不变量 #38：动态 registerPlugin 重建 ProseMirror Plugin View 时，已打开的 + 插入菜单书签与失效关闭契约不丢失", () => {
+    const contexts: DragInsertMenuContext[] = [];
+    let closedCount = 0;
+    const h = createHarness("<p>第一段</p><p>第二段</p>", {
+      onOpenInsertMenu: (ctx) => contexts.push(ctx),
+      onCloseInsertMenu: () => {
+        closedCount += 1;
+      },
+    });
+
+    h.hover(2);
+    h.plusButton.click();
+    expect(contexts).toHaveLength(1);
+    const originalInsertPos = contexts[0].insertPos;
+
+    // 动态注册一个新插件（模拟 BubbleMenu 挂载引发 destroyPluginViews -> 重新创建所有 Plugin View）
+    const dynamicKey = new PluginKey("dynamicProbe");
+    h.editor.registerPlugin(new Plugin({ key: dynamicKey }));
+
+    const rebuiltPlus = h.editor.view.dom.parentElement!.querySelector(".drag-handle-plus")!;
+    expect(rebuiltPlus.getAttribute("aria-expanded")).toBe("true");
+    // 书签跨 View 存活，插入位置依然有效
+    expect(contexts[0].resolveInsertPos!()).toBe(originalInsertPos);
+
+    // View 重建后发生整文档替换，仍必须自动触发 onCloseInsertMenu 并复位新 plusButton 的 aria-expanded
+    const { schema } = h.editor.state;
+    const replaced = schema.nodes.doc.create(null, [
+      schema.nodes.paragraph.create(null, schema.text("全新文档")),
+    ]);
+    h.editor.view.dispatch(
+      h.editor.state.tr.replaceWith(0, h.editor.state.doc.content.size, replaced.content),
+    );
+    expect(closedCount).toBe(1);
+    expect(rebuiltPlus.getAttribute("aria-expanded")).toBe("false");
+    expect(contexts[0].resolveInsertPos!()).toBeNull();
+
+    h.editor.unregisterPlugin(dynamicKey);
+  });
+});
+
+describe("G3：隐藏态退出 Tab 序与完整 WAI-ARIA Menu 键盘状态机", () => {
+  it("隐藏态下 handle 与 plusButton 均为 tabindex=-1 且 aria-hidden=true，显示态恢复可聚焦", () => {
+    const h = createHarness("<p>甲</p>");
+
+    // 初始隐藏态：绝不进入 Tab 顺序
+    expect(h.handle.getAttribute("tabindex")).toBe("-1");
+    expect(h.handle.getAttribute("aria-hidden")).toBe("true");
+    expect(h.plusButton.tabIndex).toBe(-1);
+    expect(h.plusButton.getAttribute("aria-hidden")).toBe("true");
+
+    // Hover 显示后：可聚焦且移除 aria-hidden
+    h.hover(2);
+    expect(h.handle.getAttribute("tabindex")).toBe("0");
+    expect(h.handle.hasAttribute("aria-hidden")).toBe(false);
+    expect(h.plusButton.tabIndex).toBe(0);
+    expect(h.plusButton.hasAttribute("aria-hidden")).toBe(false);
+  });
+
+  it("支持 Enter 打开菜单 → ArrowDown/Up 漫游 → ArrowRight 进子菜单 → ArrowLeft 退回父项 → Escape 回焦手柄", () => {
+    const h = createHarness("<p>键盘转换<strong>保留加粗</strong></p><p>尾段保持段落</p>");
+    h.hover(2);
+    h.handle.focus();
+
+    // 1. 在手柄上按 Enter 打开菜单并自动聚焦第 0 项 duplicate
+    h.handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(h.menu.classList.contains("is-visible")).toBe(true);
+    expect(h.handle.getAttribute("aria-expanded")).toBe("true");
+    expect((document.activeElement as HTMLElement)?.dataset.itemId).toBe("duplicate");
+
+    // 2. ArrowDown 两次走到 turnInto
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect((document.activeElement as HTMLElement)?.dataset.itemId).toBe("delete");
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const turnIntoBtn = document.activeElement as HTMLElement;
+    expect(turnIntoBtn?.dataset.itemId).toBe("turnInto");
+    expect(turnIntoBtn?.getAttribute("aria-expanded")).toBe("false");
+
+    // 3. ArrowRight 展开二级子菜单并聚焦首项 paragraph，且一级与二级 [role="menu"] 互不嵌套（闭环 High-6）
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(turnIntoBtn.getAttribute("aria-expanded")).toBe("true");
+    expect((document.activeElement as HTMLElement)?.dataset.itemId).toBe("paragraph");
+    const menusInShell = h.menu.querySelectorAll('[role="menu"]');
+    expect(menusInShell.length).toBe(2);
+    for (const menuNode of menusInShell) {
+      expect(menuNode.querySelector('[role="menu"]')).toBeNull();
+    }
+
+    // 4. 子菜单内 ArrowDown 移到 heading1，再按 ArrowLeft 收起子菜单并把焦点归还 turnInto（一级菜单仍开着）
+    const submenu = h.menu.querySelector<HTMLElement>(".drag-handle-menu__submenu")!;
+    submenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect((document.activeElement as HTMLElement)?.dataset.itemId).toBe("heading1");
+
+    submenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(turnIntoBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(turnIntoBtn);
+    expect(h.menu.classList.contains("is-visible")).toBe(true);
+
+    // 5. 一级菜单按 Escape 关闭菜单并将焦点归还 handle
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(h.menu.classList.contains("is-visible")).toBe(false);
+    expect(h.handle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(h.handle);
+
+    // 6. 再次键盘打开并通过子菜单激活 heading2 完成真实块转换
+    h.handle.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect((document.activeElement as HTMLElement)?.dataset.itemId).toBe("turnInto");
+    h.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const nextSubmenu = h.menu.querySelector<HTMLElement>(".drag-handle-menu__submenu")!;
+    nextSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    nextSubmenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const h2Btn = document.activeElement as HTMLButtonElement;
+    expect(h2Btn.dataset.itemId).toBe("heading2");
+    h2Btn.click();
+
+    expect(h.editor.getHTML()).toBe(
+      "<h2>键盘转换<strong>保留加粗</strong></h2><p>尾段保持段落</p>",
+    );
+    expect(h.menu.classList.contains("is-visible")).toBe(false);
   });
 });

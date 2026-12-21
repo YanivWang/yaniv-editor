@@ -88,6 +88,7 @@ import { blockMenuHostKey } from "@/core/shell/useBlockMenuHost";
 import {
   getBlockMenuAnchorPosition,
   resolveFloatingMenuPosition,
+  viewportToFixedStylePosition,
 } from "@/utils/floatingMenuPosition";
 
 import {
@@ -133,6 +134,7 @@ const registerSessionBlobUrl = useSessionBlobRegistryOptional();
 
 const isVisible = ref(false);
 const mode = ref<BlockPickerMode | null>(null);
+const rawAnchorPos = ref({ x: 0, y: 0 });
 const position = ref({ x: 0, y: 0 });
 const query = ref("");
 const selectedIndex = ref(0);
@@ -218,11 +220,18 @@ function selectItem(item: BlockMenuItemDef) {
       return;
     }
 
+    const releaseBookmark = context?.retainInsertBookmark?.();
     hide();
-    void promptEmbedUrl(t).then((url) => {
-      if (!url || !context) return;
-      insertBlockEmbedAt(e, context.insertPos, url);
-    });
+    void promptEmbedUrl(t)
+      .then((url) => {
+        if (!url || !context) return;
+        const livePos = context.resolveInsertPos ? context.resolveInsertPos() : context.insertPos;
+        if (livePos === null) return;
+        insertBlockEmbedAt(e, livePos, url);
+      })
+      .finally(() => {
+        releaseBookmark?.();
+      });
     return;
   }
 
@@ -265,6 +274,7 @@ function selectItem(item: BlockMenuItemDef) {
       return;
     }
 
+    const releaseBookmark = context?.retainInsertBookmark?.();
     hide();
 
     if (blockId === "image") {
@@ -272,22 +282,32 @@ function selectItem(item: BlockMenuItemDef) {
         void pickAndInsertBlockImage({
           editor: e,
           insertPos: context.insertPos,
+          resolveInsertPos: context.resolveInsertPos,
           upload: props.uploadImage,
           maxBytes: props.maxImageSizeBytes,
           translate: t,
           overlayPortal: overlayPortal.value,
           registerSessionBlobUrl,
+        }).finally(() => {
+          releaseBookmark?.();
         });
+      } else {
+        releaseBookmark?.();
       }
       return;
     }
 
-    void pickMediaUrl(accept, blockId, upload, t, overlayPortal.value!).then((src) => {
-      if (!src) return;
-      if (context) {
-        insertBlockMediaAt(e, context.insertPos, blockId, src);
-      }
-    });
+    void pickMediaUrl(accept, blockId, upload, t, overlayPortal.value!)
+      .then((src) => {
+        if (!src || !context) return;
+        const livePos = context.resolveInsertPos ? context.resolveInsertPos() : context.insertPos;
+        if (livePos !== null) {
+          insertBlockMediaAt(e, livePos, blockId, src);
+        }
+      })
+      .finally(() => {
+        releaseBookmark?.();
+      });
 
     return;
   }
@@ -305,15 +325,34 @@ function selectItem(item: BlockMenuItemDef) {
   hide();
 }
 
+function applyAnchorPosition(nextRaw: { x: number; y: number }) {
+  rawAnchorPos.value = nextRaw;
+  const el = menuRef.value;
+  if (el && el.isConnected) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      position.value = resolveFloatingMenuPosition({
+        x: nextRaw.x,
+        y: nextRaw.y,
+        menuWidth: rect.width,
+        menuHeight: rect.height,
+        floatingEl: el,
+      });
+      return;
+    }
+  }
+  position.value = viewportToFixedStylePosition(overlayPortal.value, nextRaw.x, nextRaw.y);
+}
+
 function activate(state: SlashCommandState) {
   if (!state.decorationPosition) return;
 
   mode.value = "slash";
   insertContext.value = null;
-  position.value = { x: state.decorationPosition.x, y: state.decorationPosition.y + 4 };
   query.value = state.query;
   isVisible.value = true;
   selectedIndex.value = 0;
+  applyAnchorPosition({ x: state.decorationPosition.x, y: state.decorationPosition.y + 4 });
 
   nextTick(() => {
     adjustPosition();
@@ -323,11 +362,11 @@ function activate(state: SlashCommandState) {
 function openInsert(context: BlockInsertContext) {
   mode.value = "insert";
   insertContext.value = context;
-  position.value = getBlockMenuAnchorPosition(context.anchorRect, context.blockRect.top);
   query.value = "";
   isVisible.value = true;
   selectedIndex.value = 0;
   setInsertMenuOpen(true);
+  applyAnchorPosition(getBlockMenuAnchorPosition(context.anchorRect, context.blockRect.top));
 
   nextTick(() => {
     adjustPosition();
@@ -338,17 +377,19 @@ function hide() {
   if (!isVisible.value) return;
 
   const previousMode = mode.value;
+  const previousContext = insertContext.value;
   const e = editor.value;
-
-  if (previousMode === "insert") {
-    setInsertMenuOpen(false);
-  }
 
   isVisible.value = false;
   mode.value = null;
   insertContext.value = null;
   query.value = "";
   selectedIndex.value = 0;
+
+  if (previousMode === "insert") {
+    setInsertMenuOpen(false);
+    previousContext?.notifyInsertMenuClosed?.();
+  }
 
   if (e && previousMode === "slash") {
     const { tr } = e.state;
@@ -377,15 +418,22 @@ function adjustPosition() {
 
   const rect = el.getBoundingClientRect();
   position.value = resolveFloatingMenuPosition({
-    x: position.value.x,
-    y: position.value.y,
+    x: rawAnchorPos.value.x,
+    y: rawAnchorPos.value.y,
     menuWidth: rect.width,
     menuHeight: rect.height,
+    floatingEl: el,
   });
 }
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!isVisible.value) return;
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    hide();
+    return;
+  }
 
   const totalItems = flatItems.value.length;
   if (totalItems === 0) return;
@@ -406,10 +454,6 @@ function handleKeyDown(event: KeyboardEvent) {
       if (flatItems.value[selectedIndex.value]) {
         selectItem(flatItems.value[selectedIndex.value]);
       }
-      break;
-    case "Escape":
-      event.preventDefault();
-      hide();
       break;
   }
 }

@@ -139,11 +139,6 @@ const blockMenuHost = provideBlockMenuHost();
 const workspaceContainerRef = computed<HTMLElement | null>(
   () => workspaceRef.value?.containerRef ?? null,
 );
-const { totalPages, zoomLevel, calculatePages } = useEditorPagination(workspaceContainerRef);
-
-function setZoomLevel(next: number) {
-  zoomLevel.value = next;
-}
 
 let outlineScrollEl: HTMLElement | null = null;
 const officePasteNoticeCount = ref(0);
@@ -161,6 +156,9 @@ function onOfficePasteDialogOpenChange(nextOpen: boolean) {
 
 const lockedContentFormat = props.fullProps.contentFormat ?? "json";
 
+const resolvedAppearance = computed(() => props.fullProps.appearance ?? "default");
+const resolvedCustomAppearanceVars = computed(() => props.fullProps.customAppearanceVars);
+
 const {
   editor,
   profile,
@@ -171,6 +169,7 @@ const {
   sessionErrorDiagnostic,
   localeContext,
   rootSurfaceClass,
+  getGeneration,
   retrySession,
   expose,
 } = useEditorKernel<FullChromePolicy>({
@@ -179,10 +178,10 @@ const {
   overlayPortalRef,
   zIndexBase: computed(() => props.fullProps.zIndexBase),
   locale: computed(() => props.fullProps.locale),
-  appearance: computed(() => props.fullProps.appearance ?? "default"),
+  appearance: resolvedAppearance,
   colorMode: computed(() => props.fullProps.colorMode ?? "light"),
   shadcnColorFormat: computed(() => props.fullProps.shadcnColorFormat),
-  customAppearanceVars: computed(() => props.fullProps.customAppearanceVars),
+  customAppearanceVars: resolvedCustomAppearanceVars,
   placeholder: computed(() => props.fullProps.placeholder),
   maxLength: computed(() => props.fullProps.maxLength),
   hostEditorProps: computed(() => props.fullProps.editorProps),
@@ -239,26 +238,23 @@ const {
   onMaxLengthExceed: (payload) => emit("max-length-exceed", payload),
 });
 
+const { totalPages, zoomLevel } = useEditorPagination(workspaceContainerRef, {
+  editor,
+  getGeneration,
+  appearance: resolvedAppearance,
+  customAppearanceVars: resolvedCustomAppearanceVars,
+});
+
+function setZoomLevel(next: number) {
+  zoomLevel.value = next;
+}
+
 watch(sessionKey, (nextKey) => {
   if (nextKey !== officePasteSessionSnapshot) {
     officePasteSessionSnapshot = nextKey;
     officePasteNoticeCount.value = 0;
   }
 });
-
-watch(
-  editor,
-  (e, _prev, onCleanup) => {
-    if (!e) return;
-    calculatePages();
-    const handleUpdate = () => calculatePages();
-    e.on("update", handleUpdate);
-    onCleanup(() => {
-      e.off("update", handleUpdate);
-    });
-  },
-  { immediate: true },
-);
 
 defineExpose(expose satisfies YanivEditorExpose);
 </script>

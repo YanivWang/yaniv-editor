@@ -1,6 +1,12 @@
 /**
  * DragHandle Extension
  * @description Adds Notion-like left-side block controls for inserting, moving and transforming blocks.
+ *
+ * 已治理（v0.5.0-alpha.2）：
+ * - G1：实例 Plugin State 维护随 `tr.mapping` 映射与区间覆盖检测的目标 bookmark，执行动作前二次复核节点身份；
+ * - G2：统一缩放逆变换坐标系（50%–200% `transform: scale()` 下 gutter 探测与局部 `left/top` 零偏移）；
+ * - G3：隐藏态 `tabindex="-1"` + `aria-hidden="true"` 退出 Tab 序，块菜单无嵌套按钮 + 完整 WAI-ARIA Menu 键盘状态机 + 虚拟锚点翻转避让；
+ * - G10：显式登记并在 `closeMenu` / `destroy` 取消定位 `requestAnimationFrame` 句柄。
  */
 
 import { Extension } from "@tiptap/core";
@@ -10,7 +16,14 @@ import {
   type Node as ProseMirrorNode,
   type Schema,
 } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
 
 import {
   EDITOR_ROOT_CLASS,
@@ -21,7 +34,10 @@ import {
   FLOATING_MENU_VIEWPORT_MARGIN,
   getBlockMenuAnchorPosition,
   resolveFloatingMenuPosition,
+  shouldFlipSubmenuLeft,
+  viewportToFixedStylePosition,
 } from "@/utils/floatingMenuPosition";
+import { getElementVisualScale, viewportToContainerLocal } from "@/utils/zoomCoordinates";
 
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -29,8 +45,11 @@ const APPEARANCE_MENU_CLASSES = [
   "appearance-default",
   "appearance-word",
   "appearance-notion",
+  "appearance-shadcn",
   "appearance-custom",
 ] as const;
+
+const SUBMENU_ESTIMATED_WIDTH = 196;
 
 /**
  * Editor 构造时 view.dom 可能尚未挂入 `.yaniv-editor`（Vue EditorContent 后挂载）。
@@ -79,6 +98,12 @@ export interface DragInsertMenuContext {
   targetPos: number;
   targetNodeSize: number;
   insertPos: number;
+  /** 动态解析随 `tr.mapping` 实时映射并通过身份复核的插入偏移；目标失效时返回 `null` */
+  resolveInsertPos?: () => number | null;
+  /** 为异步插入动作（选文件/上传/弹窗）延长目标书签租约，返回幂等释放回调（闭环 Blocker-1） */
+  retainInsertBookmark?: () => () => void;
+  /** 外部 `+` 菜单自身收起时同步通知复位 `plusButton` `aria-expanded` 与 UI 书签租约（闭环 High-3） */
+  notifyInsertMenuClosed?: () => void;
   anchorRect: DOMRect;
   blockRect: DOMRect;
 }
@@ -87,6 +112,26 @@ export interface DragHandleOptions {
   onOpenInsertMenu?: (context: DragInsertMenuContext) => void;
   onCloseInsertMenu?: () => void;
   getMenuLabel?: (key: string) => string;
+}
+
+export interface DragHandleTargetBookmark {
+  token: symbol;
+  surface: "actions" | "insert";
+  pos: number;
+  nodeSize: number;
+  nodeType: string;
+  initialNode: ProseMirrorNode;
+  invalidated: boolean;
+}
+
+export interface DragHandlePluginState {
+  bookmarks: ReadonlyMap<symbol, DragHandleTargetBookmark>;
+}
+
+interface RetainedBookmarkSeed {
+  bookmark: DragHandleTargetBookmark;
+  baseDoc: ProseMirrorNode;
+  refCount: number;
 }
 
 declare module "@tiptap/core" {
@@ -98,7 +143,55 @@ declare module "@tiptap/core" {
   }
 }
 
-export const dragHandleKey = new PluginKey("dragHandle");
+export const dragHandleKey = new PluginKey<DragHandlePluginState>("dragHandle");
+
+function mapTargetBookmarkThroughTransaction(
+  bookmark: DragHandleTargetBookmark,
+  tr: Transaction,
+): DragHandleTargetBookmark {
+  if (bookmark.invalidated || !tr.docChanged) {
+    return bookmark;
+  }
+
+  let curPos = bookmark.pos;
+  const curSize = bookmark.nodeSize;
+
+  for (let i = 0; i < tr.mapping.maps.length; i += 1) {
+    const stepMap = tr.mapping.maps[i];
+    let touched = false;
+    stepMap.forEach((oldStart, oldEnd) => {
+      // 任何与目标块半开区间 [curPos, curPos + curSize) 存在非空交集的删除/替换（含整文档替换）均使书签立即失效；
+      // 发生在目标块前方的纯插入（oldStart === oldEnd <= curPos）或后方变更均零交集，仅平滑映射坐标。
+      if (Math.max(oldStart, curPos) < Math.min(oldEnd, curPos + curSize)) {
+        touched = true;
+      }
+    });
+
+    if (touched) {
+      return { ...bookmark, invalidated: true };
+    }
+    curPos = stepMap.map(curPos, 1);
+  }
+
+  if (curPos < 0 || curPos > tr.doc.content.size) {
+    return { ...bookmark, invalidated: true };
+  }
+
+  const liveNode = tr.doc.nodeAt(curPos);
+  if (!liveNode || liveNode.type.name !== bookmark.nodeType || !liveNode.eq(bookmark.initialNode)) {
+    return { ...bookmark, invalidated: true };
+  }
+
+  if (curPos === bookmark.pos && liveNode.nodeSize === bookmark.nodeSize) {
+    return bookmark;
+  }
+
+  return {
+    ...bookmark,
+    pos: curPos,
+    nodeSize: liveNode.nodeSize,
+  };
+}
 
 const DRAGGABLE_NODE_TYPES = new Set([
   "paragraph",
@@ -184,19 +277,26 @@ function findTargetFromElement(view: EditorView, element: HTMLElement): DragTarg
   return null;
 }
 
-function getEditorPaddingLeft(view: EditorView): number {
-  return Number.parseFloat(window.getComputedStyle(view.dom).paddingLeft) || 0;
+function getEditorVisualPaddingLeft(view: EditorView): { paddingVisual: number; scaleX: number } {
+  const rawPaddingLeft = Number.parseFloat(window.getComputedStyle(view.dom).paddingLeft) || 0;
+  const { scaleX } = getElementVisualScale(view.dom);
+  return {
+    paddingVisual: rawPaddingLeft * scaleX,
+    scaleX,
+  };
 }
 
 function isInEditorGutter(view: EditorView, clientX: number): boolean {
   const rect = view.dom.getBoundingClientRect();
-  return clientX < rect.left + getEditorPaddingLeft(view);
+  const { paddingVisual } = getEditorVisualPaddingLeft(view);
+  return clientX < rect.left + paddingVisual;
 }
 
 function getContentProbePoint(view: EditorView, clientY: number): { left: number; top: number } {
   const rect = view.dom.getBoundingClientRect();
+  const { paddingVisual, scaleX } = getEditorVisualPaddingLeft(view);
   return {
-    left: rect.left + getEditorPaddingLeft(view) + 8,
+    left: rect.left + paddingVisual + 8 * scaleX,
     top: clientY,
   };
 }
@@ -228,13 +328,6 @@ function isPointerInHandleZone(
 /** + 号唤起的块选择器由 `BlockPickerMenu` 渲染，同样属于本扩展弹出的浮层 */
 const BLOCK_PICKER_SELECTOR = ".block-picker-menu, .block-picker-backdrop";
 
-/**
- * 指针是否落在本扩展自己的交互面上：手柄、+ 号、块菜单、块选择器。
- *
- * 这四者都可能比触发它们的块高得多（实测段落 26px、块菜单 139px、块选择器 340px），
- * 所以指针停在它们上面时**不能**按指针 Y 去重新做块命中——那会命中菜单下方的块，
- * 把用户正要点的菜单直接关掉。
- */
 function isPointerOverOwnSurfaces(
   handle: HTMLElement,
   plusButton: HTMLElement,
@@ -339,7 +432,11 @@ function createPlusButtonElement(ariaLabel: string): HTMLButtonElement {
   plusButton.type = "button";
   plusButton.className = "drag-handle-plus";
   plusButton.contentEditable = "false";
+  plusButton.tabIndex = -1;
+  plusButton.setAttribute("aria-hidden", "true");
   plusButton.setAttribute("aria-label", ariaLabel);
+  plusButton.setAttribute("aria-haspopup", "listbox");
+  plusButton.setAttribute("aria-expanded", "false");
   plusButton.innerHTML =
     '<svg class="drag-handle-plus__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>';
   return plusButton;
@@ -352,7 +449,10 @@ function createHandleElement(ariaLabel: string): HTMLElement {
   handle.draggable = true;
   handle.setAttribute("aria-label", ariaLabel);
   handle.setAttribute("role", "button");
-  handle.setAttribute("tabindex", "0");
+  handle.setAttribute("aria-haspopup", "menu");
+  handle.setAttribute("aria-expanded", "false");
+  handle.setAttribute("tabindex", "-1");
+  handle.setAttribute("aria-hidden", "true");
 
   for (let index = 0; index < 6; index += 1) {
     const dot = document.createElement("span");
@@ -367,7 +467,9 @@ function createBlockMenuElement(): HTMLElement {
   const menu = document.createElement("div");
   menu.className = "drag-handle-menu";
   menu.contentEditable = "false";
-  menu.setAttribute("role", "menu");
+  menu.tabIndex = -1;
+  // 外层浮层仅作为定位卡片外壳（role="none"），内部并列放置一级与二级同级兄弟 [role="menu"]，杜绝 menu > menu 嵌套违规（闭环 High-6）
+  menu.setAttribute("role", "none");
   return menu;
 }
 
@@ -426,12 +528,19 @@ function copyComputedStyles(source: Element, clone: Element): void {
 
 function createTransparentDragImage(source: HTMLElement): HTMLElement {
   const rect = source.getBoundingClientRect();
+  const scale = getElementVisualScale(source);
+  const layoutWidth =
+    source.offsetWidth > 0 ? source.offsetWidth : Math.round(rect.width / scale.scaleX);
   const dragImage = source.cloneNode(true) as HTMLElement;
 
   copyComputedStyles(source, dragImage);
 
   dragImage.classList.add("drag-handle__drag-image");
-  dragImage.style.width = `${rect.width}px`;
+  dragImage.style.width = `${layoutWidth}px`;
+  if (Math.abs(scale.scaleX - 1) > 0.001 || Math.abs(scale.scaleY - 1) > 0.001) {
+    dragImage.style.transformOrigin = "top left";
+    dragImage.style.transform = `scale(${scale.scaleX}, ${scale.scaleY})`;
+  }
   dragImage.style.background = "transparent";
   dragImage.style.backgroundColor = "transparent";
   dragImage.style.boxShadow = "none";
@@ -440,16 +549,6 @@ function createTransparentDragImage(source: HTMLElement): HTMLElement {
   return dragImage;
 }
 
-/**
- * 取目标块的行内内容，按源块切分。
- *
- * 行内内容块（paragraph / heading / codeBlock）交出自身 content；块级容器
- * （列表 / 引用 / 表格 / toggle / callout）逐个交出其行内子块，保持文档顺序。
- * atom 块（图片 / 分割线）没有行内子块，交出空数组。
- *
- * 直接搬 Fragment 而不是取 `textContent`：后者会丢掉全部 mark（加粗、链接的
- * href）与行内节点（换行、mention），且把多个块的文字粘成一段。
- */
 function collectInlineRuns(node: ProseMirrorNode): Fragment[] {
   if (node.inlineContent) return [node.content];
 
@@ -462,13 +561,6 @@ function collectInlineRuns(node: ProseMirrorNode): Fragment[] {
   return runs;
 }
 
-/**
- * 把文本里的字面换行换成 hardBreak。
- *
- * 代码块的 content 是 `text*`，换行以 `\n` 存在文本节点里；直接搬进段落/标题后
- * `getHTML()` 输出 `<p>a\nb</p>`，再 `setContent` 回来时 HTML 解析把换行当普通空白
- * 折叠成空格——**换行永久丢失**（实测往返 `a\nb` → `a b`）。hardBreak 往返无损。
- */
 function normalizeRun(schema: Schema, run: Fragment): Fragment {
   const hardBreak = schema.nodes.hardBreak;
   if (!hardBreak) return run;
@@ -492,13 +584,11 @@ function normalizeRun(schema: Schema, run: Fragment): Fragment {
   return changed ? Fragment.fromArray(nodes) : run;
 }
 
-/** 源块可能没有任何行内内容（atom 块），此时仍要产出一个空块，转换才有结果 */
 function prepareRuns(schema: Schema, runs: Fragment[]): Fragment[] {
   const ensured = runs.length > 0 ? runs : [Fragment.empty];
   return ensured.map((run) => normalizeRun(schema, run));
 }
 
-/** codeBlock 的 content 是 `text*` 且 `marks: ""`，只能收纯文本；换行按 hardBreak 还原 */
 function runsToText(runs: Fragment[]): string {
   return runs
     .map((run) =>
@@ -520,7 +610,6 @@ function createCodeBlock(schema: Schema, runs: Fragment[]): ProseMirrorNode {
   return schema.nodes.codeBlock.create(null, text.length > 0 ? schema.text(text) : null);
 }
 
-/** `block+` 容器（引用 / toggle / callout）：每个行内片段包一个段落 */
 function createBlockContainer(
   schema: Schema,
   typeName: string,
@@ -543,7 +632,11 @@ function createList(
   );
 }
 
-function insertNodeAfter(view: EditorView, target: DragTarget, node: ProseMirrorNode): void {
+function insertNodeAfter(
+  view: EditorView,
+  target: { node: ProseMirrorNode; pos: number },
+  node: ProseMirrorNode,
+): void {
   const insertPos = target.pos + target.node.nodeSize;
   const tr = view.state.tr.insert(insertPos, node);
   const selectionPos = Math.min(insertPos + 1, tr.doc.content.size);
@@ -554,7 +647,7 @@ function insertNodeAfter(view: EditorView, target: DragTarget, node: ProseMirror
 
 function replaceTargetNode(
   view: EditorView,
-  target: DragTarget,
+  target: { node: ProseMirrorNode; pos: number },
   replacement: ProseMirrorNode | readonly ProseMirrorNode[],
 ): void {
   const tr = view.state.tr.replaceWith(target.pos, target.pos + target.node.nodeSize, replacement);
@@ -564,7 +657,7 @@ function replaceTargetNode(
   view.focus();
 }
 
-function deleteTargetNode(view: EditorView, target: DragTarget): void {
+function deleteTargetNode(view: EditorView, target: { node: ProseMirrorNode; pos: number }): void {
   const tr = view.state.tr.delete(target.pos, target.pos + target.node.nodeSize);
   const selectionPos = Math.min(target.pos, tr.doc.content.size);
   tr.setSelection(TextSelection.near(tr.doc.resolve(selectionPos), -1));
@@ -572,67 +665,78 @@ function deleteTargetNode(view: EditorView, target: DragTarget): void {
   view.focus();
 }
 
-function duplicateTargetNode(view: EditorView, target: DragTarget): void {
+function duplicateTargetNode(
+  view: EditorView,
+  target: { node: ProseMirrorNode; pos: number },
+): void {
   insertNodeAfter(view, target, target.node.copy(target.node.content));
 }
 
 function createTransformItems(
   view: EditorView,
-  target: DragTarget,
+  resolveLive: () => { node: ProseMirrorNode; pos: number } | null,
   getMenuLabel: (key: string) => string,
 ): BlockMenuItem[] {
-  const { schema } = view.state;
-  const runs = collectInlineRuns(target.node);
+  const withLiveRuns = (
+    buildReplacement: (
+      schema: Schema,
+      runs: Fragment[],
+    ) => ProseMirrorNode | readonly ProseMirrorNode[],
+  ) => {
+    const live = resolveLive();
+    if (!live) return;
+    const { schema } = view.state;
+    const runs = collectInlineRuns(live.node);
+    replaceTargetNode(view, live, buildReplacement(schema, runs));
+  };
 
   const transforms: Array<{ id: string; slashKey: string; run: () => void }> = [
     {
       id: "paragraph",
       slashKey: "paragraph",
-      run: () => replaceTargetNode(view, target, createParagraphs(schema, runs)),
+      run: () => withLiveRuns((schema, runs) => createParagraphs(schema, runs)),
     },
     {
       id: "heading1",
       slashKey: "heading1",
-      run: () => replaceTargetNode(view, target, createHeadings(schema, 1, runs)),
+      run: () => withLiveRuns((schema, runs) => createHeadings(schema, 1, runs)),
     },
     {
       id: "heading2",
       slashKey: "heading2",
-      run: () => replaceTargetNode(view, target, createHeadings(schema, 2, runs)),
+      run: () => withLiveRuns((schema, runs) => createHeadings(schema, 2, runs)),
     },
     {
       id: "heading3",
       slashKey: "heading3",
-      run: () => replaceTargetNode(view, target, createHeadings(schema, 3, runs)),
+      run: () => withLiveRuns((schema, runs) => createHeadings(schema, 3, runs)),
     },
     {
       id: "blockquote",
       slashKey: "blockquote",
       run: () =>
-        replaceTargetNode(view, target, createBlockContainer(schema, "blockquote", null, runs)),
+        withLiveRuns((schema, runs) => createBlockContainer(schema, "blockquote", null, runs)),
     },
     {
       id: "bulletList",
       slashKey: "bulletList",
-      run: () => replaceTargetNode(view, target, createList(schema, "bulletList", runs)),
+      run: () => withLiveRuns((schema, runs) => createList(schema, "bulletList", runs)),
     },
     {
       id: "orderedList",
       slashKey: "orderedList",
-      run: () => replaceTargetNode(view, target, createList(schema, "orderedList", runs)),
+      run: () => withLiveRuns((schema, runs) => createList(schema, "orderedList", runs)),
     },
     {
       id: "codeBlock",
       slashKey: "codeBlock",
-      run: () => replaceTargetNode(view, target, createCodeBlock(schema, runs)),
+      run: () => withLiveRuns((schema, runs) => createCodeBlock(schema, runs)),
     },
     {
       id: "toggleBlock",
       slashKey: "toggleBlock",
       run: () =>
-        replaceTargetNode(
-          view,
-          target,
+        withLiveRuns((schema, runs) =>
           schema.nodes.toggleBlock
             ? createBlockContainer(schema, "toggleBlock", { open: true }, runs)
             : createParagraphs(schema, runs),
@@ -642,9 +746,7 @@ function createTransformItems(
       id: "callout",
       slashKey: "callout",
       run: () =>
-        replaceTargetNode(
-          view,
-          target,
+        withLiveRuns((schema, runs) =>
           schema.nodes.callout
             ? createBlockContainer(schema, "callout", { icon: "💡", color: "default" }, runs)
             : createBlockContainer(schema, "blockquote", null, runs),
@@ -661,126 +763,349 @@ function createTransformItems(
 
 function createActionItems(
   view: EditorView,
-  target: DragTarget,
+  resolveLive: () => { node: ProseMirrorNode; pos: number } | null,
   getMenuLabel: (key: string) => string,
 ): BlockMenuItem[] {
   return [
     {
       id: "duplicate",
       label: getMenuLabel("dragMenu.duplicateBlock"),
-      run: () => duplicateTargetNode(view, target),
+      run: () => {
+        const live = resolveLive();
+        if (live) duplicateTargetNode(view, live);
+      },
     },
     {
       id: "delete",
       label: getMenuLabel("dragMenu.deleteBlock"),
       danger: true,
-      run: () => deleteTargetNode(view, target),
+      run: () => {
+        const live = resolveLive();
+        if (live) deleteTargetNode(view, live);
+      },
     },
     {
       id: "turnInto",
       label: getMenuLabel("dragMenu.transformTo"),
       dividerBefore: true,
-      submenu: createTransformItems(view, target, getMenuLabel),
+      submenu: createTransformItems(view, resolveLive, getMenuLabel),
     },
   ];
 }
 
-function renderBlockMenu(menu: HTMLElement, items: BlockMenuItem[], closeMenu: () => void): void {
-  menu.replaceChildren();
+interface RenderedBlockMenuController {
+  focusFirstTopItem: () => void;
+}
 
-  const createItemButton = (item: BlockMenuItem): HTMLElement => {
-    const itemElement = document.createElement(item.submenu ? "div" : "button");
-    itemElement.className = "drag-handle-menu__item";
-    itemElement.setAttribute("role", "menuitem");
-    itemElement.dataset.itemId = item.id;
+/**
+ * 渲染遵循 WAI-ARIA 1.2 Menu Pattern 的动态块菜单：
+ * - 无嵌套交互 `<button>`；
+ * - 一级 `[role="menu"]` 与二级 `[role="menu"]` 作为外壳 `[role="none"]` 的平级兄弟互不嵌套（闭环 High-6）；
+ * - 二级显隐唯一由 JS `.is-open` 驱动，消除 `:hover` 状态撕裂与 `mouseleave` 焦点丢失（闭环 High-4 / High-5）。
+ */
+function renderBlockMenu(
+  menuShell: HTMLElement,
+  items: BlockMenuItem[],
+  options: {
+    ariaLabel: string;
+    openedViaKeyboard: boolean;
+    closeMenu: (restoreFocusToHandle?: boolean) => void;
+    hideHandleAfterClose: () => void;
+    onUpdateSubmenuFlip: () => void;
+  },
+): RenderedBlockMenuController {
+  menuShell.replaceChildren();
+  const menuBatchId = Math.random().toString(36).slice(2, 8);
+  let localSubmenuCount = 0;
 
-    if (itemElement instanceof HTMLButtonElement) {
-      itemElement.type = "button";
+  const primaryMenu = document.createElement("div");
+  primaryMenu.className = "drag-handle-menu__primary";
+  primaryMenu.setAttribute("role", "menu");
+  primaryMenu.setAttribute("aria-label", options.ariaLabel);
+  menuShell.appendChild(primaryMenu);
+
+  const topButtons: HTMLButtonElement[] = [];
+  const submenuControllers = new Map<
+    HTMLButtonElement,
+    {
+      submenu: HTMLDivElement;
+      subButtons: HTMLButtonElement[];
+      isOpen: () => boolean;
+      open: (focusFirst?: boolean) => void;
+      close: (restoreParentFocus?: boolean) => void;
     }
+  >();
+
+  const setRovingFocus = (list: HTMLButtonElement[], targetIdx: number) => {
+    if (list.length === 0) return;
+    const clamped = ((targetIdx % list.length) + list.length) % list.length;
+    list.forEach((btn, idx) => {
+      btn.tabIndex = idx === clamped ? 0 : -1;
+    });
+    list[clamped].focus();
+  };
+
+  const closeAllSubmenus = (restoreFocusIfInside = false) => {
+    for (const ctrl of submenuControllers.values()) {
+      if (!ctrl.isOpen()) continue;
+      const focusInside =
+        restoreFocusIfInside &&
+        document.activeElement instanceof Node &&
+        ctrl.submenu.contains(document.activeElement);
+      ctrl.close(focusInside);
+    }
+  };
+
+  const createLeafButton = (item: BlockMenuItem): HTMLButtonElement => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "drag-handle-menu__item";
+    btn.setAttribute("role", "menuitem");
+    btn.dataset.itemId = item.id;
+    btn.tabIndex = -1;
 
     if (item.danger) {
-      itemElement.classList.add("is-danger");
-    }
-
-    if (item.submenu) {
-      itemElement.classList.add("has-submenu");
-      itemElement.tabIndex = 0;
-      itemElement.addEventListener("mouseenter", () => {
-        itemElement.classList.add("is-submenu-open");
-      });
-      itemElement.addEventListener("mouseleave", () => {
-        itemElement.classList.remove("is-submenu-open");
-      });
+      btn.classList.add("is-danger");
     }
 
     const label = document.createElement("span");
     label.className = "drag-handle-menu__label";
     label.textContent = item.label;
-    itemElement.appendChild(label);
+    btn.appendChild(label);
 
-    if (item.submenu) {
-      const arrow = document.createElement("span");
-      arrow.className = "drag-handle-menu__arrow";
-      arrow.textContent = "›";
-      itemElement.appendChild(arrow);
-
-      const submenu = document.createElement("div");
-      submenu.className = "drag-handle-menu__submenu";
-      submenu.setAttribute("role", "menu");
-
-      for (const submenuItem of item.submenu) {
-        submenu.appendChild(createItemButton(submenuItem));
-      }
-
-      itemElement.appendChild(submenu);
-    }
-
-    itemElement.addEventListener("mousedown", (event) => {
+    btn.addEventListener("mousedown", (event) => {
       event.preventDefault();
     });
-    itemElement.addEventListener("click", (event) => {
+    btn.addEventListener("click", (event) => {
       event.preventDefault();
-
-      if (item.submenu) return;
-
       item.run?.();
-      closeMenu();
+      options.closeMenu(false);
     });
 
-    return itemElement;
+    return btn;
   };
 
   for (const item of items) {
     if (item.dividerBefore) {
       const divider = document.createElement("div");
       divider.className = "drag-handle-menu__divider";
-      menu.appendChild(divider);
+      divider.setAttribute("role", "separator");
+      primaryMenu.appendChild(divider);
     }
 
-    menu.appendChild(createItemButton(item));
-  }
-}
+    if (!item.submenu) {
+      const btn = createLeafButton(item);
+      btn.addEventListener("mouseenter", () => {
+        closeAllSubmenus(true);
+      });
+      topButtons.push(btn);
+      primaryMenu.appendChild(btn);
+      continue;
+    }
 
-function positionBlockMenu(menu: HTMLElement, target: DragTarget, anchor?: HTMLElement): void {
-  const anchorRect = anchor?.getBoundingClientRect() ?? target.dom.getBoundingClientRect();
-  const targetRect = target.dom.getBoundingClientRect();
-  const initial = getBlockMenuAnchorPosition(anchorRect, targetRect.top);
+    localSubmenuCount += 1;
+    const submenuId = `yaniv-drag-submenu-${menuBatchId}-${localSubmenuCount}`;
 
-  menu.style.left = `${Math.max(FLOATING_MENU_VIEWPORT_MARGIN, initial.x)}px`;
-  menu.style.top = `${Math.max(FLOATING_MENU_VIEWPORT_MARGIN, initial.y)}px`;
+    const triggerBtn = document.createElement("button");
+    triggerBtn.type = "button";
+    triggerBtn.className = "drag-handle-menu__item has-submenu";
+    triggerBtn.setAttribute("role", "menuitem");
+    triggerBtn.setAttribute("aria-haspopup", "menu");
+    triggerBtn.setAttribute("aria-expanded", "false");
+    triggerBtn.setAttribute("aria-controls", submenuId);
+    triggerBtn.dataset.itemId = item.id;
+    triggerBtn.tabIndex = -1;
 
-  requestAnimationFrame(() => {
-    const rect = menu.getBoundingClientRect();
-    const resolved = resolveFloatingMenuPosition({
-      x: rect.left,
-      y: rect.top,
-      menuWidth: rect.width,
-      menuHeight: rect.height,
+    const label = document.createElement("span");
+    label.className = "drag-handle-menu__label";
+    label.textContent = item.label;
+    triggerBtn.appendChild(label);
+
+    const arrow = document.createElement("span");
+    arrow.className = "drag-handle-menu__arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "›";
+    triggerBtn.appendChild(arrow);
+
+    const submenu = document.createElement("div");
+    submenu.id = submenuId;
+    submenu.className = "drag-handle-menu__submenu";
+    submenu.setAttribute("role", "menu");
+    submenu.setAttribute("aria-label", item.label);
+
+    const subButtons: HTMLButtonElement[] = [];
+    for (const subItem of item.submenu) {
+      const subBtn = createLeafButton(subItem);
+      subButtons.push(subBtn);
+      submenu.appendChild(subBtn);
+    }
+
+    const isOpen = () => submenu.classList.contains("is-open");
+
+    const openSubmenu = (focusFirst = false) => {
+      for (const [key, ctrl] of submenuControllers.entries()) {
+        if (key !== triggerBtn) ctrl.close(false);
+      }
+      options.onUpdateSubmenuFlip();
+      submenu.classList.add("is-open");
+      triggerBtn.setAttribute("aria-expanded", "true");
+      if (focusFirst && subButtons.length > 0) {
+        setRovingFocus(subButtons, 0);
+      }
+    };
+
+    const closeSubmenu = (restoreParentFocus = false) => {
+      submenu.classList.remove("is-open");
+      triggerBtn.setAttribute("aria-expanded", "false");
+      subButtons.forEach((b) => {
+        b.tabIndex = -1;
+      });
+      if (restoreParentFocus) {
+        const parentIdx = topButtons.indexOf(triggerBtn);
+        setRovingFocus(topButtons, parentIdx >= 0 ? parentIdx : 0);
+      }
+    };
+
+    triggerBtn.addEventListener("mouseenter", () => {
+      openSubmenu(false);
     });
 
-    menu.style.left = `${resolved.x}px`;
-    menu.style.top = `${resolved.y}px`;
-  });
+    triggerBtn.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+    });
+    triggerBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (isOpen()) {
+        closeSubmenu(true);
+      } else {
+        openSubmenu(true);
+      }
+    });
+
+    submenu.addEventListener("keydown", (event: KeyboardEvent) => {
+      const currentSubIdx = subButtons.indexOf(document.activeElement as HTMLButtonElement);
+      switch (event.key) {
+        case "ArrowDown":
+          event.preventDefault();
+          event.stopPropagation();
+          setRovingFocus(subButtons, currentSubIdx + 1);
+          break;
+        case "ArrowUp":
+          event.preventDefault();
+          event.stopPropagation();
+          setRovingFocus(
+            subButtons,
+            currentSubIdx <= 0 ? subButtons.length - 1 : currentSubIdx - 1,
+          );
+          break;
+        case "Home":
+          event.preventDefault();
+          event.stopPropagation();
+          setRovingFocus(subButtons, 0);
+          break;
+        case "End":
+          event.preventDefault();
+          event.stopPropagation();
+          setRovingFocus(subButtons, subButtons.length - 1);
+          break;
+        case "ArrowLeft":
+        case "Escape":
+          event.preventDefault();
+          event.stopPropagation();
+          closeSubmenu(true);
+          break;
+        case "Tab":
+          event.stopPropagation();
+          // 先同步将焦点归还 handle 再摘除菜单 DOM，让浏览器原生 Tab 从 handle 顺畅推进，不跳回文档顶端
+          options.closeMenu(true);
+          break;
+        default:
+          break;
+      }
+    });
+
+    submenuControllers.set(triggerBtn, {
+      submenu,
+      subButtons,
+      isOpen,
+      open: openSubmenu,
+      close: closeSubmenu,
+    });
+
+    topButtons.push(triggerBtn);
+    primaryMenu.appendChild(triggerBtn);
+    // 平级挂入外壳 menuShell，与 primaryMenu 构成兄弟节点（不嵌套于 role="menu" 内）
+    menuShell.appendChild(submenu);
+  }
+
+  menuShell.onmouseleave = () => {
+    closeAllSubmenus(true);
+  };
+
+  if (topButtons.length > 0) {
+    topButtons[0].tabIndex = 0;
+  }
+
+  menuShell.onkeydown = (event: KeyboardEvent) => {
+    const activeEl = document.activeElement as HTMLButtonElement | null;
+    const topIdx = activeEl ? topButtons.indexOf(activeEl) : -1;
+
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        event.stopPropagation();
+        setRovingFocus(topButtons, topIdx + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        event.stopPropagation();
+        setRovingFocus(topButtons, topIdx <= 0 ? topButtons.length - 1 : topIdx - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        event.stopPropagation();
+        setRovingFocus(topButtons, 0);
+        break;
+      case "End":
+        event.preventDefault();
+        event.stopPropagation();
+        setRovingFocus(topButtons, topButtons.length - 1);
+        break;
+      case "ArrowRight":
+      case "Enter":
+      case " ": {
+        if (activeEl && submenuControllers.has(activeEl)) {
+          event.preventDefault();
+          event.stopPropagation();
+          submenuControllers.get(activeEl)!.open(true);
+        }
+        break;
+      }
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        if (options.openedViaKeyboard) {
+          options.closeMenu(true);
+        } else {
+          options.closeMenu(false);
+          options.hideHandleAfterClose();
+        }
+        break;
+      case "Tab":
+        options.closeMenu(true);
+        break;
+      default:
+        break;
+    }
+  };
+
+  return {
+    focusFirstTopItem: () => {
+      if (topButtons.length > 0) {
+        setRovingFocus(topButtons, 0);
+      }
+    },
+  };
 }
 
 export const DragHandleExtension = Extension.create<DragHandleOptions>({
@@ -798,7 +1123,13 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
     return {
       isDragging: false,
       insertMenuOpen: false,
+      teardownInstance: null as (() => void) | null,
     };
+  },
+
+  onDestroy() {
+    this.storage.teardownInstance?.();
+    this.storage.teardownInstance = null;
   },
 
   addProseMirrorPlugins() {
@@ -806,25 +1137,208 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
     const storage = this.storage;
     const getMenuLabel = extensionOptions.getMenuLabel ?? ((key: string) => key);
 
+    // 实例级跨 Plugin View 存活的按 token 引用计数书签表（严格遵守不变量 #38：
+    // 动态挂载/卸载 BubbleMenu 等引起 Plugin View 重建时绝不丢失在途 + 菜单或异步文件选择/上传的目标书签）。
+    const activeSeeds = new Map<symbol, RetainedBookmarkSeed>();
+    let activeInsertUiToken: symbol | null = null;
+    let releaseInsertUiLease: (() => void) | null = null;
+    let syncLiveViewInsertState: (() => void) | null = null;
+
+    const createBookmarkLease = (
+      surface: "actions" | "insert",
+      baseDoc: ProseMirrorNode,
+      target: DragTarget,
+    ): { token: symbol; retain: () => () => void; releaseInitial: () => void } => {
+      const token = Symbol(`dragHandle:${surface}`);
+      const record: RetainedBookmarkSeed = {
+        baseDoc,
+        refCount: 1,
+        bookmark: {
+          token,
+          surface,
+          pos: target.pos,
+          nodeSize: target.node.nodeSize,
+          nodeType: target.node.type.name,
+          initialNode: target.node,
+          invalidated: false,
+        },
+      };
+      activeSeeds.set(token, record);
+
+      const decrement = () => {
+        const cur = activeSeeds.get(token);
+        if (!cur) return;
+        cur.refCount -= 1;
+        if (cur.refCount <= 0) {
+          activeSeeds.delete(token);
+        }
+      };
+
+      let initialReleased = false;
+      const releaseInitial = () => {
+        if (initialReleased) return;
+        initialReleased = true;
+        decrement();
+      };
+
+      const retain = () => {
+        const cur = activeSeeds.get(token);
+        if (!cur) return () => {};
+        cur.refCount += 1;
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          decrement();
+        };
+      };
+
+      return { token, retain, releaseInitial };
+    };
+
+    const closeInsertSessionFromInstance = (notifyHost: boolean) => {
+      releaseInsertUiLease?.();
+      releaseInsertUiLease = null;
+      activeInsertUiToken = null;
+      const wasOpen = storage.insertMenuOpen;
+      storage.insertMenuOpen = false;
+      syncLiveViewInsertState?.();
+      if (notifyHost && wasOpen) {
+        extensionOptions.onCloseInsertMenu?.();
+      }
+    };
+
+    storage.teardownInstance = () => {
+      closeInsertSessionFromInstance(true);
+      storage.isDragging = false;
+      activeSeeds.clear();
+    };
+
+    const resolveEffectiveBookmark = (
+      state: EditorState,
+      token: symbol,
+    ): DragHandleTargetBookmark | null => {
+      const seed = activeSeeds.get(token);
+      if (!seed) return null;
+      const inState = dragHandleKey.getState(state)?.bookmarks.get(token);
+      if (inState) {
+        return inState;
+      }
+      if (state.doc === seed.baseDoc || state.doc.eq(seed.baseDoc)) {
+        return seed.bookmark;
+      }
+      return null;
+    };
+
+    const resolveVerifiedLiveTarget = (
+      state: EditorState,
+      expectedToken: symbol,
+    ): { node: ProseMirrorNode; pos: number } | null => {
+      const bookmark = resolveEffectiveBookmark(state, expectedToken);
+      if (!bookmark || bookmark.token !== expectedToken || bookmark.invalidated) {
+        return null;
+      }
+      if (bookmark.pos < 0 || bookmark.pos > state.doc.content.size) {
+        return null;
+      }
+      const liveNode = state.doc.nodeAt(bookmark.pos);
+      if (
+        !liveNode ||
+        liveNode.type.name !== bookmark.nodeType ||
+        !liveNode.eq(bookmark.initialNode)
+      ) {
+        return null;
+      }
+      return { node: liveNode, pos: bookmark.pos };
+    };
+
+    const EMPTY_BOOKMARKS: ReadonlyMap<symbol, DragHandleTargetBookmark> = new Map();
+
     return [
-      new Plugin({
+      new Plugin<DragHandlePluginState>({
         key: dragHandleKey,
 
+        state: {
+          init: () => ({ bookmarks: EMPTY_BOOKMARKS }),
+          apply(tr, prev, oldState) {
+            if (activeSeeds.size === 0) {
+              return prev.bookmarks.size === 0 ? prev : { bookmarks: EMPTY_BOOKMARKS };
+            }
+            const nextMap = new Map<symbol, DragHandleTargetBookmark>();
+            let changed = prev.bookmarks.size !== activeSeeds.size;
+
+            for (const [token, seed] of activeSeeds.entries()) {
+              const prevEntry = prev.bookmarks.get(token);
+              const baseBookmark =
+                prevEntry ??
+                (oldState.doc === seed.baseDoc || oldState.doc.eq(seed.baseDoc)
+                  ? seed.bookmark
+                  : null);
+              if (!baseBookmark) {
+                changed = true;
+                continue;
+              }
+              const mapped = mapTargetBookmarkThroughTransaction(baseBookmark, tr);
+              nextMap.set(token, mapped);
+              if (mapped !== prevEntry) {
+                changed = true;
+              }
+            }
+
+            return changed ? { bookmarks: nextMap } : prev;
+          },
+        },
+
         view(view) {
-          // aria-label 走实例 locale：扩展拿不到 Vue inject，统一经 getMenuLabel 解析
           const plusButton = createPlusButtonElement(getMenuLabel("editor.dragHandleAddBlock"));
           const handle = createHandleElement(getMenuLabel("editor.dragHandleOpenMenu"));
           const menu = createBlockMenuElement();
           const handleRoot = view.dom.parentElement ?? view.dom;
+
           let currentTarget: DragTarget | null = null;
+          let pointerInZone = false;
           let isDragging = false;
           let activeMenuKind: BlockMenuKind | null = null;
-          /**
-           * 拖拽影像挂在 `document.body`（`setDragImage` 要求元素在文档里），
-           * 不在编辑器根内，所以必须由本实例自己持有并收回：
-           * 用 `document.querySelectorAll` 全局清理会连别的编辑器实例正在拖拽的影像一起删掉。
-           */
+          let activeMenuOpenedViaKeyboard = false;
+          let activeMenuToken: symbol | null = null;
+          let releaseActionsLease: (() => void) | null = null;
           let dragImage: HTMLElement | null = null;
+          let menuPositionRafId: number | null = null;
+
+          // Plugin View 重建时自动继承跨 View 存活的 + 菜单展开态（不变量 #38）
+          const syncPlusAria = () => {
+            plusButton.setAttribute(
+              "aria-expanded",
+              storage.insertMenuOpen && activeInsertUiToken !== null ? "true" : "false",
+            );
+          };
+          syncLiveViewInsertState = syncPlusAria;
+          syncPlusAria();
+
+          const cancelMenuPositionRaf = () => {
+            if (menuPositionRafId !== null) {
+              cancelAnimationFrame(menuPositionRafId);
+              menuPositionRafId = null;
+            }
+          };
+
+          const setControlsVisible = (visible: boolean) => {
+            if (visible) {
+              plusButton.classList.add("is-visible");
+              handle.classList.add("is-visible");
+              plusButton.tabIndex = 0;
+              handle.setAttribute("tabindex", "0");
+              plusButton.removeAttribute("aria-hidden");
+              handle.removeAttribute("aria-hidden");
+            } else {
+              plusButton.classList.remove("is-visible");
+              handle.classList.remove("is-visible");
+              plusButton.tabIndex = -1;
+              handle.setAttribute("tabindex", "-1");
+              plusButton.setAttribute("aria-hidden", "true");
+              handle.setAttribute("aria-hidden", "true");
+            }
+          };
 
           const removeDragImage = () => {
             dragImage?.remove();
@@ -836,8 +1350,73 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             storage.isDragging = dragging;
           };
 
+          const syncSubmenuFlipDirection = () => {
+            if (!menu.isConnected) return;
+            const rect = menu.getBoundingClientRect();
+            menu.classList.toggle(
+              "is-submenu-left",
+              shouldFlipSubmenuLeft(rect, SUBMENU_ESTIMATED_WIDTH),
+            );
+          };
+
+          const positionBlockMenu = (target: DragTarget, anchor?: HTMLElement) => {
+            cancelMenuPositionRaf();
+            const anchorRect =
+              anchor?.getBoundingClientRect() ?? target.dom.getBoundingClientRect();
+            const targetRect = target.dom.getBoundingClientRect();
+            const initial = getBlockMenuAnchorPosition(anchorRect, targetRect.top);
+            const initialFixed = viewportToFixedStylePosition(
+              menu,
+              Math.max(FLOATING_MENU_VIEWPORT_MARGIN, initial.x),
+              Math.max(FLOATING_MENU_VIEWPORT_MARGIN, initial.y),
+            );
+
+            menu.style.left = `${initialFixed.x}px`;
+            menu.style.top = `${initialFixed.y}px`;
+
+            menuPositionRafId = requestAnimationFrame(() => {
+              menuPositionRafId = null;
+              if (!menu.isConnected || activeMenuKind !== "actions") return;
+              const rect = menu.getBoundingClientRect();
+              const resolved = resolveFloatingMenuPosition({
+                x: initial.x,
+                y: initial.y,
+                menuWidth: rect.width,
+                menuHeight: rect.height,
+                floatingEl: menu,
+              });
+
+              menu.style.left = `${resolved.x}px`;
+              menu.style.top = `${resolved.y}px`;
+              syncSubmenuFlipDirection();
+            });
+          };
+
+          const closeMenu = (restoreFocusToHandle = false) => {
+            cancelMenuPositionRaf();
+            releaseActionsLease?.();
+            releaseActionsLease = null;
+            activeMenuToken = null;
+            activeMenuKind = null;
+            activeMenuOpenedViaKeyboard = false;
+            handle.setAttribute("aria-expanded", "false");
+            menu.classList.remove("is-visible", "is-actions-menu", "is-submenu-left");
+            menu.onkeydown = null;
+            menu.onmouseleave = null;
+
+            if (restoreFocusToHandle && handle.isConnected && view.editable) {
+              setControlsVisible(true);
+              handle.focus();
+            }
+            menu.replaceChildren();
+          };
+
+          const closeInsertMenu = () => {
+            closeInsertSessionFromInstance(true);
+          };
+
           const deactivateInteractive = () => {
-            closeMenu();
+            closeMenu(false);
             closeInsertMenu();
             if (isDragging) {
               setDraggingState(false);
@@ -845,42 +1424,38 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               removeDragImage();
             }
             currentTarget = null;
-            plusButton.classList.remove("is-visible");
-            handle.classList.remove("is-visible");
+            setControlsVisible(false);
           };
 
-          const closeMenu = () => {
-            activeMenuKind = null;
-            menu.classList.remove("is-visible", "is-actions-menu");
-            menu.replaceChildren();
-          };
-
-          const closeInsertMenu = () => {
-            if (!storage.insertMenuOpen) return;
-            storage.insertMenuOpen = false;
-            extensionOptions.onCloseInsertMenu?.();
-          };
-
-          const hideHandle = () => {
+          const hideHandle = (force = false) => {
             if (isDragging || activeMenuKind || storage.insertMenuOpen) return;
+            if (
+              !force &&
+              (document.activeElement === handle || document.activeElement === plusButton)
+            ) {
+              return;
+            }
             currentTarget = null;
-            plusButton.classList.remove("is-visible");
-            handle.classList.remove("is-visible");
+            setControlsVisible(false);
           };
 
           const updateHandlePosition = (target: DragTarget) => {
-            const rootRect = handleRoot.getBoundingClientRect();
             const targetRect = target.dom.getBoundingClientRect();
+            // 视口视觉坐标逆变换为缩放容器 handleRoot 内的局部 CSS 布局坐标（闭环 G2）
+            const localAnchor = viewportToContainerLocal(
+              handleRoot,
+              targetRect.left,
+              targetRect.top + targetRect.height / 2,
+            );
 
-            plusButton.style.left = `${targetRect.left - rootRect.left - 54}px`;
-            plusButton.style.top = `${targetRect.top - rootRect.top + targetRect.height / 2}px`;
-            handle.style.left = `${targetRect.left - rootRect.left - 30}px`;
-            handle.style.top = `${targetRect.top - rootRect.top + targetRect.height / 2}px`;
-            plusButton.classList.add("is-visible");
-            handle.classList.add("is-visible");
+            plusButton.style.left = `${localAnchor.x - 54}px`;
+            plusButton.style.top = `${localAnchor.y}px`;
+            handle.style.left = `${localAnchor.x - 30}px`;
+            handle.style.top = `${localAnchor.y}px`;
+            setControlsVisible(true);
 
             if (activeMenuKind === "actions") {
-              positionBlockMenu(menu, target, handle);
+              positionBlockMenu(target, handle);
             }
           };
 
@@ -910,10 +1485,13 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
 
             if (isDragging) return;
 
-            // 指针停在自己的交互面上时保持现状：重新命中会把用户正要点的菜单关掉
-            if (isPointerOverOwnSurfaces(handle, plusButton, menu, event.target)) return;
+            if (isPointerOverOwnSurfaces(handle, plusButton, menu, event.target)) {
+              pointerInZone = true;
+              return;
+            }
 
             if (!shouldTrackPointer(event)) {
+              pointerInZone = false;
               hideHandle();
               return;
             }
@@ -932,15 +1510,17 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
                 target.pos !== currentTarget.pos ||
                 target.dom !== currentTarget.dom)
             ) {
-              closeMenu();
+              closeMenu(false);
               closeInsertMenu();
             }
 
             if (!target) {
+              pointerInZone = false;
               hideHandle();
               return;
             }
 
+            pointerInZone = true;
             currentTarget = target;
             updateHandlePosition(target);
           };
@@ -958,53 +1538,107 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               return;
             }
 
+            pointerInZone = false;
             hideHandle();
           };
 
           const keepHandleVisible = () => {
+            pointerInZone = true;
             if (!currentTarget) return;
             updateHandlePosition(currentTarget);
           };
 
-          const openActionsMenu = () => {
+          const openActionsMenu = (viaKeyboard = false) => {
             if (!view.editable || !currentTarget) return;
 
+            closeInsertMenu();
+            releaseActionsLease?.();
             const target = currentTarget;
+            const lease = createBookmarkLease("actions", view.state.doc, target);
+            activeMenuToken = lease.token;
+            releaseActionsLease = lease.releaseInitial;
             activeMenuKind = "actions";
+            activeMenuOpenedViaKeyboard = viaKeyboard;
+            handle.setAttribute("aria-expanded", "true");
             syncDragHandleMenuAppearance(menu, view);
             menu.classList.add("is-actions-menu");
 
-            renderBlockMenu(menu, createActionItems(view, target, getMenuLabel), closeMenu);
-            positionBlockMenu(menu, target, handle);
+            const menuCtrl = renderBlockMenu(
+              menu,
+              createActionItems(
+                view,
+                () => resolveVerifiedLiveTarget(view.state, lease.token),
+                getMenuLabel,
+              ),
+              {
+                ariaLabel: getMenuLabel("editor.dragHandleOpenMenu"),
+                openedViaKeyboard: viaKeyboard,
+                closeMenu,
+                hideHandleAfterClose: () => hideHandle(true),
+                onUpdateSubmenuFlip: syncSubmenuFlipDirection,
+              },
+            );
+            positionBlockMenu(target, handle);
             menu.classList.add("is-visible");
+            menuCtrl.focusFirstTopItem();
           };
 
           const toggleActionsMenu = () => {
             if (activeMenuKind === "actions") {
-              closeMenu();
+              closeMenu(false);
               return;
             }
-
-            openActionsMenu();
+            openActionsMenu(false);
           };
 
           const openInsertMenu = () => {
             if (!view.editable || !currentTarget || !extensionOptions.onOpenInsertMenu) return;
 
-            const target = currentTarget;
             if (storage.insertMenuOpen) {
               closeInsertMenu();
               return;
             }
 
+            closeMenu(false);
+            releaseInsertUiLease?.();
+            const target = currentTarget;
+            const lease = createBookmarkLease("insert", view.state.doc, target);
+            activeInsertUiToken = lease.token;
+            releaseInsertUiLease = lease.releaseInitial;
             storage.insertMenuOpen = true;
+            syncPlusAria();
+
             extensionOptions.onOpenInsertMenu({
               targetPos: target.pos,
               targetNodeSize: target.node.nodeSize,
               insertPos: target.pos + target.node.nodeSize,
+              resolveInsertPos: () => {
+                const live = resolveVerifiedLiveTarget(view.state, lease.token);
+                if (!live) {
+                  if (activeInsertUiToken === lease.token) {
+                    closeInsertSessionFromInstance(true);
+                  }
+                  return null;
+                }
+                return live.pos + live.node.nodeSize;
+              },
+              retainInsertBookmark: lease.retain,
+              notifyInsertMenuClosed: () => {
+                if (activeInsertUiToken === lease.token) {
+                  closeInsertSessionFromInstance(false);
+                }
+              },
               anchorRect: plusButton.getBoundingClientRect(),
               blockRect: target.dom.getBoundingClientRect(),
             });
+          };
+
+          const handleControlBlur = (event: FocusEvent) => {
+            const nextFocused = event.relatedTarget;
+            if (isPointerOverOwnSurfaces(handle, plusButton, menu, nextFocused)) return;
+            if (!activeMenuKind && !storage.insertMenuOpen && !pointerInZone) {
+              hideHandle(true);
+            }
           };
 
           plusButton.addEventListener("mousedown", (event) => {
@@ -1018,6 +1652,8 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             openInsertMenu();
           });
 
+          plusButton.addEventListener("blur", handleControlBlur);
+
           handle.addEventListener("mousedown", (event) => {
             if (event.button !== 0) return;
             event.stopPropagation();
@@ -1030,14 +1666,24 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
           });
 
           handle.addEventListener("keydown", (event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
+            if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
             event.preventDefault();
-            openActionsMenu();
+            event.stopPropagation();
+            openActionsMenu(true);
           });
+
+          handle.addEventListener("blur", handleControlBlur);
 
           handle.addEventListener("dragstart", (event: DragEvent) => {
             if (!view.editable || !currentTarget || !event.dataTransfer) {
               event.preventDefault();
+              return;
+            }
+
+            const liveNode = view.state.doc.nodeAt(currentTarget.pos);
+            if (!liveNode || liveNode.type.name !== currentTarget.node.type.name) {
+              event.preventDefault();
+              hideHandle(true);
               return;
             }
 
@@ -1047,7 +1693,8 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             dragImage = createTransparentDragImage(currentTarget.dom);
 
             setDraggingState(true);
-            closeMenu();
+            closeMenu(false);
+            closeInsertMenu();
             view.dragging = {
               slice: selection.content(),
               move: true,
@@ -1058,7 +1705,7 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
 
             event.dataTransfer.clearData();
             event.dataTransfer.setData("text/html", serializeDragData(view, selection));
-            event.dataTransfer.setData("text/plain", currentTarget.node.textContent);
+            event.dataTransfer.setData("text/plain", liveNode.textContent);
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setDragImage(
               dragImage,
@@ -1071,22 +1718,29 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             setDraggingState(false);
             handle.classList.remove("is-dragging");
             removeDragImage();
-            hideHandle();
+            hideHandle(true);
           });
 
           const handleDocumentPointerDown = (event: MouseEvent) => {
             if (isPointerOverOwnSurfaces(handle, plusButton, menu, event.target)) return;
 
-            closeMenu();
+            closeMenu(false);
             closeInsertMenu();
-            hideHandle();
+            hideHandle(true);
           };
 
           const handleDocumentKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
-              closeMenu();
+              const focusInMenu =
+                document.activeElement instanceof Node && menu.contains(document.activeElement);
+              if (activeMenuKind === "actions" && focusInMenu && activeMenuOpenedViaKeyboard) {
+                event.preventDefault();
+                closeMenu(true);
+                return;
+              }
+              closeMenu(false);
               closeInsertMenu();
-              hideHandle();
+              hideHandle(true);
             }
           };
 
@@ -1095,12 +1749,6 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
           const cancelPortalMount = mountMenuWhenPortalReady(menu, view);
           handle.addEventListener("mouseenter", keepHandleVisible);
           plusButton.addEventListener("mouseenter", keepHandleVisible);
-          // mousemove 只挂 document：handleRoot 在 document 内且没人对 mousemove
-          // stopPropagation，两处都挂等于每次移动跑两遍 handleMouseMove——
-          // 而它每遍都要做 getBoundingClientRect / posAtCoords / elementFromPoint /
-          // getComputedStyle。菜单挂在 overlay portal（handleRoot 之外），也只有
-          // document 这一层能覆盖到指针移到菜单上的情况。
-          // mouseleave 不冒泡，必须留在 handleRoot 上。
           handleRoot.addEventListener("mouseleave", handleMouseLeave);
           document.addEventListener("mousemove", handleMouseMove);
           document.addEventListener("mousedown", handleDocumentPointerDown);
@@ -1108,7 +1756,6 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
 
           return {
             update(updatedView) {
-              // EditorContent 挂载后补挂菜单（若 create 时 portal 尚不可用）
               if (!menu.parentElement?.classList.contains(OVERLAY_PORTAL_CLASS)) {
                 const root = updatedView.dom.closest(`.${EDITOR_ROOT_CLASS}`);
                 if (root instanceof HTMLElement) {
@@ -1121,12 +1768,53 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
                 return;
               }
 
+              if (!storage.insertMenuOpen && activeInsertUiToken !== null) {
+                closeInsertSessionFromInstance(false);
+              }
+              syncPlusAria();
+
+              if (activeMenuKind === "actions" && activeMenuToken) {
+                const live = resolveVerifiedLiveTarget(updatedView.state, activeMenuToken);
+                if (!live) {
+                  closeMenu(false);
+                  hideHandle(true);
+                  return;
+                }
+                const dom = getDomElement(updatedView, live.pos);
+                if (!dom) {
+                  closeMenu(false);
+                  hideHandle(true);
+                  return;
+                }
+                currentTarget = { node: live.node, pos: live.pos, dom };
+                updateHandlePosition(currentTarget);
+                return;
+              }
+
+              if (storage.insertMenuOpen && activeInsertUiToken) {
+                const live = resolveVerifiedLiveTarget(updatedView.state, activeInsertUiToken);
+                if (!live) {
+                  closeInsertMenu();
+                  hideHandle(true);
+                  return;
+                }
+                const dom = getDomElement(updatedView, live.pos);
+                if (!dom) {
+                  closeInsertMenu();
+                  hideHandle(true);
+                  return;
+                }
+                currentTarget = { node: live.node, pos: live.pos, dom };
+                updateHandlePosition(currentTarget);
+                return;
+              }
+
               if (!currentTarget) return;
 
               const node = updatedView.state.doc.nodeAt(currentTarget.pos);
               const dom = getDomElement(updatedView, currentTarget.pos);
               if (!node || !dom || node.type.name !== currentTarget.node.type.name) {
-                hideHandle();
+                hideHandle(true);
                 return;
               }
 
@@ -1135,9 +1823,21 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             },
 
             destroy() {
+              // 严守不变量 #38：Plugin View 销毁可能是动态增删其他插件引起的 View 重建，
+              // 仅清理本 View 自身挂载的 DOM 与 actions 菜单租约，严禁在此清空跨 View 存活的 activeSeeds / activeInsertUiToken！
+              if (syncLiveViewInsertState === syncPlusAria) {
+                syncLiveViewInsertState = null;
+              }
               cancelPortalMount();
+              cancelMenuPositionRaf();
+              releaseActionsLease?.();
+              releaseActionsLease = null;
+              menu.onkeydown = null;
+              menu.onmouseleave = null;
               handle.removeEventListener("mouseenter", keepHandleVisible);
               plusButton.removeEventListener("mouseenter", keepHandleVisible);
+              plusButton.removeEventListener("blur", handleControlBlur);
+              handle.removeEventListener("blur", handleControlBlur);
               handleRoot.removeEventListener("mouseleave", handleMouseLeave);
               document.removeEventListener("mousemove", handleMouseMove);
               document.removeEventListener("mousedown", handleDocumentPointerDown);
@@ -1145,8 +1845,6 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               plusButton.remove();
               handle.remove();
               menu.remove();
-              // 拖拽途中被销毁（宿主切 locale / preset 会重建会话）时，影像不在编辑器根内，
-              // 不跟着一起消失——必须显式收回，否则整块的深拷贝永久留在 body
               removeDragImage();
             },
           };

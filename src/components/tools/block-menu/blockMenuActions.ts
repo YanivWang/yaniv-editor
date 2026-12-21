@@ -193,7 +193,9 @@ function pickLocalFile(accept: string): Promise<File | null> {
 /** 打开系统文件选择器，并通过统一受控图片上传管线（含 MIME 白名单、大小上限、锚点实时映射与只读守卫）插入图片 */
 export async function pickAndInsertBlockImage(options: {
   editor: Editor;
-  insertPos: number;
+  insertPos?: number;
+  /** 在系统文件对话框选图返回后动态求值映射后的插入偏移；返回 `null` 表示目标块已失效（闭环 Blocker-1） */
+  resolveInsertPos?: () => number | null;
   upload?: MediaUploadHandler;
   maxBytes?: number;
   translate: (key: string) => string;
@@ -202,12 +204,16 @@ export async function pickAndInsertBlockImage(options: {
 }): Promise<void> {
   const file = await pickLocalFile("image/*");
   if (!file) return;
+  const resolvedPos = options.resolveInsertPos
+    ? options.resolveInsertPos()
+    : (options.insertPos ?? null);
+  if (resolvedPos === null) return;
   await executeImageUploadWorkflow({
     editor: options.editor,
     file,
     upload: options.upload,
     maxBytes: options.maxBytes,
-    initialRange: { from: options.insertPos, to: options.insertPos },
+    initialRange: { from: resolvedPos, to: resolvedPos },
     translate: options.translate,
     overlayPortal: options.overlayPortal,
     registerSessionBlobUrl: options.registerSessionBlobUrl,
@@ -377,7 +383,8 @@ export function applyBlockInsert(
   context: BlockInsertContext,
   blockId: BlockMenuItemId,
 ): void {
-  const { insertPos } = context;
+  const insertPos = context.resolveInsertPos ? context.resolveInsertPos() : context.insertPos;
+  if (insertPos === null) return;
   const { schema } = editor.state;
 
   switch (blockId) {

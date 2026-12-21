@@ -1,10 +1,6 @@
 /**
- * ResizableImage Extension - 可调整大小的图片扩展（支持拖拽移动）
- * @description 扩展标准 Image 扩展，支持 width、height 属性用于调整图片大小，并添加可拖拽的调整手柄
- * @features
- * - 支持图片在文字之间拖拽移动
- * - 支持图片大小调整（等比例缩放）
- * - 支持图片对齐（左对齐、居中、右对齐）
+ * ResizableImage Extension - 可调整大小的图片扩展（支持拖拽移动与缩放容器逆比例调整）
+ * @description 扩展标准 Image 扩展，支持 width、height、align 属性与 Pointer Events + setPointerCapture 缩放手柄
  */
 
 import Image from "@tiptap/extension-image";
@@ -17,9 +13,14 @@ import {
   normalizeSafeMediaAlign,
   normalizeSafePixelDimension,
 } from "@/utils/styleValuePolicy";
+import {
+  getElementVisualScale,
+  viewportDeltaToLocal,
+  type VisualScale,
+} from "@/utils/zoomCoordinates";
 
 export interface ResizableImageOptions {
-  HTMLAttributes?: Record<string, any>;
+  HTMLAttributes?: Record<string, unknown>;
   inline?: boolean;
   allowBase64?: boolean;
   /** 是否启用图片增强功能（拖拽大小调整），默认 true */
@@ -35,7 +36,7 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       HTMLAttributes: {},
       inline: true,
       allowBase64: true,
-      enableResize: true, // 默认开启图片增强功能
+      enableResize: true,
     };
   },
 
@@ -44,13 +45,12 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
      * 尺寸属性：`renderHTML` 把尺寸写成内联 `style`（`width: 200px`）而非 `width` 属性，
      * 若解析只读属性 → **每次 HTML 往返都会丢尺寸**（Inline Editor 的 `v-model:content`
      * 就是 HTML 往返，图片尺寸会在每次同步后归零）。所以属性与 style 两条都要读。
-     * 数值合法性统一由模块级 `parseSize` 判定。
      */
     const createSizeAttribute = (name: "width" | "height") => ({
       default: null,
       parseHTML: (element: HTMLElement) =>
         parseSize(element.getAttribute(name)) ?? parseSize(element.style[name]),
-      renderHTML: (attributes: Record<string, any>) => {
+      renderHTML: (attributes: Record<string, unknown>) => {
         const safe = normalizeSafePixelDimension(attributes[name]);
         return safe ? { [name]: safe } : {};
       },
@@ -58,16 +58,15 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
 
     return {
       ...this.parent?.(),
-      /**
-       * 节点层强制走媒体 URL 白名单——理由同 `video.ts`：
-       * UI 上传路径之外还有 `initialContent` / 粘贴 / 宿主直接插入三条绕过途径。
-       */
       src: {
         default: null,
         parseHTML: (element: HTMLElement) =>
           normalizeSafeMediaUrl(element.getAttribute("src") ?? "", "image"),
-        renderHTML: (attributes: Record<string, any>) => {
-          const safe = normalizeSafeMediaUrl(String(attributes.src ?? ""), "image");
+        renderHTML: (attributes: Record<string, unknown>) => {
+          const safe = normalizeSafeMediaUrl(
+            typeof attributes.src === "string" ? attributes.src : "",
+            "image",
+          );
           return safe ? { src: safe } : {};
         },
       },
@@ -90,8 +89,6 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
   },
 
   addProseMirrorPlugins() {
-    // 事务级兜底：`setImage()` 等命令不经过 parseHTML，见 mediaSrcPolicy 文件头。
-    // 上游 Image 扩展也可能注册插件，必须并上 parent 的结果。
     return [
       ...(this.parent?.() ?? []),
       createMediaSrcGuardPlugin("image"),
@@ -102,13 +99,12 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
   addNodeView() {
     return ({ node, HTMLAttributes, getPos, editor }) => {
       const options = this.options;
-      const enableResize = options.enableResize !== false; // 默认开启
+      const enableResize = options.enableResize !== false;
 
       const dom = document.createElement("div");
       dom.className = "resizable-image-wrapper";
       dom.setAttribute("data-type", "resizable-image-wrapper");
 
-      // 设置对齐方式
       if (node.attrs.align) {
         dom.style.textAlign = node.attrs.align;
         dom.setAttribute("data-align", node.attrs.align);
@@ -120,6 +116,8 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       img.title = node.attrs.title || "";
 
       const canInteract = () => enableResize && editor.isEditable;
+
+      let resizeHandle: HTMLDivElement | null = null;
 
       const syncInteractionState = () => {
         const interactive = canInteract();
@@ -134,7 +132,6 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
         }
       };
 
-      // 设置图片大小
       const updateImageSize = () => {
         if (node.attrs.width) {
           img.style.width = `${node.attrs.width}px`;
@@ -143,13 +140,14 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
           img.style.height = `${node.attrs.height}px`;
           img.style.width = "auto";
         } else {
+          img.style.width = "";
+          img.style.height = "";
           img.style.maxWidth = "100%";
           img.style.height = "auto";
         }
       };
       updateImageSize();
 
-      // 图片加载完成后，如果没有设置宽度，使用自然宽度
       img.onload = () => {
         if (!node.attrs.width && !node.attrs.height && img.naturalWidth > 0) {
           img.style.width = `${img.naturalWidth}px`;
@@ -157,7 +155,6 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
         }
       };
 
-      // 应用其他 HTML 属性
       Object.entries(HTMLAttributes).forEach(([key, value]) => {
         if (
           value != null &&
@@ -169,31 +166,33 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
           key !== "align" &&
           key !== "data-align"
         ) {
-          img.setAttribute(key, String(value));
+          img.setAttribute(key, typeof value === "string" ? value : JSON.stringify(value));
         }
       });
 
-      // 创建右下角的调整手柄（圆点模式）- 仅在启用增强功能时创建
-      let resizeHandle: HTMLDivElement | null = null;
       if (enableResize) {
         resizeHandle = document.createElement("div");
         resizeHandle.className = "resize-handle";
         resizeHandle.setAttribute("contenteditable", "false");
-        // 阻止调整手柄触发图片拖拽
         resizeHandle.draggable = false;
+        resizeHandle.style.touchAction = "none";
         dom.appendChild(resizeHandle);
       }
 
       dom.appendChild(img);
       syncInteractionState();
 
-      const onEditorUpdate = () => {
+      let abortActiveResize: (() => void) | null = null;
+
+      const onEditorStateSync = () => {
+        if (!canInteract()) {
+          abortActiveResize?.();
+        }
         syncInteractionState();
       };
-      editor.on("update", onEditorUpdate);
+      editor.on("update", onEditorStateSync);
 
-      // 图片点击事件，选中图片节点
-      dom.addEventListener("click", (e) => {
+      const handleDomClick = (e: MouseEvent) => {
         if (!canInteract()) return;
         if (
           resizeHandle &&
@@ -206,127 +205,143 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
         if (pos !== null && pos !== undefined) {
           editor.commands.setNodeSelection(pos);
         }
-      });
+      };
+      dom.addEventListener("click", handleDomClick);
 
-      // 图片拖拽功能：支持在文字之间移动（仅在启用增强功能时）
-      if (enableResize) {
-        img.addEventListener("dragstart", (e: DragEvent) => {
-          if (!canInteract()) {
-            e.preventDefault();
-            return;
-          }
-          const pos = typeof getPos === "function" ? getPos() : null;
-          if (pos !== null && pos !== undefined) {
-            const { state } = editor;
-            const nodeAtPos = state.doc.nodeAt(pos);
-            if (nodeAtPos && nodeAtPos.type.name === "image") {
-              // 设置拖拽效果
-              if (e.dataTransfer) {
-                e.dataTransfer.effectAllowed = "move";
-                // 创建拖拽预览图像（可选，提升用户体验）
-                const dragImage = img.cloneNode(true) as HTMLImageElement;
-                dragImage.style.width = `${img.offsetWidth}px`;
-                dragImage.style.height = `${img.offsetHeight}px`;
-                dragImage.style.opacity = "0.5";
-                document.body.appendChild(dragImage);
-                e.dataTransfer.setDragImage(dragImage, img.offsetWidth / 2, img.offsetHeight / 2);
-                setTimeout(() => {
-                  if (document.body.contains(dragImage)) {
-                    document.body.removeChild(dragImage);
-                  }
-                }, 0);
-              }
-            }
-          }
-        });
+      // 显式归属并收口 HTML5 拖拽预览影像与 0ms 定时器句柄（闭环 G10 & 不变量 #52/#56）
+      let dragPreviewEl: HTMLImageElement | null = null;
+      let dragPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 
-        // 阻止调整手柄触发图片拖拽
-        if (resizeHandle) {
-          resizeHandle.addEventListener("mousedown", (e) => {
-            e.stopPropagation();
-          });
+      const cleanupDragPreview = () => {
+        if (dragPreviewTimer !== null) {
+          clearTimeout(dragPreviewTimer);
+          dragPreviewTimer = null;
         }
+        if (dragPreviewEl) {
+          dragPreviewEl.remove();
+          dragPreviewEl = null;
+        }
+      };
+
+      const handleImgDragStart = (e: DragEvent) => {
+        if (!canInteract()) {
+          e.preventDefault();
+          return;
+        }
+        const pos = typeof getPos === "function" ? getPos() : null;
+        if (pos !== null && pos !== undefined) {
+          const { state } = editor;
+          const nodeAtPos = state.doc.nodeAt(pos);
+          if (nodeAtPos && nodeAtPos.type.name === "image" && e.dataTransfer) {
+            cleanupDragPreview();
+            e.dataTransfer.effectAllowed = "move";
+            const dragImage = img.cloneNode(true) as HTMLImageElement;
+            dragImage.style.width = `${img.offsetWidth}px`;
+            dragImage.style.height = `${img.offsetHeight}px`;
+            dragImage.style.opacity = "0.5";
+            document.body.appendChild(dragImage);
+            dragPreviewEl = dragImage;
+            e.dataTransfer.setDragImage(dragImage, img.offsetWidth / 2, img.offsetHeight / 2);
+            dragPreviewTimer = setTimeout(() => {
+              dragPreviewTimer = null;
+              if (dragPreviewEl === dragImage) {
+                dragImage.remove();
+                dragPreviewEl = null;
+              }
+            }, 0);
+          }
+        }
+      };
+
+      const handleImgDragEnd = () => {
+        cleanupDragPreview();
+      };
+
+      if (enableResize) {
+        img.addEventListener("dragstart", handleImgDragStart);
+        img.addEventListener("dragend", handleImgDragEnd);
       }
 
-      // 拖拽调整大小（等比例缩放）- 仅在启用增强功能时
+      // Pointer Events + setPointerCapture + 缩放比例逆换算（闭环 G2）
       let cleanupResize: (() => void) | null = null;
-      let handleResizeMouseDown: ((e: MouseEvent) => void) | null = null;
+      let handleResizePointerDown: ((e: PointerEvent) => void) | null = null;
+      const stopMouseDownProp = (e: MouseEvent) => {
+        e.stopPropagation();
+      };
 
       if (enableResize && resizeHandle) {
+        const handleEl = resizeHandle;
         let isResizing = false;
+        let hasMoved = false;
+        let activePointerId: number | null = null;
         let startX = 0;
         let startY = 0;
         let startWidth = 0;
         let startHeight = 0;
         let aspectRatio = 1;
+        let activeScale: VisualScale = { scaleX: 1, scaleY: 1 };
 
-        const handleMouseDown = (e: MouseEvent) => {
-          if (!canInteract()) return;
-          // 阻止调整手柄触发图片拖拽，但允许调整大小
-          e.preventDefault();
-          e.stopPropagation();
-          // 临时禁用拖拽功能
-          img.draggable = false;
-          isResizing = true;
-          startX = e.clientX;
-          startY = e.clientY;
-
-          // 获取当前图片尺寸
-          startWidth = node.attrs.width || img.offsetWidth || img.naturalWidth;
-          startHeight = node.attrs.height || img.offsetHeight || img.naturalHeight;
-
-          // 计算宽高比（优先使用自然尺寸）
-          if (img.naturalWidth && img.naturalHeight) {
-            aspectRatio = img.naturalHeight / img.naturalWidth;
-          } else if (startWidth && startHeight) {
-            aspectRatio = startHeight / startWidth;
-          } else {
-            aspectRatio = 1;
+        const releaseActiveCapture = () => {
+          if (activePointerId !== null) {
+            try {
+              if (handleEl.hasPointerCapture?.(activePointerId)) {
+                handleEl.releasePointerCapture(activePointerId);
+              }
+            } catch {
+              // synthetic pointer events in tests may not hold an OS pointer capture
+            }
+            activePointerId = null;
           }
-
-          document.addEventListener("mousemove", handleMouseMove);
-          document.addEventListener("mouseup", handleMouseUp);
-          dom.classList.add("resizing");
         };
 
-        const handleMouseMove = (e: MouseEvent) => {
+        const onPointerMove = (e: PointerEvent) => {
           if (!isResizing) return;
+          if (activePointerId !== null && e.pointerId !== activePointerId) return;
+
           if (!editor.isEditable) {
             isResizing = false;
+            hasMoved = false;
             updateImageSize();
             cleanupResize?.();
             return;
           }
 
-          // 计算鼠标移动的距离（使用对角线距离，保持等比例）
-          const deltaX = e.clientX - startX;
-          const deltaY = e.clientY - startY;
+          const rawDx = e.clientX - startX;
+          const rawDy = e.clientY - startY;
+          if (rawDx === 0 && rawDy === 0 && !hasMoved) return;
+          hasMoved = true;
 
-          // 使用较大的变化量来保持等比例
-          const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+          // 按当前缩放容器比例逆变换为局部 CSS 布局像素增量
+          const { dx: localDx, dy: localDy } = viewportDeltaToLocal(dom, rawDx, rawDy, activeScale);
+          const delta = Math.abs(localDx) >= Math.abs(localDy) ? localDx : localDy;
 
-          // 计算新宽度（保持宽高比）
-          const newWidth = Math.max(50, Math.min(2000, startWidth + delta));
-          const newHeight = newWidth * aspectRatio;
+          const newWidth = Math.round(Math.max(50, Math.min(2000, startWidth + delta)));
+          const newHeight = Math.round(Math.max(1, newWidth * aspectRatio));
 
-          // 实时更新图片尺寸
           img.style.width = `${newWidth}px`;
           img.style.height = `${newHeight}px`;
         };
 
         cleanupResize = () => {
-          document.removeEventListener("mousemove", handleMouseMove);
-          document.removeEventListener("mouseup", handleMouseUp);
+          releaseActiveCapture();
+          document.removeEventListener("pointermove", onPointerMove);
+          document.removeEventListener("pointerup", onPointerUp);
+          document.removeEventListener("pointercancel", onPointerCancel);
+          handleEl.removeEventListener("lostpointercapture", onLostPointerCapture);
           dom.classList.remove("resizing");
           syncInteractionState();
         };
 
-        const handleMouseUp = () => {
+        const finishResize = (commit: boolean) => {
           if (!isResizing) return;
           isResizing = false;
+          const didMove = hasMoved;
+          hasMoved = false;
 
-          if (!editor.isEditable) {
-            updateImageSize();
+          if (!commit || !didMove || !editor.isEditable) {
+            if (!commit || !editor.isEditable) {
+              updateImageSize();
+            }
             cleanupResize?.();
             return;
           }
@@ -335,46 +350,120 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
           const finalHeight = parseSize(img.style.height);
           const pos = typeof getPos === "function" ? getPos() : null;
 
-          // 算不出合法尺寸就不要写文档：图片还没加载完、或只是点了一下手柄没拖动时，
-          // `img.style.width` 会是 "" / "auto"，裸 parseInt 会把 NaN 写进 attrs。
           if (finalWidth === null || finalHeight === null) {
             cleanupResize?.();
             return;
           }
 
           if (pos !== null && pos !== undefined) {
-            // 使用 editor 的链式命令更新图片尺寸
             const { state, view } = editor;
             const { tr } = state;
             const nodeAtPos = tr.doc.nodeAt(pos);
 
             if (nodeAtPos && nodeAtPos.type.name === "image") {
-              tr.setNodeMarkup(pos, undefined, {
-                ...nodeAtPos.attrs,
-                width: finalWidth,
-                height: finalHeight,
-              });
-              view.dispatch(tr);
+              if (nodeAtPos.attrs.width === finalWidth && nodeAtPos.attrs.height === finalHeight) {
+                updateImageSize();
+              } else {
+                tr.setNodeMarkup(pos, undefined, {
+                  ...nodeAtPos.attrs,
+                  width: finalWidth,
+                  height: finalHeight,
+                });
+                view.dispatch(tr);
+              }
             }
           }
 
           cleanupResize?.();
         };
 
-        handleResizeMouseDown = handleMouseDown;
-        resizeHandle.addEventListener("mousedown", handleMouseDown);
+        abortActiveResize = () => {
+          if (isResizing) {
+            finishResize(false);
+          }
+        };
+
+        const onPointerUp = (e: PointerEvent) => {
+          if (activePointerId !== null && e.pointerId !== activePointerId) return;
+          finishResize(true);
+        };
+
+        const onPointerCancel = (e: PointerEvent) => {
+          if (activePointerId !== null && e.pointerId !== activePointerId) return;
+          finishResize(false);
+        };
+
+        const onLostPointerCapture = () => {
+          // 若仍在拖拽途中被动丢失捕获（例如窗口切焦），按当前状态安全收尾
+          if (isResizing) {
+            finishResize(true);
+          }
+        };
+
+        const onPointerDown = (e: PointerEvent) => {
+          if (!canInteract()) return;
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+
+          e.preventDefault();
+          e.stopPropagation();
+
+          img.draggable = false;
+          isResizing = true;
+          hasMoved = false;
+          activePointerId = e.pointerId;
+          startX = e.clientX;
+          startY = e.clientY;
+          activeScale = getElementVisualScale(dom);
+
+          // 测量局部布局基准尺寸（offsetWidth 不受祖先 transform: scale 影响；若为 0 则由视觉尺寸逆推）
+          const fallbackVisualW =
+            activeScale.scaleX > 0
+              ? Math.round(img.getBoundingClientRect().width / activeScale.scaleX)
+              : 0;
+          const fallbackVisualH =
+            activeScale.scaleY > 0
+              ? Math.round(img.getBoundingClientRect().height / activeScale.scaleY)
+              : 0;
+
+          startWidth =
+            Number(node.attrs.width) || img.offsetWidth || fallbackVisualW || img.naturalWidth;
+          startHeight =
+            Number(node.attrs.height) || img.offsetHeight || fallbackVisualH || img.naturalHeight;
+
+          if (img.naturalWidth && img.naturalHeight) {
+            aspectRatio = img.naturalHeight / img.naturalWidth;
+          } else if (startWidth && startHeight) {
+            aspectRatio = startHeight / startWidth;
+          } else {
+            aspectRatio = 1;
+          }
+
+          try {
+            handleEl.setPointerCapture?.(e.pointerId);
+          } catch {
+            // synthetic pointer events in tests may not hold an active pointerId
+          }
+
+          document.addEventListener("pointermove", onPointerMove);
+          document.addEventListener("pointerup", onPointerUp);
+          document.addEventListener("pointercancel", onPointerCancel);
+          handleEl.addEventListener("lostpointercapture", onLostPointerCapture);
+          dom.classList.add("resizing");
+        };
+
+        handleResizePointerDown = onPointerDown;
+        handleEl.addEventListener("mousedown", stopMouseDownProp);
+        handleEl.addEventListener("pointerdown", onPointerDown);
       }
 
       return {
         dom,
         contentDOM: null,
         update: (updatedNode) => {
-          // 更新图片源
           if (updatedNode.attrs.src !== node.attrs.src) {
             applyMediaSrc(img, updatedNode.attrs.src);
           }
 
-          // 更新图片尺寸
           if (
             updatedNode.attrs.width !== node.attrs.width ||
             updatedNode.attrs.height !== node.attrs.height
@@ -392,7 +481,6 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
             }
           }
 
-          // 更新对齐方式
           if (updatedNode.attrs.align !== node.attrs.align) {
             if (updatedNode.attrs.align) {
               dom.style.textAlign = updatedNode.attrs.align;
@@ -407,10 +495,18 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
           return true;
         },
         destroy: () => {
-          editor.off("update", onEditorUpdate);
+          editor.off("update", onEditorStateSync);
+          dom.removeEventListener("click", handleDomClick);
+          img.removeEventListener("dragstart", handleImgDragStart);
+          img.removeEventListener("dragend", handleImgDragEnd);
+          img.onload = null;
+          cleanupDragPreview();
           cleanupResize?.();
-          if (resizeHandle && handleResizeMouseDown) {
-            resizeHandle.removeEventListener("mousedown", handleResizeMouseDown);
+          if (resizeHandle) {
+            resizeHandle.removeEventListener("mousedown", stopMouseDownProp);
+            if (handleResizePointerDown) {
+              resizeHandle.removeEventListener("pointerdown", handleResizePointerDown);
+            }
           }
         },
       };

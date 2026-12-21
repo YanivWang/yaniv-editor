@@ -213,18 +213,31 @@ describe("拖拽写回尺寸", () => {
     return handle;
   }
 
-  function press(target: HTMLElement, type: string, x = 0, y = 0): void {
-    target.dispatchEvent(
-      new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }),
-    );
+  function dispatchPointer(
+    target: EventTarget,
+    type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+    x = 0,
+    y = 0,
+    pointerId = 1,
+  ): void {
+    const ev = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: x,
+      clientY: y,
+    });
+    Object.defineProperty(ev, "pointerId", { value: pointerId });
+    Object.defineProperty(ev, "pointerType", { value: "mouse" });
+    target.dispatchEvent(ev);
   }
 
   it("只按下再松开（未拖动、图片未加载）不把 NaN 写进 attrs", () => {
     const e = mount('<p><img src="https://cdn.example.com/a.png"></p>');
     const handle = resizeHandleOf(e);
 
-    press(handle, "mousedown");
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    dispatchPointer(handle, "pointerdown");
+    dispatchPointer(document, "pointerup");
 
     const attrs = imageNode(e);
     expect(attrs).not.toBeNull();
@@ -239,8 +252,8 @@ describe("拖拽写回尺寸", () => {
     const e = mount('<p><img src="https://cdn.example.com/a.png"></p>');
     const handle = resizeHandleOf(e);
 
-    press(handle, "mousedown");
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    dispatchPointer(handle, "pointerdown");
+    dispatchPointer(document, "pointerup");
 
     const json = JSON.stringify(e.getJSON());
     const attrs = imageNode(e);
@@ -253,14 +266,51 @@ describe("拖拽写回尺寸", () => {
     const e = mount('<p><img src="https://cdn.example.com/a.png" width="100" height="100"></p>');
     const handle = resizeHandleOf(e);
 
-    press(handle, "mousedown", 0, 0);
-    document.dispatchEvent(
-      new MouseEvent("mousemove", { bubbles: true, clientX: 60, clientY: 60 }),
-    );
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    dispatchPointer(handle, "pointerdown", 0, 0);
+    dispatchPointer(document, "pointermove", 60, 60);
+    dispatchPointer(document, "pointerup", 60, 60);
 
     const attrs = imageNode(e);
     expect(typeof attrs!.width).toBe("number");
-    expect(attrs!.width as number).toBeGreaterThan(100);
+    expect(attrs!.width as number).toBe(160);
+  });
+
+  it("G2：在 150% 与 50% transform: scale() 容器内拖动按逆比例换算写回尺寸，pointercancel 不脏写文档", () => {
+    const e = mount('<p><img src="https://cdn.example.com/a.png" width="100" height="50"></p>');
+    const scaleWrapper = document.createElement("div");
+    scaleWrapper.style.transform = "scale(1.5)";
+    document.body.appendChild(scaleWrapper);
+    scaleWrapper.appendChild(e.view.dom);
+
+    try {
+      const handle = resizeHandleOf(e);
+
+      // 150% 缩放下向右拖视觉 90px -> 局部布局增量 90 / 1.5 = +60px -> width = 160, height = 80
+      dispatchPointer(handle, "pointerdown", 10, 10, 7);
+      dispatchPointer(document, "pointermove", 100, 20, 7);
+      dispatchPointer(document, "pointerup", 100, 20, 7);
+
+      expect(imageNode(e)?.width).toBe(160);
+      expect(imageNode(e)?.height).toBe(80);
+
+      // 50% 缩放下向右拖视觉 40px -> 局部布局增量 40 / 0.5 = +80px -> width = 240, height = 120
+      scaleWrapper.style.transform = "scale(0.5)";
+      dispatchPointer(handle, "pointerdown", 0, 0, 8);
+      dispatchPointer(document, "pointermove", 40, 0, 8);
+      dispatchPointer(document, "pointerup", 40, 0, 8);
+
+      expect(imageNode(e)?.width).toBe(240);
+      expect(imageNode(e)?.height).toBe(120);
+
+      // pointercancel 放弃本次缩放，文档保持 240x120 不变
+      dispatchPointer(handle, "pointerdown", 0, 0, 9);
+      dispatchPointer(document, "pointermove", 50, 0, 9);
+      dispatchPointer(document, "pointercancel", 50, 0, 9);
+
+      expect(imageNode(e)?.width).toBe(240);
+      expect(imageNode(e)?.height).toBe(120);
+    } finally {
+      scaleWrapper.remove();
+    }
   });
 });

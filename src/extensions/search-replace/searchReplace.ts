@@ -18,6 +18,7 @@ type SearchReplaceStorage = {
   lastCaseSensitive: boolean;
   resultIndex: number;
   lastResultIndex: number;
+  pendingFocusRafId: number | null;
 };
 
 /**
@@ -129,7 +130,14 @@ function focusSearchHit(
    * 只会把**旧**选区写进 DOM。放到下一帧，等 tr 落地之后再要回来。
    * （tiptap 自己的 `focus()` 命令同样走 rAF，理由一样。）
    */
-  requestAnimationFrame(() => {
+  const storage = (editor.storage as unknown as { searchReplace: SearchReplaceStorage })
+    .searchReplace;
+  if (storage.pendingFocusRafId !== null) {
+    cancelAnimationFrame(storage.pendingFocusRafId);
+    storage.pendingFocusRafId = null;
+  }
+  storage.pendingFocusRafId = requestAnimationFrame(() => {
+    storage.pendingFocusRafId = null;
     if (editor.isDestroyed || !editor.view.dom.isConnected) return;
     editor.view.focus();
   });
@@ -199,7 +207,17 @@ export const SearchReplace = Extension.create<SearchReplaceOptions>({
       lastCaseSensitive: false,
       resultIndex: 0,
       lastResultIndex: 0,
+      pendingFocusRafId: null,
     };
+  },
+
+  onDestroy() {
+    const storage = (this.editor.storage as unknown as { searchReplace?: SearchReplaceStorage })
+      .searchReplace;
+    if (storage && storage.pendingFocusRafId !== null) {
+      cancelAnimationFrame(storage.pendingFocusRafId);
+      storage.pendingFocusRafId = null;
+    }
   },
 
   addCommands() {
@@ -407,6 +425,10 @@ export const SearchReplace = Extension.create<SearchReplaceOptions>({
 
               const storage = (editor.storage as unknown as { searchReplace: SearchReplaceStorage })
                 .searchReplace;
+              if (storage.pendingFocusRafId !== null) {
+                cancelAnimationFrame(storage.pendingFocusRafId);
+                storage.pendingFocusRafId = null;
+              }
               if (!storage.searchTerm && !storage.replaceTerm) return;
 
               storage.searchTerm = "";

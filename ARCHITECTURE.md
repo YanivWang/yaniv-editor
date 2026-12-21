@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **74 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **75 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1911,6 +1911,11 @@ src/shared/
     双宿主根节点必须严格保持四层固定 DOM 挂载顺序：`1. Overlay Portal`（先于 Chrome 挂载，供子组件 `setup` 期读取）→ `2. Chrome 容器`（`v-show="sessionStatus !== 'loading'"`，严禁改 `v-if`；编辑工具层以 `chrome.showEditChrome && editor` 双重守卫）→ `3. Loading Skeleton` → `4. Error & Retry`。
     `useEditorKernel` 在根 `setup` 同步阶段一次性完成 `provideEditorRoot`、`provideOverlayPortal`、`provideSessionBlobRegistry`、`--ye-z-base` 写入、`provideEditorLocale`、`useEditorAppearance` 与 `provideYanivEditor`；`FullEditorShell` 在根 `setup` 同步调用 `provideOutlinePanel`、`provideFindReplacePanel`、`provideBlockMenuHost`（绝不下沉至 `v-if` 子树）。
     `BuildExtensionsCtx` 拆分为 `BaseBuildExtensionsCtx` 与可选 `FullOnlyBuildExtensionsCtx`（Inline 外部拼装零假桩）；`src/inline.ts` 及 `dist/inline.{esm.js,cjs}` 的静态启动闭包严禁触达任何 Full 专属壳层、分页、面板或预设配置模块（护栏：`src/capabilities/capabilityHostMatrix.test.ts`、`src/core/shell/editorShellSplit.test.ts`、`scripts/check-dist-entries.mjs`）。
+
+75. **`ResizeObserver` 单帧页码估算、缩放逆变换坐标系、`DragHandle` 映射书签与原生菜单 ARIA 状态机契约** —
+    `useEditorPagination` 严禁在每次击键的 `editor.on("update")` 中同步测量 DOM，必须通过绑定会话 `generation` 的 `.ProseMirror` `ResizeObserver` + 单帧 `requestAnimationFrame` 合并计算（`offsetParent === null` 或 `clientHeight === 0` 时跳过更新保留上次有效页数，分母经 `Math.max(1, A4_HEIGHT_PX - paddingY)` 守卫，卸载同步 `disconnect` + `cancelAnimationFrame`）。
+    凡处于 `transform: scale()` 缩放工作区内的绝对定位控件（`DragHandleExtension`、`CodeBlockLanguageBadge`）及位移交互（`ResizableImage` Pointer Events + `setPointerCapture`）必须统一经 `src/utils/zoomCoordinates.ts` 执行视口视觉坐标 ↔ 局部布局坐标逆变换；所有 `position: fixed` 浮层定位必须经 `src/utils/floatingMenuPosition.ts` 兼容 `visualViewport` 与 transformed 外层包含块。
+    `DragHandleExtension` 打开块菜单或 `+` 插入选择器时必须在实例 Plugin State（`dragHandleKey`）中锁定目标书签并随每笔 `tr.mapping` 实时映射及执行 `node.eq(initialNode)` 身份复核（目标被覆盖、整文档替换或删除时立即关闭浮层，严禁闭包持有过期静态整数偏移）；隐藏态手柄必须保持 `tabindex="-1"`、`aria-hidden="true"` 与 `visibility: hidden` 退出 Tab 序，动态原生块菜单严禁嵌套 `<button>` 并须提供完整 WAI-ARIA Menu 键盘状态机；所有 `rAF`、`setTimeout` 与 `ResizeObserver` 句柄必须在销毁时按具体 ID 显式释放（护栏：`src/extensions/asyncHandleLeakGuard.test.ts`、`e2e/zoom-and-handle-governance.spec.ts`）。
 
 ---
 

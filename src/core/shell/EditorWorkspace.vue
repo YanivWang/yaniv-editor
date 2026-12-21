@@ -26,6 +26,7 @@
         <CodeBlockLanguageBadge
           v-if="editor && toolbarConfig.codeBlock"
           :container="containerRef"
+          :zoom-level="zoomLevel"
         />
         <div class="document-pages" :style="{ transform: `scale(${zoomLevel / 100})` }">
           <div class="continuous-pages">
