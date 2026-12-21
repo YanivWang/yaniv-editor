@@ -13,20 +13,11 @@ import {
 import type { BuildExtensionsCtx } from "@/capabilities/types";
 import { resolveEditorProfile } from "@/core/runtime/resolveEditorProfile";
 import type { EditorRuntimeProfile } from "@/core/runtime/types";
-import type { BlockMenuHost } from "@/core/shell/useBlockMenuHost";
 import { enUS } from "@/locales/en-US";
 import type { TiptapLocale } from "@/locales/types";
 import { zhCN } from "@/locales/zh-CN";
 
 import { useEditorSession } from "./useEditorSession";
-
-const blockMenuHost: BlockMenuHost = {
-  registerInstance: vi.fn(),
-  activate: vi.fn(),
-  openInsert: vi.fn(),
-  hide: vi.fn(),
-  updateQuery: vi.fn(),
-};
 
 const buildDeferreds: Array<() => void> = [];
 
@@ -60,26 +51,8 @@ interface TestSession {
   localeMessages: Ref<TiptapLocale>;
 }
 
-function createTestBuildCtx(): Omit<
-  BuildExtensionsCtx,
-  "locale" | "gates" | "isEditable" | "blockMenuHost"
-> {
-  return {
-    upload: {
-      image: () => undefined,
-      video: () => undefined,
-    },
-    galleryImages: () => [],
-    mentionItems: () => undefined,
-    officePaste: {
-      onPasteFromOfficeWithImages: () => undefined,
-    },
-    outline: {
-      scrollParent: () => null,
-      bindScrollParent: () => {},
-    },
-    aiConfig: () => undefined,
-  };
+function createTestBuildCtx(): Omit<BuildExtensionsCtx, "locale" | "gates" | "isEditable"> {
+  return {};
 }
 
 function createTestSession(initialMode: "edit" | "preview" = "edit"): TestSession {
@@ -95,7 +68,6 @@ function createTestSession(initialMode: "edit" | "preview" = "edit"): TestSessio
       profile,
       sessionKey: computed(() => sessionKey.value),
       locale: computed(() => localeMessages.value),
-      blockMenuHost,
       buildCtx: createTestBuildCtx,
     });
   });
@@ -256,7 +228,6 @@ describe("useEditorSession", () => {
         profile,
         sessionKey: computed(() => sessionKey.value),
         locale: computed(() => localeMessages.value),
-        blockMenuHost,
         buildCtx: createTestBuildCtx,
         onReady: (candidate) => {
           leakedCandidate = candidate;
@@ -301,7 +272,6 @@ describe("useEditorSession", () => {
         locale: localeMessages,
         localeError,
         retryLocale,
-        blockMenuHost,
         buildCtx: createTestBuildCtx,
       });
     });

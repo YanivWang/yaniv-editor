@@ -210,18 +210,6 @@ describe("图片占位文案跟随界面语言", () => {
     locale,
     gates: resolveEditorProfile({ preset: "full" }).gates,
     isEditable: ref(true),
-    blockMenuHost: {
-      activate: () => {},
-      openInsert: () => {},
-      hide: () => {},
-      updateQuery: () => {},
-    } as unknown as BuildExtensionsCtx["blockMenuHost"],
-    upload: { image: () => undefined, video: () => undefined },
-    galleryImages: () => [],
-    mentionItems: () => undefined,
-    officePaste: { onPasteFromOfficeWithImages: () => undefined },
-    outline: { scrollParent: () => null, bindScrollParent: () => {} },
-    aiConfig: () => undefined,
   });
 
   const placeholderFor = async (locale: TiptapLocale): Promise<string> => {

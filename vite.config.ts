@@ -73,7 +73,7 @@ type ChunkCssMeta = { viteMetadata?: { importedCss?: Set<string> } };
  * 按「入口可达性」把 CSS 资产分配给 style.css / inline.css。
  *
  * 背景：Vue SFC 的 `<style>` 会随所属 JS chunk 产出独立 CSS 资产。full 与 inline 两个入口
- * 共享 EditorShell chunk，因此共享其组件样式；但 inline 不应背上 full 专属的
+ * 共享无 UI 的 `useEditorKernel` chunk；inline 拥有独立的 `InlineEditorShell`，不应背上 full 专属的
  * document-layout / table / outline / drag-handle / appearance 等整包样式。
  *
  * 旧实现把 style.css 全量拼进 inline.css（inline.css 139KB > style.css 114KB），

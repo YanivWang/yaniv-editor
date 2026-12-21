@@ -1,9 +1,8 @@
 <template>
-  <EditorShell
+  <InlineEditorShell
     ref="shellRef"
-    host="inline"
     :inline-props="props"
-    @update:content="$emit('update:content', String($event))"
+    @update:content="$emit('update:content', $event)"
     @content-error="$emit('content-error', $event)"
     @session-error="$emit('session-error', $event)"
     @max-length-exceed="$emit('max-length-exceed', $event)"
@@ -22,7 +21,7 @@
     <template #inline-chrome="{ chrome, sessionKey: key }">
       <InlineEditChrome :key="key" :chrome="chrome" :max-length="props.maxLength" />
     </template>
-  </EditorShell>
+  </InlineEditorShell>
 </template>
 
 <script setup lang="ts">
@@ -37,9 +36,9 @@ import type {
   YanivInlineEditorExpose,
   YanivInlineEditorProps,
 } from "@/configs/inlineTypes";
-import EditorShell from "@/core/shell/EditorShell.vue";
 import type { EditorShellExpose } from "@/core/shell/exposeTypes";
 import InlineEditChrome from "@/core/shell/InlineEditChrome.vue";
+import InlineEditorShell from "@/core/shell/InlineEditorShell.vue";
 
 import type { Editor } from "@tiptap/vue-3";
 

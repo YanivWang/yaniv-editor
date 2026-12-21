@@ -2,8 +2,8 @@
 
 Main source directories:
 
-- `src/core` — public editor components (`YanivEditor` / `YanivInlineEditor`), two-phase `useEditorSession`, semantic `useControlledContent`, and `EditorShell`.
-- `src/core/runtime` — pure `resolveEditorProfile` / `resolveChromePolicy` / `computeSessionKey` derivation and `useEditorRuntime`.
+- `src/core` — public editor components (`YanivEditor` / `YanivInlineEditor`), two-phase `useEditorSession`, semantic `useControlledContent`, and physically split `FullEditorShell` / `InlineEditorShell` backed by headless `useEditorKernel`.
+- `src/core/runtime` — pure `resolveEditorProfile` / `resolveChromePolicy` / `computeSessionKey` derivation and host-decoupled `useEditorRuntime` / `useInlineEditorRuntime`.
 - `src/capabilities` — unified host capability registry (`hosts` / `kind: "ui-only"`), `buildExtensions`, `extraExtensionsGuard`, and read-only transaction guard.
 - `src/components/primitives` — headless `reka-ui`-based primitives (`useResolvedPortalTarget`, 5-state `useEditorFocusRestore`, `YeDialog`, `YePopover`, `YeDropdownMenu`, `YeSelect`, `YeTooltip`, etc.).
 - `src/components/editor` & `src/components/tools` — reusable editor controls (including code-split `emoji` / `image` / `mention`) and contextual toolbars.

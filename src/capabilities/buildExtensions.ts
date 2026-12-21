@@ -13,7 +13,12 @@ import {
   withTransactionGuard,
 } from "./transactionGuard";
 
-import type { BuildExtensionsCtx, CapabilityDefinition } from "./types";
+import type {
+  BaseBuildExtensionsCtx,
+  BuildExtensionsCtx,
+  CapabilityDefinition,
+  FullOnlyBuildExtensionsCtx,
+} from "./types";
 import type { Extension } from "@tiptap/core";
 
 export { BYPASS_GUARD_META, createReadonlyTransactionGuardExtension, withTransactionGuard };
@@ -31,6 +36,15 @@ export {
   resolveEnabledCapabilities,
 } from "./resolveEnabledCapabilities";
 
+export async function buildExtensions(
+  host: "inline",
+  ctx: BaseBuildExtensionsCtx,
+): Promise<Extension[]>;
+export async function buildExtensions(host: "full", ctx: BuildExtensionsCtx): Promise<Extension[]>;
+export async function buildExtensions(
+  host: EditorShellHost,
+  ctx: BuildExtensionsCtx,
+): Promise<Extension[]>;
 export async function buildExtensions(
   host: EditorShellHost,
   ctx: BuildExtensionsCtx,
@@ -80,4 +94,9 @@ export async function buildExtensions(
 }
 
 export { CAPABILITIES };
-export type { BuildExtensionsCtx, CapabilityDefinition };
+export type {
+  BaseBuildExtensionsCtx,
+  BuildExtensionsCtx,
+  CapabilityDefinition,
+  FullOnlyBuildExtensionsCtx,
+};

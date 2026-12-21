@@ -106,6 +106,160 @@ function collectRelativeChunkClosure(entryAbs, visited = new Set()) {
   return visited;
 }
 
+/** 掩码 JS 源码中的块注释与行注释（保留字符串字面量不被误伤） */
+function maskJsComments(code) {
+  return code.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (match) => (match.startsWith("/") ? " " : match),
+  );
+}
+
+/** 按配平括号剥离 CJS 中由动态 `import()` 编译出的 `Promise.resolve().then(...)` 异步块 */
+function stripCjsDynamicImportPromises(code) {
+  const marker = "Promise.resolve().then(";
+  let result = "";
+  let cursor = 0;
+  while (cursor < code.length) {
+    const idx = code.indexOf(marker, cursor);
+    if (idx === -1) {
+      result += code.slice(cursor);
+      break;
+    }
+    result += code.slice(cursor, idx);
+    let depth = 1;
+    let i = idx + marker.length;
+    while (i < code.length && depth > 0) {
+      const ch = code[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        const quote = ch;
+        i += 1;
+        while (i < code.length && code[i] !== quote) {
+          if (code[i] === "\\") i += 1;
+          i += 1;
+        }
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    cursor = i;
+  }
+  return result;
+}
+
+/** 仅沿顶层静态 import/export/require 收集启动期同步加载的相对 chunk 闭包（排除 ESM 动态 import(...) 与 CJS Promise.resolve().then(...) 异步分包） */
+function collectStaticStartupChunkClosure(entryAbs, visited = new Set()) {
+  if (visited.has(entryAbs) || !existsSync(entryAbs)) return visited;
+  visited.add(entryAbs);
+  const masked = maskJsComments(readFileSync(entryAbs, "utf8"));
+  const cleaned = entryAbs.endsWith(".cjs") ? stripCjsDynamicImportPromises(masked) : masked;
+  const staticRelSpecifiers = [
+    ...cleaned.matchAll(/(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*)["'](\.[^"']+)["']/g),
+  ].map((m) => m[1]);
+
+  for (const rel of staticRelSpecifiers) {
+    const candidate = resolve(dirname(entryAbs), rel);
+    for (const ext of ["", ".js", ".cjs"]) {
+      if (existsSync(`${candidate}${ext}`)) {
+        collectStaticStartupChunkClosure(`${candidate}${ext}`, visited);
+      }
+    }
+  }
+  return visited;
+}
+
+/** 在真实 Node 运行时清空 dist/*.cjs 缓存后同步 require 入口，采样实际同步加载进 require.cache 的本包 CJS 文件集 */
+function collectRuntimeSyncRequiredCjsFiles(entryAbs) {
+  const distPrefix = `${resolve(root, "dist")}/`;
+  for (const key of Object.keys(require.cache)) {
+    if (key.startsWith(distPrefix)) {
+      delete require.cache[key];
+    }
+  }
+  require(entryAbs);
+  return new Set(Object.keys(require.cache).filter((key) => key.startsWith(distPrefix)));
+}
+
+function verifyStaticStartupClosureAndCodeSplit() {
+  const GATED_MARKERS = [
+    'new PluginKey("dragHandle")',
+    'new PluginKey("slashCommand")',
+    "yanivSearchReplace",
+    "chat/completions",
+  ];
+
+  // 1) 主入口 index.esm.js & index.cjs 全量静态启动闭包不得混入门控能力
+  for (const indexRel of ["dist/index.esm.js", "dist/index.cjs"]) {
+    const indexAbs = resolve(root, indexRel);
+    const indexClosure = collectStaticStartupChunkClosure(indexAbs);
+    if (indexRel.endsWith(".cjs")) {
+      for (const loaded of collectRuntimeSyncRequiredCjsFiles(indexAbs)) {
+        indexClosure.add(loaded);
+      }
+    }
+    let indexClean = true;
+    for (const chunkFile of indexClosure) {
+      const text = readFileSync(chunkFile, "utf8");
+      for (const marker of GATED_MARKERS) {
+        if (text.includes(marker)) {
+          indexClean = false;
+          fail(`${indexRel} 静态启动闭包 (${chunkFile}) 混入了门控能力特征串: ${marker}`);
+        }
+      }
+    }
+    if (indexClean) {
+      pass(`${indexRel} 静态启动闭包 (${indexClosure.size} 文件) 门控能力代码分割完备`);
+    }
+  }
+
+  // 2) 行内入口 inline.esm.js & inline.cjs 全量静态启动闭包零引用 Full 专属壳层/面板/分页/AI托管/预设及门控扩展
+  const FORBIDDEN_FULL_MARKERS_IN_INLINE = [
+    ...GATED_MARKERS,
+    "FullEditorShell",
+    "EditorWorkspace",
+    "provideOutlinePanel",
+    'Symbol("outlinePanel")',
+    "provideFindReplacePanel",
+    'Symbol("findReplacePanel")',
+    "provideBlockMenuHost",
+    'Symbol("blockMenuHost")',
+    "calculatePages",
+    "A4_HEIGHT_PX",
+    "setHostAiConfig",
+    "yaniv-ai-config",
+    "officePasteImageTitle",
+    "outline-rail__handle",
+    "COMPACT_TOOLBAR_CONFIG",
+    "FULL_TOOLBAR_CONFIG",
+    "fullEditorPresetConfig",
+  ];
+
+  for (const inlineRel of ["dist/inline.esm.js", "dist/inline.cjs"]) {
+    const inlineAbs = resolve(root, inlineRel);
+    const inlineClosure = collectStaticStartupChunkClosure(inlineAbs);
+    if (inlineRel.endsWith(".cjs")) {
+      for (const loaded of collectRuntimeSyncRequiredCjsFiles(inlineAbs)) {
+        inlineClosure.add(loaded);
+      }
+    }
+    let inlineClean = true;
+    for (const chunkFile of inlineClosure) {
+      const text = readFileSync(chunkFile, "utf8");
+      for (const marker of FORBIDDEN_FULL_MARKERS_IN_INLINE) {
+        if (text.includes(marker)) {
+          inlineClean = false;
+          fail(`${inlineRel} 静态启动闭包 (${chunkFile}) 泄漏了 Full 专属模块特征串: ${marker}`);
+        }
+      }
+    }
+    if (inlineClean) {
+      pass(`${inlineRel} 静态启动闭包 (${inlineClosure.size} 文件) 零 Full 专属模块泄漏`);
+    }
+  }
+}
+
 function assertDeclarationQuality(label, subpath, typesPath) {
   const typesAbs = resolve(root, typesPath);
   if (!existsSync(typesAbs)) {
@@ -501,6 +655,7 @@ async function main() {
   }
 
   await verifyContentIsomorphicZeroKernel();
+  verifyStaticStartupClosureAndCodeSplit();
   verifyRealTypeScriptConsumers();
   verifyGzipBudgets();
 
@@ -513,16 +668,17 @@ async function main() {
 
 function verifyGzipBudgets() {
   const distDir = join(root, "dist");
-  const shellChunks = readdirSync(distDir).filter(
-    (name) => name.startsWith("EditorShell") && name.endsWith(".js"),
+  const kernelChunks = readdirSync(distDir).filter(
+    (name) => name.startsWith("useEditorKernel") && name.endsWith(".js"),
   );
-  if (shellChunks.length === 0) {
-    fail("找不到 dist/EditorShell*.js 主 chunk");
+  if (kernelChunks.length === 0) {
+    fail("找不到 dist/useEditorKernel*.js 共享内核主 chunk");
     return;
   }
 
   const budgets = [
-    { rel: `dist/${shellChunks[0]}`, limit: 46000, label: "主 chunk (ESM)" },
+    { rel: `dist/${kernelChunks[0]}`, limit: 35000, label: "共享内核主 chunk (ESM)" },
+    { rel: "dist/inline.esm.js", limit: 5500, label: "inline 壳层入口 (ESM)" },
     { rel: "dist/content.esm.js", limit: 90000, label: "content 入口 (ESM)" },
     { rel: "dist/style.css", limit: 19000, label: "style.css" },
     { rel: "dist/inline.css", limit: 10500, label: "inline.css" },
@@ -541,6 +697,29 @@ function verifyGzipBudgets() {
     } else {
       pass(`体积预算 [gzip]: ${label} = ${size}B <= ${limit}B`);
     }
+  }
+
+  // 额外锁死 Full 壳层 chunk (index-*.js) + 共享内核 (useEditorKernel*.js) 总和 <= 46000B
+  // （对应拆分前 EditorShell*.js + index-*.js 43807B 基线，严守原 46000B 预算上限不放宽，防跨 chunk 挪移逃逸）
+  const indexCode = readFileSync(resolve(root, "dist/index.esm.js"), "utf8");
+  const fullShellChunkRel = [...indexCode.matchAll(/from\s*["']\.\/(index-[^"']+\.js)["']/g)].map(
+    (m) => m[1],
+  )[0];
+  if (!fullShellChunkRel) {
+    fail("找不到 dist/index.esm.js 静态引用的 Full 壳层 chunk (dist/index-*.js)");
+    return;
+  }
+  const fullShellGzip = gzipSync(readFileSync(join(distDir, fullShellChunkRel))).byteLength;
+  const kernelGzip = gzipSync(readFileSync(join(distDir, kernelChunks[0]))).byteLength;
+  const combinedFullKernelGzip = fullShellGzip + kernelGzip;
+  if (combinedFullKernelGzip > 46000) {
+    fail(
+      `Full 壳层 (${fullShellChunkRel}: ${fullShellGzip}B) + 共享内核 (${kernelChunks[0]}: ${kernelGzip}B) 合计 gzip ${combinedFullKernelGzip}B 超出 46000B 预算`,
+    );
+  } else {
+    pass(
+      `体积预算 [gzip]: Full 壳层 + 共享内核合计 (${fullShellGzip}B + ${kernelGzip}B) = ${combinedFullKernelGzip}B <= 46000B`,
+    );
   }
 }
 

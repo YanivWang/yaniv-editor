@@ -71,9 +71,9 @@ async function createSharedImageExtensions(ctx: BuildExtensionsCtx): Promise<Any
   return [
     ResizableImage.configure({ inline: true, allowBase64: true, enableResize: true }),
     PasteImage.configure({
-      getUploadImage: () => ctx.upload.image(),
-      getMaxImageBytes: () => ctx.upload.maxImageBytes?.(),
-      registerSessionBlobUrl: ctx.upload.registerSessionBlobUrl,
+      getUploadImage: () => ctx.upload?.image(),
+      getMaxImageBytes: () => ctx.upload?.maxImageBytes?.(),
+      registerSessionBlobUrl: ctx.upload?.registerSessionBlobUrl,
       getIsEditable: () => ctx.isEditable.value,
       getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
       getOverlayPortal: () => ctx.overlayPortal?.() ?? null,
@@ -84,7 +84,7 @@ async function createSharedImageExtensions(ctx: BuildExtensionsCtx): Promise<Any
 /** Full `notion` 与 Inline 共享的单一 `@` 提及扩展异步工厂（闭环 H8 & H9） */
 async function createSharedMentionExtensions(ctx: BuildExtensionsCtx): Promise<AnyExtension[]> {
   const { Mention } = await import("@/extensions/mention");
-  return [Mention.configure({ getSuggestionItems: () => ctx.mentionItems() })];
+  return [Mention.configure({ getSuggestionItems: () => ctx.mentionItems?.() })];
 }
 
 export const CAPABILITIES: CapabilityDefinition[] = [
@@ -216,10 +216,12 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         TableOfContents.configure({
           anchorTypes: ["heading"],
           scrollParent: () =>
-            ctx.outline.scrollParent() ??
+            ctx.outline?.scrollParent() ??
             (typeof window !== "undefined" ? window : (null as unknown as Window)),
         }),
-        createOutlineScrollParentBinder({ bindScrollParent: ctx.outline.bindScrollParent }),
+        createOutlineScrollParentBinder({
+          bindScrollParent: (el) => ctx.outline?.bindScrollParent(el),
+        }),
       ];
     },
   },
@@ -233,7 +235,9 @@ export const CAPABILITIES: CapabilityDefinition[] = [
       const { OfficePaste } = await import("@/extensions/office-paste");
       return [
         OfficePaste.configure({
-          onPasteFromOfficeWithImages: ctx.officePaste.onPasteFromOfficeWithImages(),
+          onPasteFromOfficeWithImages: () => {
+            ctx.officePaste?.onPasteFromOfficeWithImages()?.();
+          },
           imagePlaceholderHtml: `<span data-office-paste-image>${escapeHtml(
             ctx.locale.editor.officePasteImagePlaceholder,
           )}</span>`,
@@ -288,14 +292,14 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     fullToolbarSlugs: ["ai"],
     extensions: async (ctx) => {
       const aiOpts = {
-        getProvider: () => ctx.aiConfig()?.provider,
-        getApiKey: () => ctx.aiConfig()?.apiKey,
-        getModel: () => ctx.aiConfig()?.model,
-        getEndpoint: () => ctx.aiConfig()?.endpoint,
-        getTimeout: () => ctx.aiConfig()?.timeout,
-        getStorageMode: () => ctx.aiConfig()?.storageMode,
-        getDemoMode: () => ctx.aiConfig()?.demoMode,
-        getDocumentContextLimit: () => ctx.aiConfig()?.documentContextLimit,
+        getProvider: () => ctx.aiConfig?.()?.provider,
+        getApiKey: () => ctx.aiConfig?.()?.apiKey,
+        getModel: () => ctx.aiConfig?.()?.model,
+        getEndpoint: () => ctx.aiConfig?.()?.endpoint,
+        getTimeout: () => ctx.aiConfig?.()?.timeout,
+        getStorageMode: () => ctx.aiConfig?.()?.storageMode,
+        getDemoMode: () => ctx.aiConfig?.()?.demoMode,
+        getDocumentContextLimit: () => ctx.aiConfig?.()?.documentContextLimit,
         getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
       };
       const {
@@ -372,9 +376,9 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         DragHandleExtension.configure({
           onOpenInsertMenu: (context) => {
             if (!ctx.isEditable.value) return;
-            ctx.blockMenuHost.openInsert(context);
+            ctx.blockMenuHost?.openInsert(context);
           },
-          onCloseInsertMenu: () => ctx.blockMenuHost.hide(),
+          onCloseInsertMenu: () => ctx.blockMenuHost?.hide(),
           getMenuLabel: (key: string) => resolveMessage(ctx.locale, key) ?? key,
         }),
       ];
@@ -392,10 +396,10 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         SlashCommandExtension.configure({
           onActivate: (state) => {
             if (!ctx.isEditable.value) return;
-            ctx.blockMenuHost.activate(state);
+            ctx.blockMenuHost?.activate(state);
           },
-          onDeactivate: () => ctx.blockMenuHost.hide(),
-          onQueryChange: (query) => ctx.blockMenuHost.updateQuery(query),
+          onDeactivate: () => ctx.blockMenuHost?.hide(),
+          onQueryChange: (query) => ctx.blockMenuHost?.updateQuery(query),
         }),
       ];
     },

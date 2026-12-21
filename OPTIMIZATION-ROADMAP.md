@@ -239,7 +239,7 @@ flowchart TD
 
 ### 1. 全景公共基线与架构债清零
 
-- [ ] 完成 `G5`（编辑器内 `fontSize`/`lineHeight`/表格/Embed 的 JSON 与事务属性文法守卫）、`G8`（`loadLocale` 失败缓存清除与 Session 错误联动）、`G9`（重建异常销毁候选实例及 `ARCHITECTURE.md` 计数/字符串守卫键修正），作为 `v0.4.0` 公共地基交付。
+- [x] 完成 `G5`（编辑器内 `fontSize`/`lineHeight`/表格/Embed 的 JSON 与事务属性文法守卫）、`G8`（`loadLocale` 失败缓存清除与 Session 错误联动）、`G9`（重建异常销毁候选实例及 `ARCHITECTURE.md` 计数/字符串守卫键修正），作为 `v0.4.0` 公共地基交付。
 - [ ] 完成 `G1`（DragHandle 块菜单目标 `tr.mapping` 与身份复核）、`G2`（50%–200% `transform: scale()` 逆比例坐标换算与 Pointer Events 图片缩放）、`G3`（原生动态菜单键盘漫游与 `axe` 校验）、`G10`（RAF/定时器句柄显式释放）。
 - [ ] 建立 1 / 10 / 50 页真实文档浏览器性能基线，量化输入延迟、长任务与序列化次数（`G6`）。
 

@@ -1,7 +1,6 @@
 <template>
-  <EditorShell
+  <FullEditorShell
     ref="shellRef"
-    host="full"
     :full-props="props"
     :should-emit-html="hasHtmlUpdateListener"
     @update="$emit('update', $event)"
@@ -34,16 +33,16 @@
         @update:zoom-level="onUpdateZoomLevel"
       />
     </template>
-  </EditorShell>
+  </FullEditorShell>
 </template>
 
 <script setup lang="ts">
 import { defineAsyncComponent, getCurrentInstance, ref } from "vue";
 
 import EditorEditChrome from "@/core/shell/EditorEditChrome.vue";
-import EditorShell from "@/core/shell/EditorShell.vue";
 import EditorWorkspace from "@/core/shell/EditorWorkspace.vue";
 import type { EditorShellExpose } from "@/core/shell/exposeTypes";
+import FullEditorShell from "@/core/shell/FullEditorShell.vue";
 import { useYanivAiConfig } from "@/core/useYanivAiConfig";
 
 import type {

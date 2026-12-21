@@ -38,6 +38,11 @@ export { resolveInlineGates } from "./core/runtime/resolveInlineGates";
 export { resolveShowInlineToolbar } from "./capabilities/resolveShowInlineToolbar";
 export { CAPABILITIES } from "./capabilities/registry";
 export { buildExtensions, resolveEnabledCapabilities } from "./capabilities/buildExtensions";
+export type {
+  BaseBuildExtensionsCtx,
+  BuildExtensionsCtx,
+  CapabilityDefinition,
+} from "./capabilities/types";
 export { countDocumentGraphemes, countGraphemes } from "./utils/graphemeCount";
 export type { EditorShellHost, ExtensionGates, InlineChromePolicy } from "./core/runtime/types";
 

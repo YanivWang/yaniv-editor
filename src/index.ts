@@ -34,9 +34,11 @@ export { CAPABILITIES } from "./capabilities/registry";
 export { applyGatesToToolbarConfig } from "./capabilities/applyGatesToToolbarConfig";
 export { resolveShowInlineToolbar } from "./capabilities/resolveShowInlineToolbar";
 export type {
+  BaseBuildExtensionsCtx,
+  BuildExtensionsCtx,
   CapabilityDefinition,
   CapabilityKind,
-  BuildExtensionsCtx,
+  FullOnlyBuildExtensionsCtx,
 } from "./capabilities/types";
 export {
   ContentAdapter,

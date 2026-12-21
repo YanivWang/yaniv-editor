@@ -15,7 +15,6 @@ import { buildExtensions } from "@/capabilities/buildExtensions";
 import { assertNoIncompatibleAtomicNodes } from "@/capabilities/extraExtensionsGuard";
 import type { BuildExtensionsCtx } from "@/capabilities/types";
 import type { EditorPhase, EditorRuntimeProfile, EditorShellHost } from "@/core/runtime/types";
-import type { BlockMenuHost } from "@/core/shell/useBlockMenuHost";
 import type { TiptapLocale } from "@/locales/types";
 
 import { applyPhaseTransition } from "./applyPhaseTransition";
@@ -51,8 +50,7 @@ export interface UseEditorSessionOptions {
   localeError?: Ref<Error | null>;
   /** 语言包重试句柄（供 retrySession 在语言包未就绪时联动重试） */
   retryLocale?: () => Promise<void>;
-  blockMenuHost: BlockMenuHost;
-  buildCtx: () => Omit<BuildExtensionsCtx, "locale" | "gates" | "isEditable" | "blockMenuHost">;
+  buildCtx: () => Omit<BuildExtensionsCtx, "locale" | "gates" | "isEditable">;
   /** 兼容静态传入与响应式 getter 传入宿主安全 `editorProps` */
   editorProps?: SafeHostEditorProps | Record<string, unknown>;
   getEditorProps?: () => SafeHostEditorProps | Record<string, unknown> | undefined;
@@ -71,7 +69,6 @@ export function useEditorSession(options: UseEditorSessionOptions) {
     locale,
     localeError,
     retryLocale,
-    blockMenuHost,
     buildCtx,
     editorProps,
     getEditorProps,
@@ -168,7 +165,6 @@ export function useEditorSession(options: UseEditorSessionOptions) {
         locale: locale.value,
         gates: profile.value.gates,
         isEditable,
-        blockMenuHost,
         hostEditorProps: resolveLiveEditorProps,
         ...userBuildCtx,
       };

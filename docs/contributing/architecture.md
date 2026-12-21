@@ -1,15 +1,17 @@
 # 架构设计
 
-本文档是 [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md)（共 73 条强约束架构不变量）的**阅读导读**。完整 normative 规范见仓库根目录原文。
+本文档是 [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md)（共 74 条强约束架构不变量）的**阅读导读**。完整 normative 规范见仓库根目录原文。
 
 ## 分层总览
 
 ```mermaid
 flowchart TB
-  subgraph shell ["Shell — Vue 组件"]
+  subgraph shell ["Shell — 双宿主物理隔离壳层与无 UI 内核"]
     YanivEditor
     YanivInlineEditor
-    EditorShell
+    FullEditorShell
+    InlineEditorShell
+    useEditorKernel
   end
   subgraph runtime ["Runtime — 纯推导"]
     Profile["resolveEditorProfile"]
@@ -29,10 +31,12 @@ flowchart TB
     YanivContentView
     HASTPipeline["HAST 三阶段清洗与增强"]
   end
-  YanivEditor --> EditorShell
-  YanivInlineEditor --> EditorShell
-  EditorShell --> Profile
-  Profile --> useEditorSession
+  YanivEditor --> FullEditorShell
+  YanivInlineEditor --> InlineEditorShell
+  FullEditorShell --> useEditorKernel
+  InlineEditorShell --> useEditorKernel
+  FullEditorShell --> Profile
+  useEditorKernel --> useEditorSession
   CAPABILITIES --> buildExtensions
   buildExtensions --> useEditorSession
   YanivContentView --> HASTPipeline

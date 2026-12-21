@@ -1,15 +1,17 @@
 # Architecture
 
-This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md) (73 enforced architectural invariants). See the root document for full normative specifications.
+This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md) (74 enforced architectural invariants). See the root document for full normative specifications.
 
 ## Layer Overview
 
 ```mermaid
 flowchart TB
-  subgraph shell ["Shell — Vue Components"]
+  subgraph shell ["Shell — Physically Split Host Shells & Headless Kernel"]
     YanivEditor
     YanivInlineEditor
-    EditorShell
+    FullEditorShell
+    InlineEditorShell
+    useEditorKernel
   end
   subgraph runtime ["Runtime — Pure Derivation"]
     Profile["resolveEditorProfile"]
@@ -29,10 +31,12 @@ flowchart TB
     YanivContentView
     HASTPipeline["3-Stage Isomorphic HAST Pipeline"]
   end
-  YanivEditor --> EditorShell
-  YanivInlineEditor --> EditorShell
-  EditorShell --> Profile
-  Profile --> useEditorSession
+  YanivEditor --> FullEditorShell
+  YanivInlineEditor --> InlineEditorShell
+  FullEditorShell --> useEditorKernel
+  InlineEditorShell --> useEditorKernel
+  FullEditorShell --> Profile
+  useEditorKernel --> useEditorSession
   CAPABILITIES --> buildExtensions
   buildExtensions --> useEditorSession
   YanivContentView --> HASTPipeline

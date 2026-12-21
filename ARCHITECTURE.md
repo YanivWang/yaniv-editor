@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **73 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **74 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -31,14 +31,17 @@ Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
 ```mermaid
 flowchart TB
-  subgraph shell [Shell 层 — Vue 组件]
+  subgraph shell [Shell 层 — Vue 组件与共享无 UI 内核]
     YanivEditor
     YanivInlineEditor
-    EditorShell
+    FullEditorShell
+    InlineEditorShell
+    useEditorKernel
   end
 
   subgraph runtime [Runtime 层 — 纯推导]
-    useEditorRuntime
+    useFullEditorRuntime
+    useInlineEditorRuntime
     Profile["resolveEditorProfile (pure)"]
     ChromePolicy["resolveChromePolicy (pure)"]
     SessionKeyFn["computeSessionKey (pure)"]
@@ -56,13 +59,21 @@ flowchart TB
     BuildExt["buildExtensions.ts"]
   end
 
-  YanivEditor --> EditorShell
-  EditorShell --> useEditorRuntime
-  useEditorRuntime --> Profile
-  useEditorRuntime --> ChromePolicy
-  useEditorRuntime --> SessionKeyFn
-  useEditorRuntime --> Gates
-  useEditorRuntime --> |provideEditorRuntime| EditorShell
+  YanivEditor --> FullEditorShell
+  YanivInlineEditor --> InlineEditorShell
+  FullEditorShell --> useEditorKernel
+  InlineEditorShell --> useEditorKernel
+  FullEditorShell --> useFullEditorRuntime
+  InlineEditorShell --> useInlineEditorRuntime
+  useFullEditorRuntime --> Profile
+  useFullEditorRuntime --> ChromePolicy
+  useInlineEditorRuntime --> ChromePolicy
+  useFullEditorRuntime --> SessionKeyFn
+  useInlineEditorRuntime --> SessionKeyFn
+  useFullEditorRuntime --> Gates
+  useInlineEditorRuntime --> Gates
+  useFullEditorRuntime --> |provideEditorRuntime| FullEditorShell
+  useInlineEditorRuntime --> |provideEditorRuntime| InlineEditorShell
   Gates --> useEditorSession
   SessionKeyFn --> useEditorSession
   PhaseTransition --> useEditorSession
@@ -730,22 +741,25 @@ sessionKey 变化触发 destroy → rebuild，此期间 `editor = null`，禁止
 
 ## Provide / Inject 树
 
-核心 context **必须挂在 EditorShell 根**（永不被 preview `v-if` 切掉）：
+核心 context **必须挂在宿主壳层根（`useEditorKernel` / `FullEditorShell`）**，永不被 preview `v-if` 切掉：
 
 ```mermaid
 flowchart TB
-  EditorShell["EditorShell 根"]
-  EditorShell --> runtime["provideEditorRuntime"]
-  EditorShell --> editor["provideYanivEditor"]
-  EditorShell --> editorRoot["provideEditorRoot / provideOverlayPortal"]
-  EditorShell --> appearance["useEditorAppearance (实例作用域)"]
-  EditorShell --> ai["useYanivAiConfig"]
-  EditorShell --> blockHost["provideBlockMenuHost"]
-  EditorShell --> locale["provideEditorLocale"]
-  EditorShell --> outline["provideOutlinePanel ← 必须在根"]
-  EditorShell --> findReplace["provideFindReplacePanel ← 必须在根"]
-  EditorShell --> EditChrome["EditorEditChrome — v-if chromePolicy.showEditChrome"]
-  EditorShell --> Workspace["EditorWorkspace"]
+  YanivEditor["YanivEditor 根"] --> ai["useYanivAiConfig"]
+  YanivEditor --> FullShell["FullEditorShell 根"]
+  YanivInline["YanivInlineEditor 根"] --> InlineShell["InlineEditorShell 根"]
+  FullShell --> Kernel["useEditorKernel (双宿主共享根级 Provide)"]
+  InlineShell --> Kernel
+  Kernel --> runtime["provideEditorRuntime"]
+  Kernel --> editor["provideYanivEditor"]
+  Kernel --> editorRoot["provideEditorRoot / provideOverlayPortal / provideSessionBlobRegistry"]
+  Kernel --> appearance["useEditorAppearance (实例作用域)"]
+  Kernel --> locale["provideEditorLocale"]
+  FullShell --> blockHost["provideBlockMenuHost ← 仅 Full 根"]
+  FullShell --> outline["provideOutlinePanel ← 仅 Full 根"]
+  FullShell --> findReplace["provideFindReplacePanel ← 仅 Full 根"]
+  FullShell --> EditChrome["EditorEditChrome — v-if chromePolicy.showEditChrome && editor"]
+  FullShell --> Workspace["EditorWorkspace"]
   EditChrome --> BlockPicker["BlockPickerMenu.registerInstance()"]
 ```
 
@@ -936,52 +950,52 @@ function resolveInlineGates(
 `BuildExtensionsCtx` 中所有可能在运行期变化（不进 sessionKey）的入参，**一律用 getter 函数包装**，避免扩展闭包持有旧引用：
 
 ```ts
-// capabilities/types.ts（此处与实现逐字对齐）
-interface BuildExtensionsCtx {
+// capabilities/types.ts（此处与实现逐字对齐：公共基础服务 + Full 专属可选扩展服务）
+export interface BaseBuildExtensionsCtx {
   /** 当前实例的完整消息对象（静态快照，非响应式；locale 在 sessionKey 中，切换会 rebuild） */
   locale: TiptapLocale;
-
   /** 由 profile.features（Full）或 resolveInlineGates（Inline）推导 */
   gates: ExtensionGates;
-
   /** 响应式可编辑标志，interaction 扩展在 DOM 事件入口检查；withTransactionGuard 也消费它 */
   isEditable: Readonly<Ref<boolean>>;
-
-  /** 块菜单宿主，供 SlashCommand / DragHandle 调用（Inline 下不触发） */
-  blockMenuHost: BlockMenuHost;
-
   /** 媒体上传回调 — getter 模式，每次调用现取最新引用，避免 stale closure */
-  upload: {
+  upload?: {
     image: () => MediaUploadHandler | undefined;
-    video: () => MediaUploadHandler | undefined;
+    video?: () => MediaUploadHandler | undefined;
+    maxImageBytes?: () => number | undefined;
+    registerSessionBlobUrl?: (blobUrl: string) => void;
   };
-
-  /** 图库数据 — getter 模式 */
-  galleryImages: () => GalleryImage[];
-
   /** `@` 提及候选项 — getter 模式；返回 undefined / 空数组时展示本地化「无匹配结果」，严禁回退硬编码假数据 */
-  mentionItems: () => MentionItem[] | undefined;
+  mentionItems?: () => MentionItem[] | undefined;
+  /** 实例级动态占位符 getter（免 Session 重建） */
+  placeholder?: () => string | undefined;
+  /** 实例级动态字素簇上限 getter（免 Session 重建） */
+  maxLength?: () => number | undefined;
+  onMaxLengthExceed?: (payload: MaxLengthExceedPayload) => void;
+  /** 实例级 overlay portal 元素 getter（供统一图片上传管线挂载提示） */
+  overlayPortal?: () => HTMLElement | null;
+  /** 宿主安全 `editorProps` 动态 getter（由队尾 `HostEditorPropsBridge` 后置委托，免 Session 重建） */
+  hostEditorProps?: () => SafeHostEditorProps | Record<string, unknown> | undefined;
+  /** 兼容旧调用方的静态 inlinePlaceholder */
+  inlinePlaceholder?: string;
+  extraExtensions?: ReadonlyArray<ExtraExtensionEntry>;
+}
 
-  /** Office 粘贴处理 — getter 模式 */
-  officePaste: {
+/** Full 文档宿主专属的可选扩展服务（Inline 外部拼装无需手填假桩） */
+export interface FullOnlyBuildExtensionsCtx {
+  blockMenuHost?: BlockMenuHost;
+  galleryImages?: () => GalleryImage[];
+  officePaste?: {
     onPasteFromOfficeWithImages: () => (() => void) | undefined;
   };
-
-  /** 大纲滚动容器（chromeCoupled 扩展使用） — late-binding getter + setter，见下文 */
-  outline: {
+  outline?: {
     scrollParent: () => HTMLElement | null;
     bindScrollParent: (el: HTMLElement | null) => void;
   };
-
-  /** AI 配置（宿主 ai-config prop） — getter 模式，见下文响应式契约 */
-  aiConfig: () => YanivEditorAiConfig | undefined;
-
-  /** Inline 专用：placeholder 文案，非空时注册 inline-placeholder capability */
-  inlinePlaceholder?: string;
-
-  /** Inline 专用：追加到扩展列表末尾（仅 host === 'inline' 生效） */
-  extraExtensions?: AnyExtension[];
+  aiConfig?: () => YanivEditorAiConfig | undefined;
 }
+
+export interface BuildExtensionsCtx extends BaseBuildExtensionsCtx, FullOnlyBuildExtensionsCtx {}
 ```
 
 > **约定**：
@@ -1189,25 +1203,25 @@ function useEditorAppearance(options: UseEditorAppearanceOptions): UseEditorAppe
 
 ## 宿主组件形态
 
-重构后 `YanivEditor.vue` / `YanivInlineEditor.vue` 为**薄壳**（script 目标 <80 行）。Chrome 布局全在 `EditorShell.vue` 内，入口组件只传 props：
+重构后 `YanivEditor.vue` / `YanivInlineEditor.vue` 为**薄壳**（script 目标 <80 行），分别绑定物理拆分的独立宿主壳层 `FullEditorShell.vue` 与 `InlineEditorShell.vue`（底层共享无 UI 内核 `useEditorKernel.ts`）：
 
 ```vue
-<!-- YanivEditor.vue（~34 行） -->
-<EditorShell host="full" :full-props="props" @update="$emit('update', $event)" />
+<!-- YanivEditor.vue -->
+<FullEditorShell :full-props="props" @update="$emit('update', $event)" ... />
 
 <!-- YanivInlineEditor.vue -->
-<EditorShell host="inline" :inline-props="props" @update:content="$emit('update:content', $event)">
+<InlineEditorShell :inline-props="props" @update:content="$emit('update:content', $event)" ...>
   <template #toolbar="{ editor, config }">
     <slot name="toolbar" :editor="editor" :config="config">
       <InlineToolbar v-if="editor && config" :editor="editor" :config="config" />
     </slot>
   </template>
-</EditorShell>
+</InlineEditorShell>
 ```
 
-`EditorShell` 内部按 `chromePolicy` 渲染 `EditorEditChrome` / `EditorWorkspace` / `EditorStatusChrome`；Inline 通过 `#toolbar` slot 挂载工具栏。
+`FullEditorShell` 内部按 `chromePolicy` 渲染 `EditorEditChrome` / `EditorWorkspace` / `EditorStatusChrome`；`InlineEditorShell` 通过 `#toolbar` 与 `#inline-chrome` slot 挂载轻量工具栏与评论浮层，零导入 Full 专属模块。
 
-`EditorShell` 的 `host` prop 类型：
+共享内核 `useEditorKernel` 的 `host` 类型：
 
 ```ts
 type EditorShellHost = "full" | "inline";
@@ -1235,11 +1249,12 @@ Inline 编辑器对外 props **仅接受 HTML**（`content?: string`，`v-model:
 src/core/
   runtime/           resolveEditorProfile, resolveChromePolicy, computeSessionKey,
                      mergeFeatures, resolveInlineGates, useEditorRuntime,
-                     editorRuntimeContext, types
+                     useInlineEditorRuntime, editorRuntimeContext, types
   session/           useEditorSession, useControlledContent, applyPhaseTransition,
                      contentAdapter, types
-  shell/             EditorShell, EditorEditChrome, EditorWorkspace, EditorStatusChrome,
-                     useBlockMenuHost, exposeTypes
+  shell/             useEditorKernel, FullEditorShell, InlineEditorShell,
+                     EditorEditChrome, InlineEditChrome, EditorWorkspace,
+                     EditorStatusChrome, useBlockMenuHost, exposeTypes
   infra/             useEditorLocale
   editorContext.ts   provideYanivEditor / provideEditorRoot / provideOverlayPortal
   overlayPortal.ts   overlay portal 的 DOM 约定（无 Vue 依赖）
@@ -1567,7 +1582,7 @@ src/shared/
 41. **ESM 产物不压缩，但只有「附着在被输出节点上」的注释才进产物** —
     `vite.config.ts` 的 `minify: "terser"` 只对 CJS 生效：Vite 的 `vite:terser` 插件对
     `build.lib && format === "es"` 直接 `return null`（有意设计，保留 `/*#__PURE__*/`
-    标注让接入方自行压缩）。CI 量的正是 `dist/EditorShell*.js` 这个 **ESM** 文件。
+    标注让接入方自行压缩）。CI 量的正是 `dist/useEditorKernel*.js` 这个 **ESM** 主内核文件（以及 Full 壳层 + 共享内核总和）。
     但「不压缩」**不等于**「每行注释都进产物」：Rollup 重新生成代码时只保留挂在输出
     AST 节点上的 leading comment，语句与语句之间的游离注释会被丢掉。第 11 棒实测
     （同一次 build 内做过有效性对照——把一个运行时字符串加长 40 字符，hash 变、
@@ -1890,6 +1905,12 @@ src/shared/
     Full 与 Inline 共用 `countGraphemes` / `countDocumentGraphemes`（基于 `Intl.Segmenter` 字素簇计数，ZWJ 组合 Emoji 与行内原子节点均计为 `1`）；
     `MaxLengthGuard` 绝不静默裁剪历史超长旧文档（允许用户删减并放行外部权威受控同步，仅拦截继续变长的用户输入）。`maxLength`、`placeholder`
     （`""` 显式禁用占位）与安全 `SafeHostEditorProps`（深合并保留核心布局类名，事件钩子由队尾 `HostEditorPropsBridge` 后置动态委托）均支持运行期动态更新且零 Session 重建。
+
+74. **双宿主壳层物理隔离、四层固定 DOM 时序与 `/inline` 零 Full 静态启动闭包契约** —
+    Full 与 Inline 宿主物理拆分为独立的 `FullEditorShell.vue` 与 `InlineEditorShell.vue`，底层共享无 UI 内核 `useEditorKernel.ts`（旧单体 `EditorShell.vue` 已删除）。
+    双宿主根节点必须严格保持四层固定 DOM 挂载顺序：`1. Overlay Portal`（先于 Chrome 挂载，供子组件 `setup` 期读取）→ `2. Chrome 容器`（`v-show="sessionStatus !== 'loading'"`，严禁改 `v-if`；编辑工具层以 `chrome.showEditChrome && editor` 双重守卫）→ `3. Loading Skeleton` → `4. Error & Retry`。
+    `useEditorKernel` 在根 `setup` 同步阶段一次性完成 `provideEditorRoot`、`provideOverlayPortal`、`provideSessionBlobRegistry`、`--ye-z-base` 写入、`provideEditorLocale`、`useEditorAppearance` 与 `provideYanivEditor`；`FullEditorShell` 在根 `setup` 同步调用 `provideOutlinePanel`、`provideFindReplacePanel`、`provideBlockMenuHost`（绝不下沉至 `v-if` 子树）。
+    `BuildExtensionsCtx` 拆分为 `BaseBuildExtensionsCtx` 与可选 `FullOnlyBuildExtensionsCtx`（Inline 外部拼装零假桩）；`src/inline.ts` 及 `dist/inline.{esm.js,cjs}` 的静态启动闭包严禁触达任何 Full 专属壳层、分页、面板或预设配置模块（护栏：`src/capabilities/capabilityHostMatrix.test.ts`、`src/core/shell/editorShellSplit.test.ts`、`scripts/check-dist-entries.mjs`）。
 
 ---
 

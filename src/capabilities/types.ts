@@ -19,28 +19,24 @@ export type ExtensionTier = "core" | "content" | "interaction" | "auxiliary" | "
 
 export type CapabilityKind = "extension" | "ui-only";
 
-export interface BuildExtensionsCtx {
+/**
+ * 双宿主（Full & Inline）共享的公共基础能力上下文。
+ *
+ * 外部调用 `buildExtensions("inline", ctx)` 时只需提供 `locale`、`gates`、`isEditable`
+ * 及按需可选的基础服务（`upload`、`mentionItems` 等），无需手填任何 Full 专属假桩。
+ */
+export interface BaseBuildExtensionsCtx {
   locale: TiptapLocale;
   gates: ExtensionGates;
   isEditable: Readonly<Ref<boolean>>;
-  blockMenuHost: BlockMenuHost;
-  upload: {
+  upload?: {
     image: () => MediaUploadHandler | undefined;
-    video: () => MediaUploadHandler | undefined;
+    video?: () => MediaUploadHandler | undefined;
     maxImageBytes?: () => number | undefined;
     registerSessionBlobUrl?: (blobUrl: string) => void;
   };
-  galleryImages: () => GalleryImage[];
   /** `@` 提及候选项 — getter 模式，未注入时返回 undefined（扩展层返回空数组，绝不回退假数据） */
-  mentionItems: () => MentionItem[] | undefined;
-  officePaste: {
-    onPasteFromOfficeWithImages: () => (() => void) | undefined;
-  };
-  outline: {
-    scrollParent: () => HTMLElement | null;
-    bindScrollParent: (el: HTMLElement | null) => void;
-  };
-  aiConfig: () => YanivEditorAiConfig | undefined;
+  mentionItems?: () => MentionItem[] | undefined;
   /** 实例级动态占位符 getter（`undefined` 走默认 locale，`""` 禁用占位，非空字符串覆盖普通段落占位；免 Session 重建） */
   placeholder?: () => string | undefined;
   /** 实例级动态字素簇上限 getter（免 Session 重建） */
@@ -54,6 +50,22 @@ export interface BuildExtensionsCtx {
   inlinePlaceholder?: string;
   extraExtensions?: ReadonlyArray<ExtraExtensionEntry>;
 }
+
+/** Full 文档宿主专属的可选扩展服务（Inline 模式下无需传入） */
+export interface FullOnlyBuildExtensionsCtx {
+  blockMenuHost?: BlockMenuHost;
+  galleryImages?: () => GalleryImage[];
+  officePaste?: {
+    onPasteFromOfficeWithImages: () => (() => void) | undefined;
+  };
+  outline?: {
+    scrollParent: () => HTMLElement | null;
+    bindScrollParent: (el: HTMLElement | null) => void;
+  };
+  aiConfig?: () => YanivEditorAiConfig | undefined;
+}
+
+export interface BuildExtensionsCtx extends BaseBuildExtensionsCtx, FullOnlyBuildExtensionsCtx {}
 
 export interface CapabilityDefinition {
   id: string;

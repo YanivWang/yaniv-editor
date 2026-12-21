@@ -149,25 +149,42 @@ jobs:
               exit 1
             fi
           }
-          budget "$(ls dist/EditorShell*.js | head -1)" 46000 "主 chunk (ESM)"
-          budget dist/content.esm.js                     90000 "content 入口 (ESM)"
-          budget dist/style.css                          19000 "style.css"
-          budget dist/inline.css                         10500 "inline.css"
-          budget dist/content.css                         8500 "content.css"
+          budget "$(ls dist/useEditorKernel*.js | head -1)" 35000 "共享内核主 chunk (ESM)"
+          budget dist/inline.esm.js                          5500 "inline 壳层入口 (ESM)"
+          budget dist/content.esm.js                        90000 "content 入口 (ESM)"
+          budget dist/style.css                             19000 "style.css"
+          budget dist/inline.css                            10500 "inline.css"
+          budget dist/content.css                            8500 "content.css"
 
-      - name: Assert gated capabilities are code-split out of the main chunk
-        # preset/features 必须真正决定打包体积，而不只是运行时是否注册
+      - name: Assert gated capabilities are code-split out of the startup chunks
+        # preset/features 必须真正决定打包体积，而不只是运行时是否注册（check-dist-entries.mjs 已做 ESM+CJS 递归闭包校验，此处做快速复验）
         run: |
-          set -euo pipefail
-          chunk=$(ls dist/EditorShell*.js | head -1)
-          echo "main chunk: $chunk"
-          for marker in 'new PluginKey("dragHandle")' 'new PluginKey("slashCommand")' \
-                        'yanivSearchReplace' 'chat/completions'; do
-            if grep -qF "$marker" "$chunk"; then
-              echo "::error::门控能力未拆分，主 chunk 中发现: $marker"
-              exit 1
-            fi
-          done
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const visit = (abs, seen = new Set()) => {
+              if (seen.has(abs) || !fs.existsSync(abs)) return seen;
+              seen.add(abs);
+              const code = fs.readFileSync(abs, "utf8");
+              for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*)["'\''](\.[^"'\'']+)["'\'']/g)) {
+                const next = path.resolve(path.dirname(abs), m[1]);
+                for (const ext of ["", ".js"]) if (fs.existsSync(next + ext)) visit(next + ext, seen);
+              }
+              return seen;
+            };
+            const files = new Set([...visit(path.resolve("dist/index.esm.js")), ...visit(path.resolve("dist/inline.esm.js"))]);
+            const markers = ["new PluginKey(\"dragHandle\")", "new PluginKey(\"slashCommand\")", "yanivSearchReplace", "chat/completions"];
+            for (const f of files) {
+              const txt = fs.readFileSync(f, "utf8");
+              for (const mk of markers) {
+                if (txt.includes(mk)) {
+                  console.error(`::error::门控能力未拆分，首屏静态闭包 (${path.basename(f)}) 中发现: ${mk}`);
+                  process.exit(1);
+                }
+              }
+            }
+            console.log(`startup static closure (${files.size} ESM chunks) passed code-split check`);
+          '
 
       - name: Upload dist
         if: matrix.node == 22

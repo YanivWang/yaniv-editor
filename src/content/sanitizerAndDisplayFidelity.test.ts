@@ -114,21 +114,9 @@ describe("sanitizerAndDisplayFidelity — 版本化安全清洗语料库与全�
       locale: zhCN,
       gates: profile.gates,
       isEditable: ref(true),
-      blockMenuHost: {
-        registerInstance: () => {},
-        activate: () => {},
-        openInsert: () => {},
-        hide: () => {},
-        updateQuery: () => {},
-      },
-      upload: { image: () => undefined, video: () => undefined },
-      galleryImages: () => [],
       mentionItems: () => [
         { id: "u-1", label: "Ada", href: "https://example.com/ada", type: "user" },
       ],
-      officePaste: { onPasteFromOfficeWithImages: () => undefined },
-      outline: { scrollParent: () => null, bindScrollParent: () => {} },
-      aiConfig: () => undefined,
     });
 
     const hostEl = document.createElement("div");

@@ -25,7 +25,7 @@ const ALLOWED: Record<string, "*" | string[]> = {
   // custom 外观的唯一注入点，写什么由宿主的 customAppearanceVars 决定
   "appearance/applyAppearance.ts": "*",
   // 浮层 z-index 基准：公开 prop `zIndexBase` 的实现
-  "core/shell/EditorShell.vue": ["--ye-z-base"],
+  "core/shell/useEditorKernel.ts": ["--ye-z-base"],
 };
 
 /** 注释掩码：等长空白，保住行号 */

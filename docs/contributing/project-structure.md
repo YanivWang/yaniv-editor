@@ -2,8 +2,8 @@
 
 主要源码目录：
 
-- `src/core`：公共编辑器组件（`YanivEditor` / `YanivInlineEditor`）、`useEditorSession` 两阶段会话生命周期、`useControlledContent` 语义短路同步与 `EditorShell` 编排。
-- `src/core/runtime`：纯函数 `resolveEditorProfile` / `resolveChromePolicy` / `computeSessionKey` 与 `useEditorRuntime`。
+- `src/core`：公共编辑器组件（`YanivEditor` / `YanivInlineEditor`）、`useEditorSession` 两阶段会话生命周期、`useControlledContent` 语义短路同步，以及物理拆分的双宿主壳层 `FullEditorShell` / `InlineEditorShell` 与共享无 UI 内核 `useEditorKernel`。
+- `src/core/runtime`：纯函数 `resolveEditorProfile` / `resolveChromePolicy` / `computeSessionKey` 与按宿主解耦的 `useEditorRuntime` / `useInlineEditorRuntime`。
 - `src/capabilities`：统一宿主能力注册表（`hosts` / `kind: "ui-only"`）、`buildExtensions`、`extraExtensionsGuard` 与只读事务守卫。
 - `src/components/primitives`：基于标准 `reka-ui` 的无头 UI 原语底座（`useResolvedPortalTarget` 双模安全 Portal、`useEditorFocusRestore` 五态焦点恢复状态机、`YeDialog`、`YePopover`、`YeDropdownMenu`、`YeSelect`、`YeTooltip` 等）。
 - `src/components/editor` & `src/components/tools`：编辑器按钮积木（含按需分包的 `emoji` / `image` / `mention`）与上下文工具栏。

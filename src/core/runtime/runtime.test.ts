@@ -297,27 +297,6 @@ describe("buildExtensions", () => {
       locale: zhCN,
       gates: resolveInlineGates({}, CAPABILITIES),
       isEditable: ref(true),
-      blockMenuHost: {
-        registerInstance: () => {},
-        activate: () => {},
-        openInsert: () => {},
-        hide: () => {},
-        updateQuery: () => {},
-      },
-      upload: {
-        image: () => undefined,
-        video: () => undefined,
-      },
-      galleryImages: () => [],
-      mentionItems: () => undefined,
-      officePaste: {
-        onPasteFromOfficeWithImages: () => undefined,
-      },
-      outline: {
-        scrollParent: () => null,
-        bindScrollParent: () => {},
-      },
-      aiConfig: () => undefined,
       extraExtensions: [customExtension],
     });
 

@@ -12,18 +12,6 @@ function makeCtx(gates: ExtensionGates): BuildExtensionsCtx {
     locale: zhCN,
     gates,
     isEditable: ref(true),
-    blockMenuHost: {
-      activate: () => {},
-      openInsert: () => {},
-      hide: () => {},
-      updateQuery: () => {},
-    } as unknown as BuildExtensionsCtx["blockMenuHost"],
-    upload: { image: () => undefined, video: () => undefined },
-    galleryImages: () => [],
-    mentionItems: () => undefined,
-    officePaste: { onPasteFromOfficeWithImages: () => undefined },
-    outline: { scrollParent: () => null, bindScrollParent: () => {} },
-    aiConfig: () => undefined,
   };
 }
 
@@ -116,5 +104,34 @@ describe("buildExtensions 的 gate 过滤", () => {
     expect(names).toContain("underline");
     expect(names).not.toContain("taskList");
     expect(names).not.toContain("textAlign");
+  });
+
+  it("officePaste.onPasteFromOfficeWithImages 支持运行期动态更新回调引用而无需重建 Session", async () => {
+    const { gates } = resolveEditorProfile({ preset: "full" });
+    const calls: string[] = [];
+    let currentHandler: (() => void) | undefined;
+
+    const exts = await buildExtensions("full", {
+      ...makeCtx(gates),
+      officePaste: {
+        onPasteFromOfficeWithImages: () => currentHandler,
+      },
+    });
+    const officePasteExt = exts.find((e) => e.name === "officePaste");
+    const configuredCallback = (
+      officePasteExt?.options as { onPasteFromOfficeWithImages?: () => void }
+    ).onPasteFromOfficeWithImages;
+    expect(typeof configuredCallback).toBe("function");
+
+    // 初始未绑定时不抛错
+    configuredCallback?.();
+    expect(calls).toEqual([]);
+
+    // 运行期动态绑定与切换回调立即生效
+    currentHandler = () => calls.push("first");
+    configuredCallback?.();
+    currentHandler = () => calls.push("second");
+    configuredCallback?.();
+    expect(calls).toEqual(["first", "second"]);
   });
 });

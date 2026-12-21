@@ -40,13 +40,16 @@ export function extractRuntimeStaticSpecifiers(filePath: string, rawText: string
   const masked = maskSourceComments(extractScriptBlocks(filePath, rawText));
   const specs: string[] = [];
 
-  const stmtRe = /\b(import|export)\b([^;]*?)\bfrom\s*["'`]([^"'`]+)["'`]/g;
+  const stmtRe =
+    /\b(import|export)\s+((?:type\s+)?(?:\*\s+as\s+[A-Za-z_$][\w$]*|\*|[A-Za-z_$][\w$]*(?:\s*,\s*\{[^}]*\})?|\{[^}]*\})\s*)\bfrom\s*["'`]([^"'`]+)["'`]/g;
   for (const m of masked.matchAll(stmtRe)) {
     const clause = m[2].trim();
     const spec = m[3];
-    // `import type ...` 或 `export type ...`
-    if (/^type\b/.test(clause)) continue;
-    // `import { type A, type B } from "..."` 或 `export { type A } from "..."`
+    // 仅纯类型语法 `import type Foo`、`import type * as Foo`、`import type { Foo }` 才跳过；
+    // `import type, { RealVal }`（默认导入名为 `type`）后紧跟 `,`，必须作为运行时值导入捕获！
+    if (/^type(?:\s+[A-Za-z_$][\w$]*|\s*\*|\s*\{)/.test(clause)) continue;
+
+    // 检查是否全部具名成员均为 `type X`（且不含默认导入）
     const braceMatch = /^\{([\s\S]*)\}$/.exec(clause);
     if (braceMatch) {
       const items = braceMatch[1]
@@ -68,6 +71,8 @@ export function extractRuntimeStaticSpecifiers(filePath: string, rawText: string
   return specs;
 }
 
+const STATIC_ASSET_SPEC_RE = /\.(?:css|scss|less|svg|png|jpe?g|gif|webp|avif|json)(?:\?.*)?$/i;
+
 function resolveInternalModulePath(fromFileAbs: string, specifier: string): string | null {
   let baseAbs: string | null = null;
   if (specifier.startsWith("@/")) {
@@ -78,17 +83,25 @@ function resolveInternalModulePath(fromFileAbs: string, specifier: string): stri
     return null;
   }
 
-  for (const candidate of [
-    baseAbs,
-    `${baseAbs}.ts`,
-    `${baseAbs}.vue`,
-    resolve(baseAbs, "index.ts"),
-  ]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return candidate;
+  if (STATIC_ASSET_SPEC_RE.test(specifier)) {
+    return null;
+  }
+
+  // 支持 TS NodeNext/Bundler 下以 `.js`/`.mjs`/`.cjs` 后缀映射回 `.ts`/`.vue` 源文件
+  const strippedJsBase = baseAbs.replace(/\.(?:m|c)?js$/, "");
+  const bases = strippedJsBase !== baseAbs ? [baseAbs, strippedJsBase] : [baseAbs];
+
+  for (const b of bases) {
+    for (const candidate of [b, `${b}.ts`, `${b}.vue`, resolve(b, "index.ts")]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        return candidate;
+      }
     }
   }
-  return null;
+
+  throw new Error(
+    `[collectRuntimeStaticClosure] 无法解析内部静态导入 "${specifier}" (来自 ${fromFileAbs})，拒绝静默跳过`,
+  );
 }
 
 /**
@@ -159,19 +172,6 @@ function makeDummyCtx(gates: BuildExtensionsCtx["gates"]): BuildExtensionsCtx {
     locale: zhCN,
     gates,
     isEditable: ref(true),
-    blockMenuHost: {
-      registerInstance: () => {},
-      activate: () => {},
-      openInsert: () => {},
-      hide: () => {},
-      updateQuery: () => {},
-    },
-    upload: { image: () => undefined, video: () => undefined },
-    galleryImages: () => [],
-    mentionItems: () => undefined,
-    officePaste: { onPasteFromOfficeWithImages: () => undefined },
-    outline: { scrollParent: () => null, bindScrollParent: () => {} },
-    aiConfig: () => undefined,
   };
 }
 
@@ -315,7 +315,20 @@ describe("capabilityHostMatrix 静态架构护栏（闭环 H8 & M2）", () => {
     });
   });
 
-  it("M2 递归静态可达图护栏：从 src/inline.ts 递归遍历全量静态导入闭包，严禁触达按需评论积木与 Full 重型扩展", () => {
+  it("Inline 外部最小拼装仅需提供公共基础服务（locale / gates / isEditable），零 Full 假桩要求", async () => {
+    const inlineGates = resolveInlineGates({ link: true, textFormat: true }, CAPABILITIES);
+    const exts = await buildExtensions("inline", {
+      locale: zhCN,
+      gates: inlineGates,
+      isEditable: ref(true),
+    });
+    const names = exts.map((e) => e.name);
+    expect(names).toContain("link");
+    expect(names).toContain("underline");
+    expect(names).not.toContain("table");
+  });
+
+  it("M2 递归静态可达图护栏：从 src/inline.ts 递归遍历全量静态导入闭包，严禁触达按需评论积木与 Full 专属壳层/扩展", () => {
     const inlineEntryAbs = resolve(SRC_ROOT, "inline.ts");
     const closure = collectRuntimeStaticClosure(inlineEntryAbs);
     const relPaths = [...closure].map((p) => relative(ROOT, p).replace(/\\/g, "/"));
@@ -323,13 +336,36 @@ describe("capabilityHostMatrix 静态架构护栏（闭环 H8 & M2）", () => {
     // 确保闭包遍历器真实穿透了多层模块（绝非空跑）
     expect(relPaths).toContain("src/inline.ts");
     expect(relPaths).toContain("src/core/YanivInlineEditor.vue");
-    expect(relPaths).toContain("src/core/shell/EditorShell.vue");
+    expect(relPaths).toContain("src/core/shell/InlineEditorShell.vue");
+    expect(relPaths).toContain("src/core/shell/useEditorKernel.ts");
+    expect(relPaths).toContain("src/core/runtime/useInlineEditorRuntime.ts");
     expect(relPaths).toContain("src/capabilities/registry.ts");
 
     const forbiddenInMinimalInlineStaticGraph = [
+      "src/core/YanivEditor.vue",
+      "src/core/shell/EditorShell.vue",
+      "src/core/shell/FullEditorShell.vue",
+      "src/core/shell/EditorEditChrome.vue",
+      "src/core/shell/EditorWorkspace.vue",
+      "src/core/shell/EditorStatusChrome.vue",
+      "src/core/shell/useBlockMenuHost.ts",
+      "src/core/useEditorPagination.ts",
+      "src/core/useYanivAiConfig.ts",
+      "src/core/runtime/useEditorRuntime.ts",
+      "src/core/runtime/resolveEditorProfile.ts",
+      "src/configs/editorPreset.ts",
+      "src/capabilities/applyGatesToToolbarConfig.ts",
+      "src/components/editor/outline/",
+      "src/components/editor/find-replace/",
       "src/components/editor/emoji/",
       "src/components/editor/image/",
       "src/components/editor/mention/",
+      "src/components/tools/header-nav/",
+      "src/components/tools/footer-nav/",
+      "src/components/tools/floating-menu/",
+      "src/components/tools/table-toolbar/",
+      "src/components/tools/video-toolbar/",
+      "src/components/tools/block-menu/",
       "src/components/tools/image-toolbar/",
       "src/components/tools/mention-suggestion/",
       "src/components/tools/link-bubble/",
@@ -343,6 +379,11 @@ describe("capabilityHostMatrix 静态架构护栏（闭环 H8 & M2）", () => {
       "src/extensions/callout/",
       "src/extensions/column/",
       "src/extensions/embed/",
+      "src/extensions/office-paste/",
+      "src/extensions/search-replace/",
+      "src/extensions/formatPainter.ts",
+      "src/extensions/dragHandle/",
+      "src/extensions/slashCommand/",
       "src/features/ai/",
       "src/utils/imageUploadWorkflow.ts",
     ];
@@ -374,11 +415,12 @@ describe("capabilityHostMatrix 静态架构护栏（闭环 H8 & M2）", () => {
     expect(mutatedRels).toContain("src/extensions/pasteImage.ts");
     expect(mutatedRels).toContain("src/utils/imageUploadWorkflow.ts");
 
-    // 正例：纯 `import type` 与函数内 `await import()` 不会被误判为运行时静态依赖
+    // 正例：纯 `import type`、`export interface` 紧邻与函数内 `await import()` 不会被误判为运行时静态依赖
     expect(
       extractRuntimeStaticSpecifiers(
         inlineEntryAbs,
         [
+          `export interface EmptyContract {}`,
           `import type { PasteImageOptions } from "@/extensions/pasteImage";`,
           `import { type MentionItem } from "@/extensions/mention";`,
           `export type { EmojiEntry } from "./components/editor/emoji/emojiData";`,
@@ -386,5 +428,28 @@ describe("capabilityHostMatrix 静态架构护栏（闭环 H8 & M2）", () => {
         ].join("\n"),
       ),
     ).toEqual([]);
+
+    // 反例：`import type, { Foo }`（默认导入名为 `type`）以及紧跟在 `export interface` 后的值导入、无空格裸导入与 `.js` 扩展名映射均被捕获
+    expect(
+      extractRuntimeStaticSpecifiers(
+        inlineEntryAbs,
+        [
+          `export interface EmptyContract {}`,
+          `import type, { FullEditorShell } from "./core/shell/FullEditorShell.vue";`,
+          `import"./core/useEditorPagination.js";`,
+        ].join("\n"),
+      ),
+    ).toEqual(["./core/shell/FullEditorShell.vue", "./core/useEditorPagination.js"]);
+
+    // `.js` 后缀导入也能精确解析回 `.ts` 源码模块
+    const jsMappedClosure = collectRuntimeStaticClosure(inlineEntryAbs, (absPath) => {
+      const real = readFileSync(absPath, "utf8");
+      if (absPath === inlineEntryAbs) {
+        return `import { useEditorPagination } from "./core/useEditorPagination.js";\nvoid useEditorPagination;\n${real}`;
+      }
+      return real;
+    });
+    const jsMappedRels = [...jsMappedClosure].map((p) => relative(ROOT, p).replace(/\\/g, "/"));
+    expect(jsMappedRels).toContain("src/core/useEditorPagination.ts");
   });
 });
