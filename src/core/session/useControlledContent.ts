@@ -24,6 +24,7 @@ import { EXTERNAL_CONTENT_META } from "./externalContentMeta";
 
 import type { ContentFormat, ContentSyncDiagnostic } from "./types";
 import type { JSONContent } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/vue-3";
 
@@ -121,6 +122,13 @@ export function useControlledContent(options: UseControlledContentOptions): {
   let lastAppliedInitialSignature: string | null = null;
   /** 实例是否已建立过权威文档状态（防止从受控 `content` 切回 `undefined` 后重建时被默认 `initialContent` 冲掉文档） */
   let hasEstablishedDocument = false;
+  /**
+   * 最近一次由当前文档自身序列化 emit 出去的 HTML 与对应 `ProseMirrorNode` 引用：
+   * 解决用户在受控 `v-model:content`（HTML）下敲击行尾空格（如 `"<p>E2E </p>"`）回传时，
+   * HTML5 `DOMParser` 默认折叠段落尾随空白导致把用户刚敲下的空格误删的问题。
+   */
+  let lastEmittedHtml: string | null = null;
+  let lastEmittedDoc: ProseMirrorNode | null = null;
   let isImeComposing = false;
   let hasPendingImeUpdate = false;
   let pendingImeValue: string | JSONContent | undefined = undefined;
@@ -145,6 +153,18 @@ export function useControlledContent(options: UseControlledContentOptions): {
       return;
     }
 
+    // 快路径：宿主 `v-model:content` 原样回传当前文档刚刚 emit 出去的同一 HTML 字符串（含用户正在输入的行尾空格）
+    if (
+      lockedFormat === "html" &&
+      typeof next === "string" &&
+      next !== "" &&
+      lastEmittedDoc === e.state.doc &&
+      lastEmittedHtml === next
+    ) {
+      hasEstablishedDocument = true;
+      return;
+    }
+
     const parsed = parseStrictControlledContent(next, lockedFormat, e.state.schema);
     if (!parsed.ok) {
       onContentError?.(parsed.diagnostic);
@@ -157,6 +177,22 @@ export function useControlledContent(options: UseControlledContentOptions): {
     // 彻底避免 `<b>` vs `<strong>`、属性重排或无 id 标题回传触发整文档替换导致光标跳变与历史清空。
     if (areDocsSemanticallyEqual(e.state.doc, parsed.doc)) {
       return;
+    }
+
+    // 若宿主对含行尾/连续空格的 HTML 做了标签规范化（如 `<p><strong>E2E</strong> </p>` → `<p><b>E2E</b> </p>`），
+    // 默认 HTML 空白折叠会剥离尾随空格；只要非 `<pre>` 区间不含标签间缩进换行，即以 `preserveWhitespace: true` 二次复核语义等价性。
+    if (
+      lockedFormat === "html" &&
+      typeof next === "string" &&
+      next !== "" &&
+      !/>\s*[\r\n]\s*</.test(next.replace(/<pre\b[\s\S]*?<\/pre>/gi, ""))
+    ) {
+      const preserved = parseStrictControlledContent(next, "html", e.state.schema, {
+        preserveWhitespace: true,
+      });
+      if (preserved.ok && areDocsSemanticallyEqual(e.state.doc, preserved.doc)) {
+        return;
+      }
     }
 
     const nextRev = externalRevision.value + 1;
@@ -206,6 +242,8 @@ export function useControlledContent(options: UseControlledContentOptions): {
     editor,
     (e, _prev, onCleanup) => {
       resetImeBuffer();
+      lastEmittedHtml = null;
+      lastEmittedDoc = null;
       if (!e) {
         return;
       }
@@ -223,6 +261,8 @@ export function useControlledContent(options: UseControlledContentOptions): {
 
         if (host === "inline") {
           const html = e.getHTML();
+          lastEmittedHtml = html;
+          lastEmittedDoc = e.state.doc;
           onUpdate(html);
           onUpdateContent?.(html);
           return;
@@ -233,6 +273,10 @@ export function useControlledContent(options: UseControlledContentOptions): {
 
         const needHtml = lockedFormat === "html" || (shouldEmitHtml?.() ?? false);
         const lazyHtml = needHtml ? e.getHTML() : undefined;
+        if (lazyHtml !== undefined) {
+          lastEmittedHtml = lazyHtml;
+          lastEmittedDoc = e.state.doc;
+        }
 
         if (isControlled.value) {
           if (lockedFormat === "html") {

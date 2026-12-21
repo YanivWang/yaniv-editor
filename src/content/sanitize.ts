@@ -23,7 +23,7 @@ import {
 
 import type { Element, Properties, Root, RootContent } from "hast";
 
-export const YANIV_SANITIZE_POLICY_VERSION = "0.4.0-p2";
+export const YANIV_SANITIZE_POLICY_VERSION = "0.4.0-p3";
 
 /**
  * 编辑器输出允许的已知语义 class 精确白名单与受控语言前缀。
@@ -209,7 +209,12 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
     mark: ["dataColor"],
     code: ["className"],
   },
-  // 协议层面不做宽松放行，全部 URL 在后置 Sink 遍历中由 normalizeSafeUrlForSink 精确把关
+  // 显式对齐底层协议初筛与后置 normalizeSafeUrlForSink（防止 hast-util-sanitize 默认协议表误删合法的 tel: 链接与光栅 data:image/png;base64，同时继续在后置 Sink 严格拦截 data:image/svg+xml 与 blob:）
+  protocols: {
+    href: ["http", "https", "mailto", "tel"],
+    src: ["http", "https", "data"],
+    poster: ["http", "https", "data"],
+  },
 };
 
 /**
@@ -402,12 +407,21 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
     delete props.formaction;
     delete props.formAction;
 
-    // 2. 过滤语义 class 白名单
+    // 2. 过滤语义 class 白名单与 data-type 安全标识符格式
     const safeClasses = filterAllowedClasses(tag, props.className);
     if (safeClasses.length > 0) {
       props.className = safeClasses;
     } else {
       delete props.className;
+    }
+
+    if (props.dataType !== undefined) {
+      const rawType = String(props.dataType).trim();
+      if (/^[a-zA-Z0-9_-]{1,40}$/.test(rawType)) {
+        props.dataType = rawType;
+      } else {
+        delete props.dataType;
+      }
     }
 
     // 3. 清洗内联 style（单属性文法 + 数值上限）及全局属性 dir / dataAlign / dataColor
@@ -570,8 +584,30 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
       }
     }
 
-    // Embed 静态存储属性中的 URL 清洗
-    if (props.dataType === "embed") {
+    if (tag === "col") {
+      const colSpan = clampPositiveIntAttr(props.span, 100);
+      if (colSpan && colSpan > 1) props.span = colSpan;
+      else delete props.span;
+      const colWidth = clampPositiveIntAttr(props.width, 4096);
+      if (colWidth) props.width = colWidth;
+      else delete props.width;
+    }
+
+    if (tag === "ol" && props.start !== undefined) {
+      const rawStart = String(props.start).trim();
+      const parsedStart = /^-?\d+$/.test(rawStart) ? Number.parseInt(rawStart, 10) : NaN;
+      if (Number.isInteger(parsedStart) && parsedStart >= -100000 && parsedStart <= 100000) {
+        props.start = parsedStart;
+      } else {
+        delete props.start;
+      }
+    }
+
+    // Embed 静态存储属性中的 URL 清洗；非 Embed 容器无条件剥离 url / data-url / image / data-image / provider / description
+    const isEmbedDiv =
+      tag === "div" && (props.dataType === "embed" || safeClasses.includes("embed-block"));
+    if (isEmbedDiv) {
+      props.dataType = "embed";
       const rawUrl = props.dataUrl ?? props.url;
       delete props.url;
       if (rawUrl !== undefined) {
@@ -590,6 +626,13 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
         if (safeEmbedImg) props.dataImage = safeEmbedImg;
         else delete props.dataImage;
       }
+    } else {
+      delete props.url;
+      delete props.image;
+      delete props.dataUrl;
+      delete props.dataImage;
+      delete props.provider;
+      delete props.description;
     }
 
     // Mention 的可选跳转链接清洗（兼容旧版 span[href] 与新版 span[data-href]，统一输出 data-href）

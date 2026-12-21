@@ -2,47 +2,55 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-Vue 3 + Tiptap 3 rich-text editor library (**v0.3.0**).
+Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor and isomorphic zero-kernel content display library (**v0.4.0**).
 
-| Shape               | Import                         | Use case                       |
-| ------------------- | ------------------------------ | ------------------------------ |
-| `YanivEditor`       | `@yanivjs/yaniv-editor`        | Documents, CMS, knowledge base |
-| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline` | Comments, forms                |
-| AI (optional)       | `@yanivjs/yaniv-editor/ai`     | AI extensions & UI             |
+| Shape               | Import                          | Stylesheet                          | Use case                                                             |
+| ------------------- | ------------------------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| `YanivEditor`       | `@yanivjs/yaniv-editor`         | `@yanivjs/yaniv-editor/style.css`   | Documents, CMS, knowledge bases, e-commerce authoring                |
+| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline`  | `@yanivjs/yaniv-editor/inline.css`  | Comments, forum replies, compact form inputs                         |
+| `YanivContentView`  | `@yanivjs/yaniv-editor/content` | `@yanivjs/yaniv-editor/content.css` | **Zero-editor-kernel** isomorphic SSR/client display & portable HTML |
+| AI (optional)       | `@yanivjs/yaniv-editor/ai`      | Included in `style.css`             | Optional AI writing extensions & floating menus                      |
 
-Full API reference and guides live in [`docs/`](./docs/index.md) ([live docs](https://yanivwang.github.io/yaniv-editor/) · `pnpm docs:dev` for local). [Live demo](https://yanivwang.github.io/yaniv-editor/examples/). Breaking changes and migration: [`CHANGELOG.md`](./CHANGELOG.md). Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+Full API reference and guides live in [`docs/`](./docs/index.md) ([live docs](https://yanivwang.github.io/yaniv-editor/) · `pnpm docs:dev` locally). [Live demo](https://yanivwang.github.io/yaniv-editor/examples/). Breaking changes & migration guide: [`CHANGELOG.md`](./CHANGELOG.md). Architecture spec: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ## Install
 
-Peer dependencies are required (`vue` ^3.4, `@tiptap/*` ^3.0, `ant-design-vue` ^4.0, and others — see `package.json` → `peerDependencies`).
+`v0.4.0` completely removes `ant-design-vue` (built on headless `reka-ui` primitives and 65 single-file tree-shakeable SVG icons) and bundles built-in leaf extensions in `dependencies` (code-split dynamically by capability gates). Host apps only need `vue` (`^3.5.0`) and the 4 core singleton Tiptap packages:
 
 ```bash
-pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm ant-design-vue
-# Install remaining @tiptap/* peers from package.json as needed for your preset/features.
+pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
 ```
 
-After installing peer dependencies, you can use the editor **without** `app.use(Antd)` or any extra global Ant Design Vue registration in the host app (components register antd locally via `src/shared/antd.ts`). This also applies to Nuxt projects using `@ant-design-vue/nuxt`.
+On-demand optional peer dependencies (install only when your app uses these features; omitting them never breaks Vite builds):
+
+- **Math formulas (KaTeX)**: `pnpm add katex` (and import `"katex/dist/katex.min.css"` in your host app)
+- **Word `.docx` import**: `pnpm add mammoth`
+- **Word `.docx` export**: `pnpm add docx file-saver`
 
 ### Entry points
 
 ```ts
-// Full editor
+// 1. Full editor
 import { YanivEditor } from "@yanivjs/yaniv-editor";
 import "@yanivjs/yaniv-editor/style.css";
 
-// Inline editor
+// 2. Inline / comment editor
 import { YanivInlineEditor } from "@yanivjs/yaniv-editor/inline";
 import "@yanivjs/yaniv-editor/inline.css";
 
-// AI (optional)
+// 3. Isomorphic zero-editor-kernel static display & portable HTML
+import { YanivContentView, sanitizeYanivHtml, toPortableHtml } from "@yanivjs/yaniv-editor/content";
+import "@yanivjs/yaniv-editor/content.css";
+
+// 4. AI (optional)
 import { ContinueWritingExtension, AiMenuButton, useAiConfig } from "@yanivjs/yaniv-editor/ai";
 ```
 
-## Quick start
+## Quick Start
 
-### Full Editor (JSON content)
+### 1. Full Editor (Controlled JSON / HTML or Uncontrolled Initial Content)
 
-Full Editor emits and accepts **ProseMirror JSON** (`@update`). You may pass `initialContent` as HTML or JSON.
+`YanivEditor` supports uncontrolled `:initial-content` + `@update` as well as semantic `doc.eq` short-circuited `v-model:content` (zero caret jump on round-trip, `""` controlled clear, IME composition buffering, with fixed per-instance `contentFormat="json" | "html"`):
 
 ```vue
 <script setup lang="ts">
@@ -51,29 +59,27 @@ import { YanivEditor } from "@yanivjs/yaniv-editor";
 import "@yanivjs/yaniv-editor/style.css";
 import type { JSONContent } from "@tiptap/core";
 
-const doc = ref<JSONContent | undefined>();
+const doc = ref<JSONContent>({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Hello Yaniv v0.4.0" }] }],
+});
 </script>
 
 <template>
   <YanivEditor
+    v-model:content="doc"
+    content-format="json"
     mode="edit"
-    preset="basic"
-    appearance="default"
-    color-mode="light"
-    @update="doc = $event"
+    preset="full"
+    appearance="shadcn"
+    color-mode="auto"
   />
 </template>
 ```
 
-Custom appearance (instance-scoped CSS variables):
+### 2. Inline & Comment Editor (Code-Split Comment Extensions)
 
-```vue
-<YanivEditor appearance="custom" :custom-appearance-vars="{ '--ye-primary': '#6366f1' }" />
-```
-
-### Inline Editor (HTML content)
-
-Inline Editor uses **`v-model:content`** with an **HTML string** only (no presets).
+`YanivInlineEditor` binds HTML via `v-model:content` and supports on-demand `emoji`, `mention`, `image`, `codeBlock`, and zero-auto-trim `Intl.Segmenter` grapheme `maxLength`:
 
 ```vue
 <script setup lang="ts">
@@ -81,139 +87,115 @@ import { ref } from "vue";
 import { YanivInlineEditor } from "@yanivjs/yaniv-editor/inline";
 import "@yanivjs/yaniv-editor/inline.css";
 
-const html = ref("<p>Hello</p>");
+const replyHtml = ref("<p></p>");
+const members = [
+  { id: "u-1", label: "Ada", type: "user" as const },
+  { id: "u-2", label: "Grace", type: "user" as const },
+];
 </script>
 
 <template>
-  <YanivInlineEditor v-model:content="html" mode="edit" />
+  <YanivInlineEditor
+    v-model:content="replyHtml"
+    appearance="shadcn"
+    color-mode="auto"
+    placeholder="Write a reply with @mentions, emoji, and images…"
+    :max-length="500"
+    :mention-items="members"
+    :toolbar="{
+      undoRedo: true,
+      textFormat: true,
+      emoji: true,
+      mention: true,
+      image: true,
+      link: true,
+      codeBlock: true,
+    }"
+  />
 </template>
 ```
 
-## Full Editor API
+### 3. Zero-Kernel Static Display & Portable HTML (SSR / Product Detail / Comment Feeds)
 
-Four independent axes plus optional overrides:
-
-```vue
-<YanivEditor mode="edit" preset="basic" appearance="word" color-mode="auto" />
-```
-
-| Prop                     | Type                                          | Default                        | Notes                                               |
-| ------------------------ | --------------------------------------------- | ------------------------------ | --------------------------------------------------- |
-| `mode`                   | `"edit" \| "preview"`                         | `"edit"`                       | Edit vs read-only display                           |
-| `preset`                 | `"basic" \| "full" \| "notion"`               | `"basic"`                      | Default feature + layout bundle                     |
-| `appearance`             | `"default" \| "word" \| "notion" \| "custom"` | `"default"`                    | Visual skin                                         |
-| `colorMode`              | `"light" \| "dark" \| "auto"`                 | `"light"`                      | Color mode                                          |
-| `features`               | `FeatureConfig`                               | preset defaults                | Ability overrides only                              |
-| `initialContent`         | `string \| JSONContent`                       | built-in placeholder paragraph | Initial document                                    |
-| `customAppearanceVars`   | `Record<string, string>`                      | —                              | Visual `--ye-*` tokens when `appearance="custom"`   |
-| `zIndexBase`             | `number`                                      | `1000`                         | Overlay z-index base (`--ye-z-base`)                |
-| `uploadImage`            | `(file: File) => Promise<string>`             | `blob:` object URL fallback    | Image upload handler                                |
-| `uploadVideo`            | `(file: File) => Promise<string>`             | `blob:` object URL fallback    | Video upload handler                                |
-| `galleryImages`          | `GalleryImage[]`                              | images from current doc        | External gallery source                             |
-| `customTemplates`        | `TemplateItem[]`                              | built-in templates             | Extra document templates                            |
-| `mentionItems`           | `MentionItem[]`                               | built-in placeholder data      | `@` mention suggestions (needs `slashCommand`)      |
-| `locale`                 | `string`                                      | `"zh-CN"`                      | Locale code (`zh-CN` \| `en-US`)                    |
-| `defaultOutlineExpanded` | `boolean`                                     | `false`                        | Initial outline panel state when outline gate is on |
-| `aiConfig`               | `YanivEditorAiConfig`                         | —                              | Host-managed AI config                              |
-
-`zIndexBase` defaults to `1000`; overlays mount inside the editor overlay portal. See [`docs/guide/z-index.md`](./docs/guide/z-index.md) (English: [`docs/en/guide/z-index.md`](./docs/en/guide/z-index.md)).
-
-`features` is merged after `preset` via `mergeFeatures`. Only explicitly set keys override the preset; `undefined` does not replace a preset default:
-
-```ts
-import { resolveEditorProfile } from "@yanivjs/yaniv-editor";
-
-const { gates } = resolveEditorProfile({ preset: "basic", features: { table: true } });
-```
-
-Example:
+`@yanivjs/yaniv-editor/content` and `content.css` ship **zero `@tiptap/*`, `prosemirror-*`, or `reka-ui` runtime/type dependencies**. Its pure-data HAST three-stage pipeline sanitizes UGC, enriches static structures (`<details>` toggles, Callout body wrappers, safe Embed bookmark cards, isolated KaTeX & `lowlight` highlighting), and renders identically under Node 22 DOM-free SSR `renderToString` and client hydration:
 
 ```vue
-<YanivEditor preset="full" :features="{ table: false }" />
+<script setup lang="ts">
+import { YanivContentView, toPortableHtml } from "@yanivjs/yaniv-editor/content";
+import "@yanivjs/yaniv-editor/content.css";
+
+const articleHtml = '<div data-type="callout" data-icon="💡"><p>Zero editor kernel</p></div>';
+const { html: wechatHtml, warnings } = toPortableHtml(articleHtml, { target: "wechat-mp" });
+</script>
+
+<template>
+  <YanivContentView :content="articleHtml" appearance="shadcn" color-mode="auto" />
+</template>
 ```
 
-Disabling a capability removes its extension registration and toolbar entry points. Toggling features at runtime triggers a session rebuild; nodes unsupported by the new schema are handled by `adaptJsonToSchema` (structure stripped, children lifted — e.g. table cell text kept as paragraphs).
+## Full Editor API (`YanivEditor`)
 
-### Presets
+| Prop                     | Type                                                      | Default                        | Notes                                                                    |
+| ------------------------ | --------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `mode`                   | `"edit" \| "preview"`                                     | `"edit"`                       | Edit vs read-only display                                                |
+| `preset`                 | `"basic" \| "full" \| "notion"`                           | `"basic"`                      | Default capability + layout plan                                         |
+| `appearance`             | `"default" \| "word" \| "notion" \| "shadcn" \| "custom"` | `"default"`                    | Visual theme skin                                                        |
+| `shadcnColorFormat`      | `"css-color" \| "hsl-channels"`                           | `"css-color"`                  | Tailwind v4 full color values vs Tailwind v3 bare HSL channels           |
+| `colorMode`              | `"light" \| "dark" \| "auto"`                             | `"light"`                      | Color mode (`"auto"` tracks host `.dark` / `[data-color-mode]`, then OS) |
+| `features`               | `FeatureConfig`                                           | preset defaults                | Explicit capability overrides (`undefined` inherits preset)              |
+| `initialContent`         | `string \| JSONContent`                                   | built-in placeholder paragraph | Uncontrolled initial document (used when `content` is `undefined`)       |
+| `content`                | `JSONContent \| string`                                   | `undefined`                    | Controlled document (`v-model:content`; `""` clears to empty paragraph)  |
+| `contentFormat`          | `"json" \| "html"`                                        | `"json"`                       | Fixed per-instance controlled format                                     |
+| `placeholder`            | `string`                                                  | locale default                 | Paragraph placeholder (`""` disables; updates without session rebuild)   |
+| `maxLength`              | `number`                                                  | —                              | `Intl.Segmenter` grapheme limit (zero silent trim; updates rebuild-free) |
+| `customAppearanceVars`   | `Record<string, string>`                                  | —                              | Per-instance visual `--ye-*` tokens when `appearance="custom"`           |
+| `zIndexBase`             | `number`                                                  | `1000`                         | Overlay z-index base (`--ye-z-base`)                                     |
+| `uploadImage`            | `(file: File) => Promise<string>`                         | `blob:` object URL fallback    | Unified image upload handler (picker, drop, paste, slash command)        |
+| `maxImageSizeBytes`      | `number`                                                  | `10485760` (10 MB)             | Per-image upload byte limit                                              |
+| `uploadVideo`            | `(file: File) => Promise<string>`                         | `blob:` object URL fallback    | Video upload handler                                                     |
+| `galleryImages`          | `GalleryImage[]`                                          | images from current doc        | External gallery source                                                  |
+| `customTemplates`        | `TemplateItem[]`                                          | built-in templates             | Extra document templates                                                 |
+| `mentionItems`           | `MentionItem[]`                                           | `undefined`                    | `@` mention items (omitted or `[]` shows localized empty state)          |
+| `extraExtensions`        | `ReadonlyArray<AnyExtension \| ExtraExtensionDescriptor>` | `[]`                           | Extra extensions or stable `{ key, revision?, create }` descriptors      |
+| `editorProps`            | `SafeHostEditorProps`                                     | —                              | Safe ProseMirror `EditorProps` subset (rebuild-free dynamic delegation)  |
+| `locale`                 | `string`                                                  | `"zh-CN"`                      | Locale code (`zh-CN` \| `en-US`)                                         |
+| `defaultOutlineExpanded` | `boolean`                                                 | `false`                        | Initial outline panel state when `outline` gate is enabled               |
+| `aiConfig`               | `YanivEditorAiConfig`                                     | —                              | Host-managed AI config                                                   |
 
-Preset default abilities come from `resolveEditorProfile`. Toolbar buttons are further filtered by active gates.
+**Events**:
 
-`basic` is the default. It enables **image** only. Core editing (StarterKit, links, lists, etc.) stays available. It does not enable video, table, AI, Office paste, math, outline, find/replace, format painter, slash command, or drag handle by default.
+- `@update(json: JSONContent)` — Emits ProseMirror JSON on document updates
+- `@update:content(value: JSONContent | string)` — Pairs with `v-model:content` in `contentFormat`
+- `@update-html(html: string)` — Lazily serializes HTML only when listened to (or `contentFormat === "html"`)
+- `@max-length-exceed(payload: MaxLengthExceedPayload)` — Fired when user input exceeds `maxLength`
+- `@content-error(diagnostic: ContentSyncDiagnostic)` — Fired when controlled input fails format validation
+- `@session-error(diagnostic: EditorSessionErrorDiagnostic)` — Fired on extension conflict, incompatible atomic nodes, or session error
 
-To keep pre–v0.1.0 basic behavior (table + video):
+## Inline Editor API (`YanivInlineEditor`)
 
-```vue
-<YanivEditor preset="basic" :features="{ table: true, video: true }" />
-```
+| Prop                   | Type                                                      | Default                        | Notes                                                          |
+| ---------------------- | --------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------- |
+| `content`              | `string`                                                  | `undefined`                    | HTML string; use `v-model:content` (`""` clears document)      |
+| `mode`                 | `"edit" \| "preview"`                                     | `"edit"`                       | Edit vs read-only                                              |
+| `appearance`           | `"default" \| "word" \| "notion" \| "shadcn" \| "custom"` | `"default"`                    | Visual theme skin                                              |
+| `shadcnColorFormat`    | `"css-color" \| "hsl-channels"`                           | `"css-color"`                  | Host Shadcn CSS variable format                                |
+| `customAppearanceVars` | `Record<string, string>`                                  | —                              | Per-instance `--ye-*` tokens when `appearance="custom"`        |
+| `colorMode`            | `"light" \| "dark" \| "auto"`                             | `"light"`                      | Color mode                                                     |
+| `toolbar`              | `InlineToolbarConfig`                                     | undo/redo + text format + link | Toolbar & schema switches (supports `emoji`/`mention`/`image`) |
+| `placeholder`          | `string`                                                  | —                              | Empty paragraph hint (rebuild-free updates)                    |
+| `maxLength`            | `number`                                                  | —                              | Grapheme limit (zero silent trim; rebuild-free updates)        |
+| `showCharacterCount`   | `boolean`                                                 | auto on when `maxLength` set   | Show bottom grapheme counter badge                             |
+| `uploadImage`          | `(file: File) => Promise<string>`                         | `blob:` object URL fallback    | Unified image upload handler when `toolbar.image: true`        |
+| `maxImageSizeBytes`    | `number`                                                  | `10485760` (10 MB)             | Per-image upload byte limit                                    |
+| `mentionItems`         | `MentionItem[]`                                           | `undefined`                    | `@` mention items when `toolbar.mention: true`                 |
+| `extraExtensions`      | `ReadonlyArray<AnyExtension \| ExtraExtensionDescriptor>` | `[]`                           | Extra extensions or `{ key, revision?, create }` descriptors   |
+| `editorProps`          | `SafeHostEditorProps`                                     | —                              | Safe ProseMirror `EditorProps` subset (rebuild-free)           |
+| `locale`               | `string`                                                  | `"zh-CN"`                      | Locale code                                                    |
+| `zIndexBase`           | `number`                                                  | `1000`                         | Overlay z-index base                                           |
 
-`full` enables table, video, math, Office paste, outline, find/replace, and format painter. Slash command and drag handle stay off unless you opt in with `:features`. AI is not enabled by default:
+## Component Expose
 
-```vue
-<YanivEditor preset="full" :features="{ ai: true }" :ai-config="aiConfig" />
-```
-
-`notion` focuses on block editing (slash command, drag handle) plus image, video, table, math, outline, find/replace, Office paste, and AI. Format painter stays off. It uses floating/block interactions and does not show the fixed top toolbar or footer.
-
-Hiding the header only removes the two header _buttons_. The features themselves stay reachable: the
-outline panel has its own rail handle rendered next to the document, and the find/replace dialog (plus its
-Ctrl/Cmd+F shortcut) is mounted from the `searchReplace` gate rather than from the toolbar.
-
-## Preview mode
-
-`mode="preview"` is a content display state (not a separate architecture branch):
-
-- content is not editable (`editable=false`);
-- toolbar, footer, floating menu, block menu, and contextual editing tools are hidden;
-- links remain clickable;
-- video remains playable;
-- content remains scrollable and selectable.
-
-Switch phase with the `:mode` prop — do not call `editor.setEditable()` from host code.
-
-Custom CSS: the root node exposes `data-phase="edit|preview"` (the old `.is-preview` class was removed in v0.1.0):
-
-```css
-.yaniv-editor[data-phase="preview"] .my-overlay {
-  display: none;
-}
-```
-
-## Inline Editor API
-
-| Prop              | Type                          | Default                        | Notes                       |
-| ----------------- | ----------------------------- | ------------------------------ | --------------------------- |
-| `content`         | `string`                      | `"<p></p>"`                    | HTML; use `v-model:content` |
-| `mode`            | `"edit" \| "preview"`         | `"edit"`                       | Edit vs read-only           |
-| `colorMode`       | `"light" \| "dark" \| "auto"` | `"light"`                      | Color mode                  |
-| `toolbar`         | `InlineToolbarConfig`         | undo/redo + text format + link | Toolbar switches            |
-| `placeholder`     | `string`                      | —                              | Empty paragraph hint        |
-| `extraExtensions` | `AnyExtension[]`              | `[]`                           | Extra Tiptap extensions     |
-| `editorProps`     | `Record<string, unknown>`     | —                              | Tiptap `editorProps`        |
-| `locale`          | `string`                      | `"zh-CN"`                      | Locale code                 |
-| `zIndexBase`      | `number`                      | `1000`                         | Overlay z-index base        |
-
-Default toolbar:
-
-```ts
-{ undoRedo: true, textFormat: true, link: true }
-```
-
-Advanced:
-
-```vue
-<YanivInlineEditor
-  v-model:content="html"
-  :toolbar="{ undoRedo: true, textFormat: true, link: true, list: true }"
-/>
-```
-
-Inline toolbar switches drive extension registration via `resolveInlineGates` — disabled groups are not registered. Unsupported marks/nodes in incoming HTML are silently dropped (text preserved).
-
-In `mode="preview"`, the built-in toolbar and custom `#toolbar` slot are not rendered.
-
-## Component expose
-
-Both editors expose the same instance methods via `ref`:
+Both `YanivEditor` and `YanivInlineEditor` expose the same methods via template `ref`:
 
 ```ts
 interface YanivEditorExpose {
@@ -221,63 +203,27 @@ interface YanivEditorExpose {
   getJSON: () => JSONContent | null;
   getHTML: () => string;
   getText: () => string;
+  getCharacterCount: () => number; // Visible Intl.Segmenter grapheme count matching maxLength
 }
 ```
-
-Phase control, session lifecycle, and appearance registration are **not** on expose — use `:mode`, props, and `:custom-appearance-vars`.
-
-## Advanced exports
-
-For custom shells and integrations, the main entry also exports:
-
-- `resolveEditorProfile`, `mergeFeatures`, `resolveChromePolicy`, `computeSessionKey`, `resolveInlineGates`
-- `buildExtensions`, `CAPABILITIES`, `applyGatesToToolbarConfig`, `resolveShowInlineToolbar`
-- `ContentAdapter`, `applyPhaseTransition`, `BYPASS_GUARD_META`
-- Types: `EditorRuntimeProfile`, `ResolvedChromePolicy`, `SessionStatus`, `PhaseChangeEvent`, …
-
-The inline entry additionally exports toolbar building blocks (`InlineToolbar`, `UndoRedoButton`, …), `buildExtensions`, and `CAPABILITIES`.
-
-AI symbols live under `@yanivjs/yaniv-editor/ai` only (not re-exported from the main entry).
 
 ## Development
 
 ```bash
 pnpm install
-pnpm dev          # demo → http://localhost:9527 (live: https://yanivwang.github.io/yaniv-editor/examples/)
-pnpm docs:dev     # VitePress docs (live: https://yanivwang.github.io/yaniv-editor/)
-pnpm run verify   # typecheck + test + lint
+pnpm dev              # Demo site (incl. E-commerce & 120-comment Forum stress demos) → http://localhost:9527
+pnpm docs:dev         # VitePress documentation
+pnpm run verify       # Typecheck + coverage tests + ESLint + Stylelint + Prettier
+pnpm run build:check  # Library build + bundle budgets + Node16/NodeNext/Bundler strict tsc probes
+pnpm run test:e2e     # Playwright Chromium E2E test suite
 ```
 
-## Accessibility
+## Security & Accessibility
 
-Toolbar controls expose `aria-label`, toggle buttons expose `aria-pressed`, and dropdown
-triggers expose `aria-haspopup` / `aria-expanded`. `eslint-plugin-vuejs-accessibility` runs
-in CI with zero warnings.
-
-Two things remain the integrator's responsibility:
-
-- **Video captions** — uploaded media has no caption track the editor can know about. Attach a
-  WebVTT `<track>` to the asset returned by your `uploadVideo` handler.
-- **Document language** — set `lang` on the host page so screen readers pick the right voice.
-
-## Security
-
-The editor validates every URL it renders: links (`http`/`https`/`mailto`/`tel`), images and
-video (plus `blob:` and type-matching `data:`), and iframe embeds (`http`/`https` only, rendered
-with `sandbox`). Incoming HTML is parsed in an inert document, so scripts and inline event
-handlers never execute.
-
-**Always re-validate editor output on the server** before persisting or re-rendering it — a
-client-side schema is not a substitute for server-side sanitisation. For AI, use
-`storageMode: "proxy"` in production so the key stays on your backend.
-
-See [`SECURITY.md`](./SECURITY.md) for the full boundary and for reporting a vulnerability.
+- **Isomorphic Sanitization & Per-Sink URL Allowlists**: `@yanivjs/yaniv-editor/content` runs a 3-stage isolated HAST pipeline (stripping forged `.katex`/`.hljs` subtrees, blocking SVG/MathML mXSS and DOM clobbering). URLs strip ASCII control characters, reject `/\` pseudo-relative paths, and validate per element+attribute sink; inline CSS properties enforce strict single-value grammar and numeric bounds.
+- **Server-Side Validation**: Always re-sanitize HTML/JSON on the server before persistence, re-authorize `@mention` target IDs, and never persist temporary `blob:` fallback URLs. See [`SECURITY.md`](./SECURITY.md).
+- **Accessibility**: Built on `reka-ui` headless primitives with a 5-state focus/selection restoration machine, `aria-modal="true"` dialogs with localized close labels, 2D keyboard roving Emoji grid, and zero `eslint-plugin-vuejs-accessibility` warnings in CI.
 
 ## License
 
-[MIT](./LICENSE).
-
-Yaniv Editor is a derivative work of
-[benngaihk/Tiptap-UI-Kit](https://github.com/benngaihk/Tiptap-UI-Kit), which was released under
-the MIT License. Both copyright notices are retained as the license requires — see
-[`NOTICE`](./NOTICE).
+[MIT](./LICENSE). Retains copyright notices for upstream [benngaihk/Tiptap-UI-Kit](https://github.com/benngaihk/Tiptap-UI-Kit) (MIT) and icon geometry derived from Lucide (ISC) / Feather (MIT) in [`NOTICE`](./NOTICE).

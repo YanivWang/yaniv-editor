@@ -2,7 +2,13 @@ export interface DemoEntry {
   id: string;
   title: string;
   description: string;
-  routeName: "full-editor" | "inline-editor" | "inline-compose" | "multi-instance";
+  routeName:
+    | "full-editor"
+    | "inline-editor"
+    | "inline-compose"
+    | "multi-instance"
+    | "ecommerce-detail"
+    | "forum-comments";
   tags: string[];
   highlights: string[];
 }
@@ -57,6 +63,32 @@ export const DEMO_ENTRIES: DemoEntry[] = [
       "A 中文 + 亮色 Custom，B English + 暗色 Custom",
       "实时探测 data-color-mode 与 --ye-primary",
       "架构验收：scoped locale + useEditorAppearance 实例 Map",
+    ],
+  },
+  {
+    id: "ecommerce-detail",
+    title: "电商商品详情工作台",
+    description:
+      "左栏商家受控 YanivEditor 实时编辑商品图文、规格表、公式与折叠售后说明；右栏切换零内核 YanivContentView 与 toPortableHtml 跨端导出诊断。",
+    routeName: "ecommerce-detail",
+    tags: ["YanivEditor", "YanivContentView", "toPortableHtml"],
+    highlights: [
+      '受控 v-model:content（doc.eq 零光标跳变 + "" 清空）',
+      "零编辑器内核买家端商详静态视图（Shadcn 明暗同步）",
+      "web-portable / wechat-mp 便携 HTML 预览与 warnings 损失诊断",
+    ],
+  },
+  {
+    id: "forum-comments",
+    title: "开发者社区 120 评压测",
+    description:
+      "零内核主帖 + 120 条混合复杂块（代码块、KaTeX 公式、Toggle、Callout、Mention、脏输入清洗）静态评论压测，配合唯一 1 个按需分包 Inline 回帖框。",
+    routeName: "forum-comments",
+    tags: ["120 Comments", "YanivContentView", "YanivInlineEditor"],
+    highlights: [
+      "121 个零内核 .yaniv-prose 容器同页仅 1 个 ProseMirror 实例",
+      "Emoji 二维漫游 + @Mention 实例级隔离 + 500 字素簇守卫",
+      "发帖实时上屏、原生 <details> 折叠与边界安全清洗实证",
     ],
   },
 ];

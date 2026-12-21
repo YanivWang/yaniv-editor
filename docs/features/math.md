@@ -10,7 +10,7 @@
 <YanivEditor preset="basic" :features="{ math: true }" />
 ```
 
-宿主需自行引入 KaTeX 样式（peer dependency）：
+使用数学公式时按需安装可选依赖 `katex`（`pnpm add katex`），并在宿主入口引入 KaTeX 样式（未安装 `katex` 时不会阻塞宿主构建，静态展示会安全回退为可读源码文本）：
 
 ```ts
 import "katex/dist/katex.min.css";

@@ -205,7 +205,7 @@ function inlineTableWidthsAndStyles(tableEl: Element): void {
   if (colgroup) {
     for (const col of colgroup.children) {
       if (col.type !== "element" || col.tagName.toLowerCase() !== "col") continue;
-      const span = Math.max(1, Number(col.properties?.span ?? 1) || 1);
+      const span = Math.min(100, Math.max(1, Number(col.properties?.span ?? 1) || 1));
       const w = parseWidthFromColElement(col);
       for (let i = 0; i < span; i += 1) {
         colWidths.push(w);
@@ -240,8 +240,8 @@ function inlineTableWidthsAndStyles(tableEl: Element): void {
         colCursor += 1;
       }
 
-      const colSpan = Math.max(1, Number(child.properties?.colSpan ?? 1) || 1);
-      const rowSpan = Math.max(1, Number(child.properties?.rowSpan ?? 1) || 1);
+      const colSpan = Math.min(100, Math.max(1, Number(child.properties?.colSpan ?? 1) || 1));
+      const rowSpan = Math.min(1000, Math.max(1, Number(child.properties?.rowSpan ?? 1) || 1));
 
       cellGridPlacement.set(child, { colStart: colCursor, colSpan });
 
@@ -307,7 +307,7 @@ function inlineTableWidthsAndStyles(tableEl: Element): void {
     let colIdx = 0;
     for (const col of colgroup.children) {
       if (col.type !== "element" || col.tagName.toLowerCase() !== "col") continue;
-      const span = Math.max(1, Number(col.properties?.span ?? 1) || 1);
+      const span = Math.min(100, Math.max(1, Number(col.properties?.span ?? 1) || 1));
       if (span === 1 && colWidths[colIdx]) {
         col.properties = {
           ...(col.properties ?? {}),

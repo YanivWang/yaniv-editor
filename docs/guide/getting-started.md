@@ -2,44 +2,51 @@
 
 ## 安装
 
-需要 peer 依赖（`vue`、`@tiptap/*`、`ant-design-vue` 等，完整列表见 `package.json` → `peerDependencies`）。
+安装主包及 5 个核心必需 peer 依赖（`vue` `^3.5.0` 与 4 个 Tiptap 单实例核心包；内置叶子扩展与无头原语已随库 `dependencies` 自动管理，**无需安装 `ant-design-vue`**）：
 
 ```bash
-pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm ant-design-vue
+pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
 ```
 
-安装 peer 依赖后即可使用，**无需**在宿主应用中执行 `app.use(Antd)` 或额外全局注册 Ant Design Vue 组件（库内部通过 `src/shared/antd.ts` 按需局部注册）。
+可选功能 peer 依赖（仅在使用对应特性时按需安装，不安装也不会影响宿主 Vite 构建）：
 
-## Full Editor
+- **数学公式（KaTeX）**：`pnpm add katex`（并在宿主入口引入 `import "katex/dist/katex.min.css"`）
+- **Word `.docx` 导入**：`pnpm add mammoth`
+- **Word `.docx` 导出**：`pnpm add docx file-saver`
+
+## Full Editor（完整编辑器）
 
 ```vue
 <script setup lang="ts">
+import { ref } from "vue";
 import { YanivEditor } from "@yanivjs/yaniv-editor";
 import "@yanivjs/yaniv-editor/style.css";
+import type { JSONContent } from "@tiptap/core";
+
+const doc = ref<JSONContent | undefined>();
 </script>
 
 <template>
-  <YanivEditor mode="edit" preset="basic" appearance="default" color-mode="light" />
+  <YanivEditor
+    v-model:content="doc"
+    mode="edit"
+    preset="basic"
+    appearance="default"
+    color-mode="light"
+  />
 </template>
 ```
 
 页面需要表格、视频、公式、Office 粘贴、大纲、查找替换、格式刷时，使用 `preset="full"`（不含斜杠命令和拖拽手柄，块编辑请用 `preset="notion"`）。
 
-需要块编辑工作流时使用 `preset="notion"`。
-
-`basic` 和 `full` 需显式开启 AI：
+`basic` 和 `full` 需显式开启 AI；`notion` 默认开启 AI，传入 `:ai-config` 即可调用模型网关：
 
 ```vue
 <YanivEditor preset="full" :features="{ ai: true }" :ai-config="aiConfig" />
-```
-
-`notion` 默认开启 AI，传入 `:ai-config` 即可调用 provider：
-
-```vue
 <YanivEditor preset="notion" :ai-config="aiConfig" />
 ```
 
-## Inline Editor
+## Inline Editor（行内与评论编辑器）
 
 ```vue
 <script setup lang="ts">
@@ -51,17 +58,43 @@ const html = ref("<p>Hello Yaniv</p>");
 </script>
 
 <template>
-  <YanivInlineEditor v-model:content="html" mode="edit" />
+  <YanivInlineEditor
+    v-model:content="html"
+    mode="edit"
+    :max-length="500"
+    :toolbar="{
+      undoRedo: true,
+      textFormat: true,
+      emoji: true,
+      mention: true,
+      image: true,
+      link: true,
+    }"
+  />
 </template>
 ```
 
+## Static ContentView（零编辑器内核展示层）
+
+前台文章详情页、SSR 页面或上百条评论流展示时，使用零编辑器内核的 `@yanivjs/yaniv-editor/content`：
+
+```vue
+<script setup lang="ts">
+import { YanivContentView } from "@yanivjs/yaniv-editor/content";
+import "@yanivjs/yaniv-editor/content.css";
+</script>
+
+<template>
+  <YanivContentView :content="savedHtml" appearance="shadcn" color-mode="auto" />
+</template>
+```
+
+详见 [零内核展示与便携导出](./static-content.md)。
+
 ::: warning 样式入口必须与组件入口配对
-`style.css` 供 `YanivEditor`（Full），`inline.css` 供 `YanivInlineEditor`（Inline）。
+`style.css` 供 `YanivEditor`（Full），`inline.css` 供 `YanivInlineEditor`（Inline），`content.css` 供 `YanivContentView`（Static）。
 
-自 v0.1.4 之后，`inline.css` **不再包含 Full Editor 的全量样式**（此前它把 `style.css` 整体拼了进去，
-产物 139KB 反而大于 full 的 115KB，与 Inline「评论 / 表单轻量场景」的定位冲突；现已降至 56KB，gzip 后约 9KB）。
-
-若你在同一页面同时用两种形态，两个样式文件都要引；若只引了 `inline.css` 却渲染 Full Editor，请改引 `style.css`。
+三份样式表的根选择器作用域彼此严格正交隔离：若同一页面同时渲染行内评论框与静态评论列表（如 `inline.css` + `content.css`），按任意顺序同时引入对应的样式文件即可，不会互相污染排版样式。
 :::
 
 ## AI 子包

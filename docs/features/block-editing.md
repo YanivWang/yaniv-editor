@@ -44,8 +44,7 @@ Notion 风格块编辑由 `slashCommand` 和 `dragHandle` 能力驱动，**`noti
 
 ### 提及候选数据
 
-`@` 菜单与块菜单「页面链接」的候选项来自 `mentionItems` prop；未传时用内置占位数据
-（首页 / 文档 / 路线图 / 我）。见 [集成 Props](../guide/integration-props.md)。
+`@` 菜单与块菜单「页面链接」的候选项来自 `mentionItems` prop；未传或传空数组 `[]` 时统一展示本地化「无匹配结果」（不注入任何内置假人占位数据）。见 [集成 Props](../guide/integration-props.md)。
 
 ## 拖拽手柄
 

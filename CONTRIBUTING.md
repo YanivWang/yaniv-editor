@@ -7,7 +7,7 @@
 | Node | `>=22.12.0`（见 `.nvmrc`） |
 | pnpm | `>=11.0.0`                 |
 
-仓库通过 `preinstall` 钩子强制使用 pnpm，请勿使用 npm / yarn。
+仓库通过 `package.json` 的 `packageManager` 与 `engines` 统一使用 pnpm（`>=11.0.0`），请勿使用 npm / yarn（注：为避免阻塞下游 npm/yarn 消费者与 pnpm 11 构建脚本策略，已发布包不携带 `preinstall` 钩子）。
 
 ```bash
 pnpm install
@@ -206,19 +206,15 @@ docs: 补充 z-index 说明
     需要覆盖 `setEditable`（唯一不发事务却 emit `update` 的路径）时，
     用另一个 handler 单独订 `update`。护栏 `composables/editorListenerScope.test.ts` 会挡。
 
-29. **批量上传的弹窗要等整批结束才关。** antd 的 `<a-upload-dragger multiple>`
-    对每个文件各调一次 `customRequest` 且**并发**发起（实测），
-    「成功就关弹窗」会在第一个文件完成时关掉，后面的仍在后台上传并继续往文档插内容。
-    用 `useBatchUploadGate`：整批结束且至少一个成功才关，全批失败时保持打开让用户看到错误。
+29. **批量上传要等整批结束并保持用户选图顺序。**（历史背景：v0.3 及之前曾使用 antd `<a-upload-dragger multiple>` 并发触发 `customRequest`；v0.4.0 起已清退 antd，统一收口至 `executeImageBatchUploadWorkflow` 批量有序上传管线与 `useBatchUploadGate`）：整批结束且至少一个成功才关闭上传弹窗，全批失败时保持打开让用户看到错误。
 
 30. **`chain` / `first` 的候选项要用注入的 `commands`，不要写 `editor.commands.x()`。**
     后者会各自立即 dispatch，让外层那个基于旧 state 的 tr 抛
     `RangeError: Applying a mismatched transaction`（不变量 39）。异常不冒泡、文档也看不出，
     只会变成未捕获错误——所以这类改动要用 `window` 的 `error` 事件来验证，光看结果不够。
 
-31. **判断 antd 组件上的样式是否为死声明，必须起 dev server 看运行时 CSSOM。**
-    antd v5 是 CSS-in-JS，规则不在 `dist/style.css` 里，只读本仓库 CSS 一定算错特异性
-    （不变量 40）。⚠️ 两个探针坑：同一个同步 JS 块里注入 `<style>` 后**立刻**
+31. **判断浮层/原语组件上的样式是否为死声明，必须起 dev server 或 Playwright 看运行时 CSSOM。**
+    （历史背景：v0.3 曾因 antd CSS-in-JS 算错特异性，v0.4.0 已 100% 迁移至无头 `reka-ui` 原语与纯静态 CSS，但真实浏览器 `getComputedStyle` 校验原则依然适用，见不变量 40）。⚠️ 两个探针坑：同一个同步 JS 块里注入 `<style>` 后**立刻**
     `getComputedStyle` 读到的是上一拍的旧值，必须 `await` 一次 `setTimeout` 再读；
     而预览面板隐藏时 `requestAnimationFrame` **不触发**，用它等会直接超时。
 
@@ -247,7 +243,7 @@ docs: 补充 z-index 说明
     而不是只测「从空编辑器开始操作」。
 
 36. **区分「受控内容」与「初始内容」，但判据要用「源变没变」而不是「第几次」。**
-    `useControlledContent` 的 `controlledSource = content ?? initialContent`：inline 的
+    （v0.4.0 更新：`useControlledContent` 已将受控 `content` 与非受控 `initialContent` 严格分离——`content !== undefined` 为权威受控模式，`content === undefined` 才走非受控 `initialContent`；下方保留 v0.3 历史复盘背景）旧版 `controlledSource = content ?? initialContent`：inline 的
     `content` 是真受控（v-model，宿主是权威，session 重建后重新应用是对的），
     而 full 的 `initialContent` 是一次性初始值——它 emit `update` 让宿主自己存。
     让它掉进受控源的位置，就会在每次 `sessionReady` 翻转时重灌一遍，
@@ -308,11 +304,9 @@ docs: 补充 z-index 说明
     （`expectHasVideo`），让「素材根本不对」当场暴露。
 
 44. **jsdom 里有些事实观察不到，说清楚比硬测强。**
-    已知的三处：antd 关闭弹窗依赖 CSS 过渡结束事件（jsdom 不触发，
-    `.ant-modal-wrap` 的 class 与 style 一个字都不变）；tiptap 的 `focus()`
-    走 `requestAnimationFrame` 且 jsdom 没有真实焦点管理；嵌套 dropdown 的
-    overlay 停在测量阶段不渲染内容。碰到这类情况**在测试里写明为什么没测**，
-    并把验收交给 e2e 或组件自己的插槽契约——留一条恒真的断言比没有更糟。
+    已知的典型场景：CSS 过渡/动画结束事件在 jsdom 中不自动触发；tiptap 的 `focus()`
+    走 `requestAnimationFrame` 且 jsdom 没有真实浏览器布局与焦点栈管理；浮层几何定位在 jsdom 中无真实盒模型尺寸。碰到这类情况**在测试里写明为什么没测**，
+    并把验收交给 Playwright E2E 或组件自己的契约单测——留一条恒真的断言比没有更糟。
 
 45. **挂起的 jsdom 观察要么去真实浏览器结案，要么别留着。**
     第 16 棒留下「替换后选区没落到命中上（jsdom）」这条观察，第 17 棒在 Playwright

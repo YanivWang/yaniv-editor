@@ -2,6 +2,13 @@
 
 Word 工具属于 **full preset 顶栏**，与 `appearance="word"` 视觉皮肤独立。
 
+按需安装可选依赖（未安装不会阻塞宿主构建，点击对应按钮时会通过实例级浮层给出清晰提示而不会导致编辑器进入错误态）：
+
+```bash
+pnpm add mammoth          # 使用 .docx 导入时安装
+pnpm add docx file-saver  # 使用 .docx 导出时安装
+```
+
 ```vue
 <YanivEditor preset="full" />
 <YanivEditor preset="full" appearance="word" />

@@ -54,20 +54,24 @@
 运行 `pnpm dev` 后访问 [http://localhost:9527](http://localhost:9527)：
 
 - `/full-editor` — preset / appearance / features 切换
-- `/inline-editor` — Inline toolbar 开关
+- `/inline-editor` — Inline toolbar 开关与评论能力
 - `/inline-compose` — 自定义 toolbar 插槽
 - `/multi-instance` — 多实例 locale / appearance 隔离
+- `/ecommerce-detail` — 电商商详双栏实时编辑 + 零内核 `<YanivContentView>` 与 `toPortableHtml` 便携导出诊断
+- `/forum-comments` — 开发者社区主帖 + 120 条复杂富文本静态评论压测 + 单一按需分包回帖框
 
 ## preset 同时决定打包体积
 
 `preset` / `features` 关闭的能力**不会进入你的产物**：`basic` 默认关闭的能力在 capability registry 中
 全部走动态 `import()`，对应的工具栏组件也是 `defineAsyncComponent`。
 
-| 入口         | gzip 后 |
-| ------------ | ------- |
-| 主 chunk     | ~44 KB  |
-| `style.css`  | ~18 KB  |
-| `inline.css` | ~9 KB   |
+| 入口             | gzip 后                      |
+| ---------------- | ---------------------------- |
+| 主 chunk         | ~36.5 KB（预算上限 ≤ 46 KB） |
+| `content.esm.js` | ~87 KB（零编辑器内核同构包） |
+| `style.css`      | ~18.7 KB                     |
+| `inline.css`     | ~10.3 KB                     |
+| `content.css`    | ~5.3 KB                      |
 
 table / video / math / outline / 查找替换 / 格式刷 / Office 粘贴 / AI / Notion 块 / 拖拽手柄 /
 斜杠命令各自是独立 chunk，只有对应 gate 打开时才加载。

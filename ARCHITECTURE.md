@@ -1253,17 +1253,27 @@ src/core/
 src/capabilities/
   registry.ts
   buildExtensions.ts
+  resolveEnabledCapabilities.ts
+  extraExtensionsGuard.ts
   transactionGuard.ts
   applyGatesToToolbarConfig.ts
   resolveShowInlineToolbar.ts
   types.ts
+src/components/primitives/
+  useResolvedPortalTarget.ts  双模安全 Portal 挂载目标（守卫 isConnected，禁回退 body）
+  useEditorFocusRestore.ts    五态焦点与选区恢复状态机
+  YeDialog.vue / YeAlertDialog.vue / YePopover.vue / YeDropdownMenu.vue / YeSelect.vue / YeTooltip.vue ...
+src/content/
+  YanivContentView.vue        同构零编辑器内核静态展示组件
+  sanitize.ts / transformStaticHast.ts / enhanceHast.ts / toPortableHtml.ts
+  security/                   自包含 safeUrl 与 stylePolicy
 src/locales/
-  manager.ts         加载 + 全局兜底 t()（`localeGeneration` 为模块内部实现，不 export）
+  manager.ts         加载（含失败缓存自愈）+ 全局兜底 t()
 src/appearance/
-  useEditorAppearance.ts   (实例作用域，含 registerCustomAppearance)
-  applyAppearance.ts       (纯函数，无模块级单例)
+  useEditorAppearance.ts   (实例作用域，含 Shadcn 双色值模式与宿主明暗单源同步)
+  applyAppearance.ts       (纯函数，无模块级单例，支持旧内联 key 清理)
 src/shared/
-  antd.ts                  Ant Design Vue 的唯一入口（局部注册）
+  icons/                   65 枚单文件无状态函数式纯 SVG 图标
   gatedAsyncComponent.ts   门控组件的异步加载包装（失败时留诊断）
 ```
 
@@ -1894,8 +1904,7 @@ src/shared/
 | 功能 chrome | `src/styles/*.css`、工具组件 CSS、`overlay-portal.css` | 工具栏、菜单、拖拽手柄、浮层挂载容器等                                                                |
 | Appearance  | `src/appearance/styles/*.css`                          | 仅 token 与排版（margin / font-size / padding）                                                       |
 
-- 两个入口都以 `variables.css` 开头（token 必须最先）；`inline.css` 只引 Inline 用得到的子集与轻量主题 token（`inline-appearances.css` + `shadcn.css`），
-  不含 Full 专属的 document-layout / 拖拽手柄 / 大纲面板布局规则。
+- 三个 CSS 入口（`src/styles/index.css` → `dist/style.css`、`src/styles/inline.css` → `dist/inline.css`、`src/styles/prose-entry.css` → `dist/content.css`）均以各自作用域的 token 起点开头；`inline.css` 只引 Inline 用得到的子集与轻量主题 token（`inline-appearances.css` + `shadcn.css`），`prose-entry.css` 自包含覆盖 `.yaniv-prose` 静态排版与全部五种外观主题，三份 CSS 同页任意正/逆序加载零互相覆盖。
 - 唯一的排序硬约束：`content.css` 必须排在 `appearance/styles/*.css` 之前。
 - appearance 禁止对结构层已声明的选择器使用 `border` / `background` shorthand 重声明。
 - `block-hover.css` 打入 Full 包，选择器限定 `.appearance-notion`（Notion 块 hover 高亮）。

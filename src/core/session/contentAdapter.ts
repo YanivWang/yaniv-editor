@@ -179,6 +179,7 @@ export function parseStrictControlledContent(
   content: unknown,
   format: ContentFormat,
   schema: Schema,
+  options?: { preserveWhitespace?: boolean },
 ): { ok: true; doc: ProseMirrorNode } | { ok: false; diagnostic: ContentSyncDiagnostic } {
   if (format === "html") {
     if (typeof content !== "string") {
@@ -195,7 +196,10 @@ export function parseStrictControlledContent(
       return { ok: true, doc: emptyDocNode(schema) };
     }
     try {
-      const parsed = DOMParser.fromSchema(schema).parse(htmlToElement(content));
+      const parsed = DOMParser.fromSchema(schema).parse(
+        htmlToElement(content),
+        options?.preserveWhitespace ? { preserveWhitespace: true } : undefined,
+      );
       return { ok: true, doc: parsed };
     } catch (err) {
       return {

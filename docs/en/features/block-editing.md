@@ -44,8 +44,7 @@ The block menu is filtered by gates and schema (e.g., table item hidden when `ta
 
 ### Mention data
 
-Both the `@` menu and the block menu's "page link" item read the `mentionItems` prop; without it they
-fall back to built-in placeholder data. See [Integration Props](../guide/integration-props.md).
+Both the `@` menu and the block menu's "page link" item read the `mentionItems` prop; when omitted or empty (`[]`), they display a localized "No matching results" state (no built-in dummy data). See [Integration Props](../guide/integration-props.md).
 
 ## Drag Handle
 

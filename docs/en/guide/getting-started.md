@@ -2,40 +2,47 @@
 
 ## Install
 
-Peer dependencies are required (`vue`, `@tiptap/*`, `ant-design-vue`, etc.—see `package.json` → `peerDependencies`).
+Install the library along with its 5 required core peer dependencies (`vue` `^3.5.0` and the 4 singleton Tiptap core packages — built-in leaf extensions and headless primitives are managed in library `dependencies`, with **no `ant-design-vue` needed**):
 
 ```bash
-pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm ant-design-vue
+pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
 ```
 
-After installing peers, you can use the editor **without** `app.use(Antd)` or any extra global Ant Design Vue registration in the host app (components import antd locally via `src/shared/antd.ts`).
+On-demand optional peer dependencies (install only when your application uses them; omitting them will never break Vite builds):
+
+- **Math formulas (KaTeX)**: `pnpm add katex` (and import `"katex/dist/katex.min.css"` in your host app)
+- **Word `.docx` import**: `pnpm add mammoth`
+- **Word `.docx` export**: `pnpm add docx file-saver`
 
 ## Full Editor
 
 ```vue
 <script setup lang="ts">
+import { ref } from "vue";
 import { YanivEditor } from "@yanivjs/yaniv-editor";
 import "@yanivjs/yaniv-editor/style.css";
+import type { JSONContent } from "@tiptap/core";
+
+const doc = ref<JSONContent | undefined>();
 </script>
 
 <template>
-  <YanivEditor mode="edit" preset="basic" appearance="default" color-mode="light" />
+  <YanivEditor
+    v-model:content="doc"
+    mode="edit"
+    preset="basic"
+    appearance="default"
+    color-mode="light"
+  />
 </template>
 ```
 
-Use `preset="full"` when the page needs table, video, math, Office paste, outline, find/replace, and format painter (not slash command or drag handle — use `preset="notion"` for those).
+Use `preset="full"` when the page needs table, video, math, Office paste, outline, find/replace, and format painter (not slash command or drag handle — use `preset="notion"` for block editing).
 
-Use `preset="notion"` when the page needs a block editing workflow.
-
-For `basic` and `full`, enable AI explicitly:
+Enable AI explicitly for `basic` and `full`; `notion` enables AI by default:
 
 ```vue
 <YanivEditor preset="full" :features="{ ai: true }" :ai-config="aiConfig" />
-```
-
-For `notion`, AI is enabled by default; pass `:ai-config` for a working provider:
-
-```vue
 <YanivEditor preset="notion" :ai-config="aiConfig" />
 ```
 
@@ -51,19 +58,43 @@ const html = ref("<p>Hello Yaniv</p>");
 </script>
 
 <template>
-  <YanivInlineEditor v-model:content="html" mode="edit" />
+  <YanivInlineEditor
+    v-model:content="html"
+    mode="edit"
+    :max-length="500"
+    :toolbar="{
+      undoRedo: true,
+      textFormat: true,
+      emoji: true,
+      mention: true,
+      image: true,
+      link: true,
+    }"
+  />
 </template>
 ```
 
+## Static ContentView (Zero Editor Kernel)
+
+For read-only storefronts, SSR pages, or 100+ comment feeds, use `@yanivjs/yaniv-editor/content`:
+
+```vue
+<script setup lang="ts">
+import { YanivContentView } from "@yanivjs/yaniv-editor/content";
+import "@yanivjs/yaniv-editor/content.css";
+</script>
+
+<template>
+  <YanivContentView :content="savedHtml" appearance="shadcn" color-mode="auto" />
+</template>
+```
+
+See [Static View & Portable HTML](./static-content.md) for details.
+
 ::: warning Pair the stylesheet with the component entry
-`style.css` is for `YanivEditor` (Full); `inline.css` is for `YanivInlineEditor` (Inline).
+`style.css` is for `YanivEditor` (Full); `inline.css` is for `YanivInlineEditor` (Inline); `content.css` is for `YanivContentView` (Static).
 
-Since v0.1.4, `inline.css` **no longer bundles the full editor stylesheet**. It previously
-concatenated all of `style.css`, so the inline artifact (139KB) was larger than the full one
-(115KB) — at odds with the inline entry's lightweight comment/form use case. It is now 56KB (~9KB gzipped).
-
-If a page renders both shapes, import both files. If you imported only `inline.css` but render
-the Full Editor, switch to `style.css`.
+All three stylesheets use disjoint root scopes. When a page renders multiple shapes together (e.g. `inline.css` + `content.css` on a forum thread), import each matching stylesheet — they safely coexist in any load order.
 :::
 
 ## AI Subpackage

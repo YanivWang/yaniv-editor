@@ -16,7 +16,12 @@ import StarterKit from "@tiptap/starter-kit";
 import { FontSize } from "@/extensions/fontSize";
 import { createLinkExtension } from "@/extensions/linkExtension";
 import { MaxLengthGuard } from "@/extensions/maxLengthGuard";
-import { SafeFontFamily, SafeTextAlign } from "@/extensions/safeStyleExtensions";
+import {
+  SafeColor,
+  SafeFontFamily,
+  SafeHighlight,
+  SafeTextAlign,
+} from "@/extensions/safeStyleExtensions";
 import { YanivPlaceholder } from "@/extensions/yanivPlaceholder";
 import { resolveMessage } from "@/locales/resolveMessage";
 import { escapeHtml } from "@/utils/escapeHtml";
@@ -96,7 +101,6 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         { Superscript },
         { LineHeight },
         { ListShortcuts },
-        { SafeColor, SafeHighlight },
       ] = await Promise.all([
         import("@/extensions/codeBlockLowlight"),
         import("@tiptap/extension-character-count"),
@@ -104,7 +108,6 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         import("@tiptap/extension-superscript"),
         import("@/extensions/lineHeight"),
         import("@/extensions/listShortcuts"),
-        import("@/extensions/safeStyleExtensions"),
       ]);
       return [
         StarterKit.configure({

@@ -27,6 +27,16 @@ const routes: RouteRecordRaw[] = [
     component: () => import("./pages/MultiInstanceExample.vue"),
   },
   {
+    path: "/ecommerce-detail",
+    name: "ecommerce-detail",
+    component: () => import("./pages/EcommerceDetailExample.vue"),
+  },
+  {
+    path: "/forum-comments",
+    name: "forum-comments",
+    component: () => import("./pages/ForumTopicCommentsExample.vue"),
+  },
+  {
     path: "/:pathMatch(.*)*",
     redirect: { name: "home" },
   },

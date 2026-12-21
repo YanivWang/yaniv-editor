@@ -152,4 +152,4 @@ flowchart TB
 - [x] **阶段 1：UI 底座彻底无头化**（`reka-ui` 双模安全 Portal + 五态焦点状态机 + 65 枚单文件函数式 SVG 图标 + `appearance="shadcn"` 双色值模式与明暗单源同步 + `src/`、`examples/`、`package.json` 100% 清退 `ant-design-vue` / `@ant-design/icons-vue`；通过独立红队审查并全量复验全绿）
 - [x] **阶段 2：同构零内核静态展示层**（`@yanivjs/yaniv-editor/content` & `content.css` + Full/Inline/Static 三份 CSS 正逆序与独立加载共存零覆盖 + HAST 三阶段隔离流水线与有界缓存 + `<YanivContentView>` SSR/水合对称 + `toPortableHtml` 双目标导出诊断；通过独立红队审查并全量复验全绿）
 - [x] **阶段 3：Inline 评论扩展、历史根因治理与 Full 受控表单升级**（Registry `hosts`/`kind`/`ui-only` + `InlineChromePolicy` 五项显隐 + `emoji`/`image`/`mention`/`maxLength` + `Mention` 实例级键盘所有权与去假数据 + `PasteImage` 统一批量有序上传管线 + `areDocsSemanticallyEqual` 受控同步 + `lastGoodSnapshot` 两阶段提交与递归子扩展/原子节点守卫 + 安全 `editorProps` 动态 `ensureListeners` 与动态 `placeholder`；通过独立红队审查并全量复验全绿）
-- [ ] **阶段 4：两大企业实战样板、独立消费者 `.tgz`/SSR 验收与文档同步**（电商详情 & 论坛 120 条复杂块静态评论压测 Demo + 全套递归图与安全保真静态护栏正反变异自检 + 干净外部 `.tgz` Node 22 SSR/水合/ESM/CJS/严格 TS 验证 + 全量中英文文档同步）
+- [x] **阶段 4：两大企业实战样板、独立消费者 `.tgz`/SSR 验收与文档同步**（电商详情 & 论坛 120 条复杂块静态评论压测 Demo + 全套递归图与安全保真静态护栏正反变异自检 + 干净外部 `.tgz` Node 22 SSR/水合/ESM/CJS/严格 TS 验证 + 全量中英文文档同步；通过独立红队终审并全量复验全绿）

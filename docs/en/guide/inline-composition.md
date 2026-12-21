@@ -1,6 +1,6 @@
 # Inline Composition
 
-Inline Editor has no preset layer. The default toolbar is comment-like:
+Inline Editor has no preset layer. Its default toolbar targets compact comment and form inputs:
 
 ```ts
 {
@@ -10,54 +10,60 @@ Inline Editor has no preset layer. The default toolbar is comment-like:
 }
 ```
 
-For detailed control, pass `toolbar`.
+Pass `toolbar` for fine-grained control (including lazy-split `emoji`, `mention`, `image`, and `codeBlock`):
 
 ```vue
 <YanivInlineEditor
   v-model:content="html"
   mode="edit"
-  :toolbar="{ undoRedo: true, textFormat: true, link: true, list: true }"
+  :toolbar="{
+    undoRedo: true,
+    textFormat: true,
+    emoji: true,
+    mention: true,
+    image: true,
+    link: true,
+    list: true,
+  }"
 />
 ```
 
-The toolbar config is also the ability source for Inline Editor extension registration. For example, `toolbar.link !== true` means the link button is hidden and the link extension is not registered.
+`toolbar` drives extension registration directly (`toolbar.image !== true` skips loading/registering image extensions; `emoji` is `ui-only` and registers no empty extension).
 
-You can also build your own inline shell:
+For custom inline shells calling `buildExtensions("inline", ctx)` directly:
 
 ```ts
 import { ref } from "vue";
 import { buildExtensions, resolveInlineGates, CAPABILITIES } from "@yanivjs/yaniv-editor/inline";
 import { loadLocale } from "@yanivjs/yaniv-editor";
 
-const toolbar = { undoRedo: true, textFormat: true, link: true };
+const toolbar = { undoRedo: true, textFormat: true, link: true, mention: true, image: true };
 const gates = resolveInlineGates(toolbar, CAPABILITIES);
 
 const extensions = await buildExtensions("inline", {
   gates,
-  // Fully resolved locale message object (a static snapshot, not a Ref)
+  // Resolved locale message object (static snapshot, not a Ref)
   locale: await loadLocale("en-US"),
-  // Must be a Ref<boolean>: withTransactionGuard reads its .value
+  // Must be Readonly<Ref<boolean>>: read-only transaction guard reads .value
   isEditable: ref(true),
-  // Never invoked on the inline path, but required by the BuildExtensionsCtx type
   blockMenuHost,
-  upload: { image: () => undefined, video: () => undefined },
+  upload: { image: () => uploadToOss, video: () => undefined },
   galleryImages: () => [],
-  // Not consumed on the inline path (mention belongs to notionBlocks), but required by the type
-  mentionItems: () => undefined,
+  // Consumed dynamically by MentionExtension when mention gate is active
+  mentionItems: () => [{ id: "u-1", label: "Ada", type: "user" }],
   officePaste: { onPasteFromOfficeWithImages: () => undefined },
   outline: { scrollParent: () => null, bindScrollParent: () => {} },
   aiConfig: () => undefined,
-  // Inline only
-  inlinePlaceholder: "Write something…",
+  // Dynamic getters (rebuild-free updates)
+  placeholder: () => "Write something…",
+  maxLength: () => 500,
   extraExtensions: [],
 });
 ```
 
-See `src/capabilities/types.ts` for the full `BuildExtensionsCtx` shape. Key points:
+See `src/capabilities/types.ts` for the full `BuildExtensionsCtx` shape:
 
-- `locale` is the **resolved message object**, not a locale code and not a Ref;
-- `isEditable` must be a `Readonly<Ref<boolean>>` (the `interaction` tier transaction guard reads `.value`);
-- `blockMenuHost` comes from `provideBlockMenuHost()`; it is never triggered on the inline path but is required by the type;
-- `extraExtensions` is appended to the result only when `host === "inline"`.
-
-`buildExtensions` and `resolveInlineGates` are the single source of truth for Inline extension registration. Do not use the removed `buildInlineExtensions` or `resolveInlineExtensionGates` APIs.
+- `locale` is the **resolved message object**, not a locale code string;
+- `isEditable` must be a `Readonly<Ref<boolean>>` consumed by `ReadonlyTransactionGuard`;
+- `placeholder`, `maxLength`, `mentionItems`, `upload`, and `hostEditorProps` use dynamic getters so prop updates never rebuild the session;
+- `extraExtensions` accepts `AnyExtension` items or stable `{ key, revision?, create }` descriptors.

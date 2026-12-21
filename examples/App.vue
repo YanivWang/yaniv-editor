@@ -8,6 +8,8 @@
         <RouterLink :to="{ name: 'inline-editor' }">行内编辑器</RouterLink>
         <RouterLink :to="{ name: 'inline-compose' }">行内自行拼装</RouterLink>
         <RouterLink :to="{ name: 'multi-instance' }">多实例隔离</RouterLink>
+        <RouterLink :to="{ name: 'ecommerce-detail' }">电商商品详情</RouterLink>
+        <RouterLink :to="{ name: 'forum-comments' }">社区 120 评压测</RouterLink>
       </nav>
     </header>
     <RouterView />

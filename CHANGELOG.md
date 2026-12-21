@@ -2,6 +2,81 @@
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-21
+
+企业级无头架构重塑、同构零编辑器内核展示层、Inline 评论扩展与受控表单稳定性大版本升级。
+
+### BREAKING CHANGES
+
+1. **100% 移除 `ant-design-vue` 与 `@ant-design/icons-vue` 依赖（UI 底座彻底无头化）**
+   - 编辑器内部浮层、对话框、下拉菜单、选择器、颜色拾取器、提示框等全部基于标准上游 `reka-ui` 自研无头原语（`src/components/primitives/`）与 65 枚单文件函数式纯 SVG 图标（`src/shared/icons/`）重写。
+   - **迁移方式**：若宿主应用自身不使用 Ant Design Vue，可直接从宿主的依赖中移除为编辑器安装的 `ant-design-vue`；若宿主应用自身仍在使用 Ant Design Vue，保持原样即可，双方零样式与类名耦合。
+
+   ```bash
+   # 旧安装命令（v0.3.x）
+   pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm ant-design-vue
+
+   # 新安装命令（v0.4.0+，无需 ant-design-vue，也无需手装 20+ 个内置 @tiptap/extension-* 子包）
+   pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
+   ```
+
+2. **`vue` 最低 peer 版本由 `^3.4.0` 校正为 `^3.5.0`，三级依赖供给分层落地**
+   - 库源码已使用 Vue 3.5 原生 `useId()` 生成 SSR 同构无障碍 ID，正式要求 `vue ^3.5.0`。
+   - 内置叶子扩展（`@tiptap/extension-*`、`lowlight`、`linkifyjs`）与 `reka-ui` 迁入库的 `dependencies`（Rollup 构建仍保持 `external` 去重，运行时继续按 gate 动态分包）；仅 `vue` 与 4 个单实例核心包（`@tiptap/core`、`@tiptap/pm`、`@tiptap/vue-3`、`@tiptap/starter-kit`）为必需 `peerDependencies`；`katex`、`docx`、`mammoth`、`file-saver` 收敛为纯动态按需 `optional peer`（未安装时不会阻塞宿主 Vite 构建，触发对应命令时安全降级提示）。
+
+3. **`Mention` 移除未传/空数组时回退硬编码中文假人的行为**
+   - 此前未传 `mentionItems` 或传入 `[]` 时会回退展示“首页 / 文档 / 路线图 / 我”演示占位数据；现统一展示本地化“无匹配结果”，避免业务生产环境误现假数据。
+   - **迁移方式**：需要 `@` 提及候选项时，请显式传入 `:mention-items="[...]"`。
+
+4. **`PasteImage` 废除直塞 Base64 DataURL，统一收口至受控图片上传工作流**
+   - 剪贴板粘贴图片、拖拽图片、工具栏文件选择与斜杠命令插图现统一走同一条实例级批量有序上传管线（调用最新 `uploadImage` 回调，校验 MIME/文件大小上限、拒绝 `image/svg+xml`、绑定会话 `generation` 与位置映射）。未传 `uploadImage` 时统一回退为仅当前页面有效的 `blob:` 预览 URL 并弹出提示。
+
+5. **`editorProps` 类型收紧为安全子集 `SafeHostEditorProps`**
+   - `YanivEditor` 与 `YanivInlineEditor` 的 `editorProps` 均采用 `@tiptap/pm/view` 官方 `EditorProps` 安全子集类型（深合并保留核心布局类名，宿主事件钩子排在内置只读/上传守卫之后且动态读取免重建），不再接受宽泛的 `Record<string, unknown>`。
+
+6. **移除随包发布的 `package.json` `"preinstall": "npx only-allow pnpm"` 钩子**
+   - 消除下游 `npm` / `yarn` 消费者无法安装以及 `pnpm@11` 严格构建脚本隔离策略报错（`ERR_PNPM_IGNORED_BUILDS`）的隐患。
+
+### Added
+
+- **同构零编辑器内核静态展示子包 `@yanivjs/yaniv-editor/content` & `@yanivjs/yaniv-editor/content.css`**：
+  - 提供 `<YanivContentView>`、`sanitizeYanivHtml`、`renderYanivContentSync` / `renderYanivContentAsync`、`preloadContentEnhancers` 与带平台 profile（`"web-portable"` / `"wechat-mp"`）及 `warnings` 有损降级诊断的 `toPortableHtml`。
+  - 纯数据同构 HTML5 AST（HAST）三阶段隔离流水线：阶段 A 严格清洗 UGC 并剥离伪造 `.katex`/`.hljs-*` 子树 → 阶段 B 静态结构补齐（带 `.callout-block__body` 纵向多段容器的 Callout、原生语义 `<details><summary>` 零 JS 可折叠 Toggle、默认安全书签卡的 Embed、新旧 `span/div[data-type="math"]`、标题安全前缀锚点、只读 `taskList` 与 `.tableWrapper`）→ 阶段 C 受限隔离增强（KaTeX `trust: false` + 宏隔离与限额、`lowlight` 代码高亮、有界 LRU 缓存与 `generation` 并发取消）。
+  - 运行时 JS 模块图、`.d.ts`/`.d.cts` 声明闭包与 CSS 产物 100% 零 `@tiptap/*` / `prosemirror-*` / `reka-ui` 引用；完美支持 Node 22 / Nuxt SSR 无 `DOMParser` `renderToString` 与客户端零告警水合。
+  - 拆分编辑器交互样式与静态排版规则，确保 `style.css`（Full）、`inline.css`（Inline）、`content.css`（Static `.yaniv-prose`）三份样式表同页任意正/逆序加载时 `getComputedStyle` 零互相覆盖。
+- **`appearance="shadcn"` 宿主设计系统融合与双色值模式**：
+  - Full、Inline 与 `<YanivContentView>` 全面支持 `appearance="shadcn"`，默认 `shadcnColorFormat="css-color"` 适配 Tailwind v4 / 现代 Shadcn 完整色值（`oklch` / `hsl` / `hex`），可选 `shadcnColorFormat="hsl-channels"` 适配 Tailwind v3 裸通道变量。
+  - `useResolvedColorMode` 在 `colorMode="auto"` 下优先观测最近宿主主题作用域（`.dark` / `[data-color-mode]`）再回退系统 `matchMedia`，实现明暗单源同步。
+- **双宿主受控 `v-model:content` 语义短路同步与两阶段 Session 无损恢复**：
+  - `YanivEditor` 新增受控 `v-model:content`、实例级固定 `contentFormat`（`"json"` | `"html"`，默认 `"json"`）与按需惰性派发的 `@update-html`；显式区分 `content === undefined`（非受控）与 `content === ""`（受控清空为空段落）。
+  - 引入 `areDocsSemanticallyEqual`（基于 `doc.eq` 并豁免 `UniqueID`/`TableOfContents` 自动派生锚点及单行 HTML 尾随空格折叠差异）实现等价回传零事务短路（光标不跳变、Undo 历史不丢失），支持中文 IME 合成期缓冲与 `@content-error` 诊断事件。
+  - `useEditorSession` 重构为 `lastGoodSnapshot` 两阶段提交：任何扩展构建或内容适配异常均强制 `destroy()` 半成品候选实例、细分错误类别（`@session-error`），并在运行期关闭 gate 威胁既有无子原子节点（如 `image`/`mention`/`math`）时拦截静默蒸发；`extraExtensions` 支持 `{ key, revision?, create }` 稳定描述符并递归校验 `addExtensions()` 子树冲突与只读守卫。
+- **Inline 评论能力全套补齐与动态免重建 Props**：
+  - `InlineToolbarConfig` 新增按需异步分包的 `emoji`（WAI-ARIA 二维键盘网格漫游、多码点 ZWJ 原子插入与单步撤销，`ui-only` 零空扩展）、`image`（与 Full 共享受控上传与 `ImageToolbar`）、`mention`（实例级聚焦键盘所有权隔离，彻底解决同页多框全局按键串台）。
+  - Full 与 Inline 均新增基于 `Intl.Segmenter` 字素簇（grapheme）的零静默裁剪 `maxLength`（保留超长历史旧文档完整展示并允许删减或纯属性调整，仅拦截超限新增输入并触发 `@max-length-exceed`）、`getCharacterCount()` expose 方法与导出纯函数 `countGraphemes`，以及动态免 Session 重建的 `placeholder` 与 `editorProps`。
+- **两大企业实战样板**：
+  - `EcommerceDetailExample.vue`（左栏受控编辑器 + 右栏零内核 `<YanivContentView>` / `web-portable` / `wechat-mp` 便携 HTML 实时双栏预览与 `warnings` 损失诊断）；
+  - `ForumTopicCommentsExample.vue`（零内核技术主帖 + 唯一 1 个按需分包 `<YanivInlineEditor>` 回帖框 + 同页 120 条混合 8 类复杂块与红队脏样本的 `<YanivContentView>` 静态评论流压测）。
+
+### Fixed
+
+- 修复 `video.ts` 中 `addAttributes` 输出 `"data-align"` 而 `renderHTML` 误解构 `align` 导致视频对齐样式死代码的缺陷，并补齐 `style.width` / `style.height` 尺寸回读。
+- 修复 `locales/manager.ts` `loadLocale` 动态导入失败后缓存 rejected Promise 导致后续重试与 Session 永久卡死在 `idle` 的缺陷。
+- 修复 `applyAppearance.ts` 更新 `customAppearanceVars` 时删减旧 key 后内联 CSS 变量残留不清理的缺陷。
+- 修复 `MentionExtension.ts` 局部文本滑窗左边界误判行首（紧贴中文/英文词后的 `@` 误触发）及点击自有浮层菜单项时被 `blur` 提前关闭的问题。
+- 修复 `prosemirror-state` `new Plugin()` 静态摊平 `handleDOMEvents` 导致宿主动态补充新的 DOM 事件钩子时 `EditorView.ensureListeners` 未重新绑定的问题。
+
+### Security
+
+- 修复 `safeUrl.ts` 未提前剥离 ASCII 控制字符（如 `java\tscript:`）及放行 `/\evil.example` 伪相对路径的绕过风险，升级为按元素+属性 Sink 分级白名单校验（`a[href]`、`img[src]`、`video[src/poster]`、`iframe[src]` 独立判定；静态展示面严格拒绝 `blob:` 与 `data:image/svg+xml`）。
+- 为编辑器侧（`fontSize`、`lineHeight`、`TableCellWithBackground`、`Embed`、官方样式扩展与表格 `colwidth`）及静态展示层补齐严格的单属性 CSS 值文法与合理数值上限校验，封堵通过 JSON 属性或内联 `style` 注入多重 CSS 声明、`url(...)`、`position: fixed` 或超大遮挡尺寸的缺口。
+- 双模安全 Portal `useResolvedPortalTarget` 严格校验 `el.isConnected === true` 并配合模板正向门控，100% 杜绝首帧 `null` 时浮层逃逸挂载至 `document.body`。
+
+### Tests & CI
+
+- 新增并实测正反变异自检静态与真浏览器护栏：`noAntdDependency.test.ts`、`contentEntryZeroEditorKernel.test.ts`、`capabilityHostMatrix.test.ts`、`portalOwnership.test.ts`、`sessionSignatureDeterminism.test.ts`、`sanitizerAndDisplayFidelity.test.ts`（绑定版本化红队语料库与全内置节点写读黄金保真）、`e2e/css-coexistence.spec.ts` 与 `e2e/stage4-enterprise-demos.spec.ts`。
+- 升级 `scripts/check-dist-entries.mjs` 与 `.github/workflows/ci.yml`：覆盖全部 4 个 JS 双格式入口 + 3 个 CSS 入口的体积预算门禁，以及 `skipLibCheck: false` 下 `Node16` / `NodeNext` / `Bundler` 与零内核 `content-only` 真实隔离 `tsc` 消费校验。
+
 ## [0.3.2] — 2026-09-05
 
 补完 `0.3.1` 那半个修复。`0.3.1` 把「demo 模式恒开」修掉了，但**没给接入方留下能打开它的路**

@@ -71,6 +71,22 @@ describe("阶段 3 核心工程闭环：受控同步(B5)、两阶段恢复与子
     expect(editor.can().undo()).toBe(true);
     expect(updates).toEqual([]);
 
+    // 真实逐键打字场景回归：用户在段落末尾敲下尾随空格（产出 `<p>... </p>`）经受控 v-model:content 回传（含标签规范化 `<b>`）时，绝不被 HTML 尾随空白折叠吞掉空格！
+    editor.view.dispatch(editor.state.tr.insertText(" ", editor.state.doc.content.size - 1));
+    const htmlWithTrailingSpace = editor.getHTML();
+    expect(
+      htmlWithTrailingSpace.endsWith(" </p>") || htmlWithTrailingSpace.endsWith(" </strong></p>"),
+    ).toBe(true);
+    await wrapper.setProps({ content: htmlWithTrailingSpace });
+    await nextTick();
+    expect(editor.getHTML()).toBe(htmlWithTrailingSpace);
+
+    await wrapper.setProps({
+      content: htmlWithTrailingSpace.replace(/<strong>/g, "<b>").replace(/<\/strong>/g, "</b>"),
+    });
+    await nextTick();
+    expect(editor.getHTML()).toBe(htmlWithTrailingSpace);
+
     editor.off("transaction", countTx);
   });
 

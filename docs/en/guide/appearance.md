@@ -1,25 +1,51 @@
-# Appearance And Color
+# Appearance & Color
 
-Visual configuration is split into two props:
+`YanivEditor`, `YanivInlineEditor`, and `<YanivContentView>` share a unified appearance and color-mode model:
 
-- `appearance`: `default | word | notion | custom`.
-- `colorMode`: `light | dark | auto`.
+- `appearance`: `default | word | notion | shadcn | custom`
+- `colorMode`: `light | dark | auto`
+- `shadcnColorFormat`: `css-color | hsl-channels` (applies when `appearance="shadcn"`, defaults to `"css-color"`)
 
 ```vue
 <YanivEditor appearance="notion" color-mode="auto" />
+<YanivInlineEditor v-model:content="html" appearance="shadcn" color-mode="auto" />
+<YanivContentView :content="html" appearance="shadcn" color-mode="auto" />
 ```
 
-`appearance="notion"` is only visual. `preset="notion"` controls the block editing feature plan. They can be used independently or together:
+`appearance="notion"` is purely visual, while `preset="notion"` controls block-editing capabilities. Combine them freely:
 
 ```vue
 <YanivEditor preset="basic" appearance="notion" />
-<YanivEditor preset="notion" appearance="default" />
-<YanivEditor preset="notion" appearance="notion" />
+<YanivEditor preset="notion" appearance="shadcn" />
 ```
 
-## Custom Appearance
+## Shadcn Design System Integration (`appearance="shadcn"`)
 
-Use `appearance="custom"` with `customAppearanceVars` on the editor instance:
+`appearance="shadcn"` maps host Shadcn UI CSS variables (`--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--muted`, `--accent`, `--border`, `--ring`, etc.) onto instance-scoped `--ye-*` tokens, with complete built-in light/dark fallback palettes when host variables are absent:
+
+1. **Tailwind v4 / Modern Shadcn (`shadcnColorFormat="css-color"`, default)**: Consumes complete CSS colors (`oklch(...)`, `hsl(...)`, `#hex`) directly.
+2. **Tailwind v3 / Legacy Bare HSL Channels (`shadcnColorFormat="hsl-channels"`)**: Wraps bare channel tokens (`--background: 0 0% 100%`) in `hsl(var(--background))` within the instance scope.
+
+```vue
+<!-- Tailwind v4 / full CSS color values (default) -->
+<YanivEditor appearance="shadcn" color-mode="auto" />
+
+<!-- Tailwind v3 bare HSL channels -->
+<YanivEditor appearance="shadcn" shadcn-color-format="hsl-channels" color-mode="auto" />
+```
+
+## Single-Source Light/Dark Sync (`colorMode="auto"`)
+
+Under `colorMode="auto"`, `useResolvedColorMode` derives a single reactive `resolvedMode` for both the root element and overlay portal:
+
+1. Observes the nearest host theme scope (`.dark` / `.light` class or `data-color-mode` / `data-theme` attribute up to `<html>` / `<body>`) via `MutationObserver`;
+2. Falls back to `window.matchMedia("(prefers-color-scheme: dark)")` when no explicit host theme marker is present.
+
+Explicit `colorMode="light"` or `colorMode="dark"` always takes precedence.
+
+## Custom Appearance (`appearance="custom"`)
+
+Pass `customAppearanceVars` on the instance (removed keys are automatically cleaned up from inline styles without stale leftovers):
 
 ```vue
 <YanivEditor
@@ -31,7 +57,7 @@ Use `appearance="custom"` with `customAppearanceVars` on the editor instance:
 />
 ```
 
-Use `customAppearanceVars` for visual tokens (colors, spacing, etc.). For overlay z-index, use the `zIndexBase` prop—do not override `--ye-z-base` via `customAppearanceVars`. See [Z-Index & Overlays](./z-index.md).
+Use `customAppearanceVars` for visual tokens only. For overlay stacking, use the `zIndexBase` prop instead of overriding `--ye-z-base`. See [Z-Index & Overlays](./z-index.md).
 
 ## Utilities
 
@@ -43,21 +69,12 @@ import {
   resolveColorMode,
   useResolvedColorMode,
   watchSystemColorMode,
+  EDITOR_APPEARANCES,
 } from "@yanivjs/yaniv-editor";
 ```
 
-All built-in appearance CSS ships in `@yanivjs/yaniv-editor/style.css` in one go. `loadAppearance` / `preloadAppearances` keep their async signatures to preserve the API shape, but all they do is record the appearance in a `Set` as ready — there is no dynamic `import()`.
-
-::: tip Inline Editor has no appearance
-`appearance` / `customAppearanceVars` are `YanivEditor`-only props. Under the inline host, `EditorShell` always treats the appearance as `"default"`, and `inline.css` bundles no `appearance/styles/*.css`. `YanivInlineEditor` supports `colorMode` only.
-:::
+`EDITOR_APPEARANCES` lists the four stylesheet-backed appearances (`default`, `notion`, `word`, `shadcn`).
 
 ## CSS Architecture
 
-ProseMirror structure styles (paragraphs, lists, blockquote, inline code, tables, code blocks) live in `src/styles/content.css`, `table.css`, and `code-block.css`. Appearance files only change tokens and typography.
-
-Notion block hover highlight is in `src/styles/block-hover.css` and activates only when the root has `appearance-notion`.
-
-For contributor rules and file layout, see [Project Structure — CSS Layers](../contributing/project-structure.md#css-layers).
-
-Z-index token scope and overlay portal: [Z-Index & Overlays](./z-index.md).
+Content typography and editor-only interaction handles are cleanly separated so Full (`.yaniv-editor.document-layout .ProseMirror`), Inline (`.yaniv-inline-editor .ProseMirror`), and Static (`.yaniv-prose`) safely coexist on the same page. See [Project Structure — CSS Layers](../contributing/project-structure.md#css-layers).

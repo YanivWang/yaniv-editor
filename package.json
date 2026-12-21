@@ -68,7 +68,6 @@
     "README.zh-CN.md"
   ],
   "scripts": {
-    "preinstall": "npx only-allow pnpm",
     "prepare": "husky",
     "dev": "vite",
     "build": "vite build",

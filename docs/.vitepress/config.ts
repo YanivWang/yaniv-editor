@@ -21,6 +21,10 @@ const guideSidebar = (prefix: string, en: boolean) => [
       },
       { text: en ? "Inline Toolbar" : "Inline 工具栏", link: `${prefix}/guide/inline-toolbar` },
       { text: en ? "Appearance & Color" : "外观与颜色", link: `${prefix}/guide/appearance` },
+      {
+        text: en ? "Static View & Portable HTML" : "零内核展示与便携导出",
+        link: `${prefix}/guide/static-content`,
+      },
       { text: en ? "Preview Mode" : "预览模式", link: `${prefix}/guide/preview-mode` },
       { text: en ? "Internationalization" : "国际化", link: `${prefix}/guide/i18n` },
       { text: en ? "Integration Props" : "集成 Props", link: `${prefix}/guide/integration-props` },
@@ -65,6 +69,7 @@ const apiSidebar = (prefix: string, en: boolean) => [
     items: [
       { text: "YanivEditor", link: `${prefix}/api/yaniv-editor` },
       { text: "YanivInlineEditor", link: `${prefix}/api/yaniv-inline-editor` },
+      { text: "YanivContentView", link: `${prefix}/api/yaniv-content-view` },
       { text: en ? "FeatureConfig" : "功能配置", link: `${prefix}/api/features-config` },
       { text: en ? "AI Config" : "AI 配置", link: `${prefix}/api/ai-config` },
       { text: "Composables", link: `${prefix}/api/composables` },

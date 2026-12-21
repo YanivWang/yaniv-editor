@@ -54,9 +54,11 @@ Links, headings H1–H6, lists (ordered/unordered/task), blockquote, code blocks
 After running `pnpm dev`, visit [http://localhost:9527](http://localhost:9527):
 
 - `/full-editor` — preset / appearance / features switching
-- `/inline-editor` — Inline toolbar toggles
+- `/inline-editor` — Inline toolbar toggles & comment extensions
 - `/inline-compose` — custom toolbar slot
 - `/multi-instance` — multi-instance locale / appearance isolation
+- `/ecommerce-detail` — split-pane e-commerce authoring + zero-kernel `<YanivContentView>` & `toPortableHtml` diagnostics
+- `/forum-comments` — developer forum main post + 120 mixed rich-text static comments stress test + single inline composer
 
 ## Presets decide bundle size, not just runtime registration
 
@@ -64,11 +66,13 @@ Capabilities disabled by `preset` / `features` **never enter your bundle**. Ever
 `basic` preset turns off is loaded through a dynamic `import()` in the capability registry, and
 the matching toolbar components are `defineAsyncComponent`.
 
-| Entry        | gzipped |
-| ------------ | ------- |
-| main chunk   | ~44 KB  |
-| `style.css`  | ~18 KB  |
-| `inline.css` | ~9 KB   |
+| Entry            | gzipped                            |
+| ---------------- | ---------------------------------- |
+| main chunk       | ~36.5 KB (CI budget ≤ 46 KB)       |
+| `content.esm.js` | ~87 KB (zero-editor-kernel bundle) |
+| `style.css`      | ~18.7 KB                           |
+| `inline.css`     | ~10.3 KB                           |
+| `content.css`    | ~5.3 KB                            |
 
 table / video / math / outline / find-replace / format painter / Office paste / AI / Notion
 blocks / drag handle / slash command each land in their own chunk, fetched only when the gate

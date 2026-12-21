@@ -9,67 +9,62 @@ import "@yanivjs/yaniv-editor/inline.css";
 
 ## Props
 
-| Prop              | Type                          | Default                        | Description                              |
-| ----------------- | ----------------------------- | ------------------------------ | ---------------------------------------- |
-| `content`         | `string`                      | `"<p></p>"`                    | HTML content, supports `v-model:content` |
-| `mode`            | `"edit" \| "preview"`         | `"edit"`                       | Runtime state                            |
-| `colorMode`       | `"light" \| "dark" \| "auto"` | `"light"`                      | Color mode                               |
-| `toolbar`         | `InlineToolbarConfig`         | undo/redo + text format + link | Toolbar controls                         |
-| `placeholder`     | `string`                      | none                           | Empty paragraph hint                     |
-| `extraExtensions` | `AnyExtension[]`              | `[]`                           | Additional Tiptap extensions             |
-| `editorProps`     | `Record<string, unknown>`     | none                           | Tiptap editor props                      |
-| `locale`          | `string`                      | `"zh-CN"`                      | Locale code                              |
-| `zIndexBase`      | `number`                      | `1000`                         | Overlay z-index base; no session rebuild |
+| Prop                   | Type                                                      | Default                        | Description                                                     |
+| ---------------------- | --------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------- |
+| `content`              | `string`                                                  | `undefined`                    | HTML content, supports `v-model:content` (`""` clears document) |
+| `mode`                 | `"edit" \| "preview"`                                     | `"edit"`                       | Runtime state                                                   |
+| `appearance`           | `"default" \| "word" \| "notion" \| "shadcn" \| "custom"` | `"default"`                    | Visual appearance skin                                          |
+| `shadcnColorFormat`    | `"css-color" \| "hsl-channels"`                           | `"css-color"`                  | Host CSS variable format under `appearance="shadcn"`            |
+| `customAppearanceVars` | `Record<string, string>`                                  | —                              | Per-instance `--ye-*` visual variables                          |
+| `colorMode`            | `"light" \| "dark" \| "auto"`                             | `"light"`                      | Color mode                                                      |
+| `toolbar`              | `InlineToolbarConfig`                                     | undo/redo + text format + link | Toolbar & schema switches (incl. `emoji` / `mention` / `image`) |
+| `placeholder`          | `string`                                                  | —                              | Paragraph hint (`""` disables; updates **without** rebuild)     |
+| `maxLength`            | `number`                                                  | —                              | `Intl.Segmenter` grapheme limit (zero auto-trim; rebuild-free)  |
+| `showCharacterCount`   | `boolean`                                                 | auto on when `maxLength` set   | Show bottom grapheme counter badge                              |
+| `uploadImage`          | `(file: File) => Promise<string>`                         | `blob:` object URL fallback    | Unified image upload handler when `toolbar.image: true`         |
+| `maxImageSizeBytes`    | `number`                                                  | `10485760` (10 MB)             | Per-image upload byte limit                                     |
+| `mentionItems`         | `MentionItem[]`                                           | `undefined`                    | `@` mention items when `toolbar.mention: true`                  |
+| `extraExtensions`      | `ReadonlyArray<AnyExtension \| ExtraExtensionDescriptor>` | `[]`                           | Extra extensions or `{ key, revision?, create }` descriptors    |
+| `editorProps`          | `SafeHostEditorProps`                                     | —                              | Safe ProseMirror `EditorProps` subset (**rebuild-free**)        |
+| `locale`               | `string`                                                  | `"zh-CN"`                      | Locale code                                                     |
+| `zIndexBase`           | `number`                                                  | `1000`                         | Overlay z-index base; no session rebuild                        |
 
-Changing `placeholder` or `extraExtensions` updates `sessionKey` and triggers session rebuild (content is snapshotted first).
-
-See [Z-Index & Overlays](../guide/z-index.md) for overlay mounting and tokens.
+::: tip What triggers a session rebuild?
+Only changes to enabled `toolbar` capabilities, `locale`, or the stable signature of `extraExtensions` update `sessionKey` and run a two-phase `lastGoodSnapshot` rebuild. `placeholder`, `maxLength`, `editorProps`, `mentionItems`, `uploadImage`, `appearance`, `colorMode`, and `zIndexBase` all update dynamically with **zero session rebuilds**.
+:::
 
 ## Events
 
-| Event            | Payload  | Description                                              |
-| ---------------- | -------- | -------------------------------------------------------- |
-| `update:content` | `string` | Emitted on the editor's `update` with `editor.getHTML()` |
-
-`content` + `update:content` form `v-model:content`. Inline's content protocol is an **HTML string**; it does not accept `JSONContent`.
+| Event               | Payload                        | Description                                                             |
+| ------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| `update:content`    | `string`                       | Emits `editor.getHTML()` on updates (pairs with `v-model:content`)      |
+| `max-length-exceed` | `MaxLengthExceedPayload`       | Fired when net-growing user input exceeds `maxLength`                   |
+| `content-error`     | `ContentSyncDiagnostic`        | Fired when controlled `content` fails validation                        |
+| `session-error`     | `EditorSessionErrorDiagnostic` | Fired on extension conflict, incompatible atomic nodes, or init failure |
 
 ## Slots
 
 | Slot      | Scope                                                     | Description                                                              |
 | --------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `toolbar` | `{ editor: Editor \| null, config: InlineToolbarConfig }` | Replaces the built-in `InlineToolbar`; omitted, the built-in one renders |
+| `toolbar` | `{ editor: Editor \| null, config: InlineToolbarConfig }` | Replaces built-in `InlineToolbar`; renders built-in toolbar when omitted |
 
-```vue
-<YanivInlineEditor v-model:content="html">
-  <template #toolbar="{ editor, config }">
-    <InlineToolbar v-if="editor && config" :editor="editor" :config="config" />
-  </template>
-</YanivInlineEditor>
+The slot renders only when `chromePolicy.showInlineToolbar === true` (`mode="edit"` and at least one registered slug in `toolbar` is `true`, including `ui-only` `emoji`).
+
+## Expose
+
+```ts
+interface YanivInlineEditorExpose {
+  getEditor: () => Editor | null;
+  getJSON: () => JSONContent | null;
+  getHTML: () => string;
+  getText: () => string;
+  getCharacterCount: () => number;
+}
 ```
-
-The slot renders only when `chromePolicy.showInlineToolbar` is true — that is, `mode="edit"` **and** at least one registry-declared slug in `toolbar` is `true`.
-
-## Examples
-
-```vue
-<YanivInlineEditor v-model:content="html" mode="edit" />
-<YanivInlineEditor :content="html" mode="preview" color-mode="auto" />
-```
-
-Custom toolbar:
-
-```vue
-<YanivInlineEditor
-  v-model:content="html"
-  :toolbar="{ undoRedo: true, textFormat: true, link: true, list: true }"
-/>
-```
-
-In `mode="preview"`, the built-in toolbar and custom toolbar slot are not rendered. Content remains selectable, and links remain normal document links.
 
 ## Advanced Exports
 
-The inline entry also exports building blocks for custom inline shells:
+To keep the minimal `<YanivInlineEditor />` static import closure lean, `/inline` exports core toolbar building blocks and extension builders (heavy comment blocks like `emoji`, `image`, and `mention` are code-split lazily inside `InlineToolbar`):
 
 ```ts
 import {
@@ -85,4 +80,4 @@ import {
 } from "@yanivjs/yaniv-editor/inline";
 ```
 
-See [Inline Composition](../guide/inline-composition.md) for a full custom-shell example.
+See [Inline Composition](../guide/inline-composition.md) for details.

@@ -234,7 +234,7 @@ function ensureTableColgroup(tableEl: Element): void {
   if (existingColgroup) {
     for (const col of existingColgroup.children) {
       if (col.type !== "element" || col.tagName.toLowerCase() !== "col") continue;
-      const span = Math.max(1, Number(col.properties?.span ?? 1) || 1);
+      const span = Math.min(100, Math.max(1, Number(col.properties?.span ?? 1) || 1));
       const rawStyle = typeof col.properties?.style === "string" ? col.properties.style : "";
       const widthMatch = /(?:^|;\s*)width\s*:\s*(\d+(?:\.\d+)?)px/i.exec(rawStyle);
       const explicitW = widthMatch
@@ -274,8 +274,8 @@ function ensureTableColgroup(tableEl: Element): void {
         colCursor += 1;
       }
 
-      const colSpan = Math.max(1, Number(cell.properties?.colSpan ?? 1) || 1);
-      const rowSpan = Math.max(1, Number(cell.properties?.rowSpan ?? 1) || 1);
+      const colSpan = Math.min(100, Math.max(1, Number(cell.properties?.colSpan ?? 1) || 1));
+      const rowSpan = Math.min(1000, Math.max(1, Number(cell.properties?.rowSpan ?? 1) || 1));
       const rawColw = cell.properties?.colwidth ?? cell.properties?.dataColwidth;
       const normalized = rawColw !== undefined ? normalizeSafeColwidthAttribute(rawColw) : null;
       const parsedWidths = normalized ? normalized.split(",").map((n) => Number(n)) : [];

@@ -2,49 +2,33 @@
 
 Main source directories:
 
-- `src/core` — shared Vue components, session lifecycle, runtime orchestration
-- `src/core/runtime` — pure profile/chrome/session-key derivation and `useEditorRuntime`
-- `src/capabilities` — capability registry, extension builder, toolbar gate mapping
-- `src/configs` — public config types and Full/Inline defaults
-- `src/extensions` — Tiptap extension implementations
-- `src/components/editor` — reusable editor controls
-- `src/components/tools` — editor chrome and contextual tools
-- `src/appearance` — appearance and color utilities
-- `src/shared` — shared modules (e.g. local Ant Design Vue registration in `antd.ts`)
-- `src/styles` — explicit CSS entry points
-- `src/utils/zIndex.ts` — read `--ye-z-*` tokens from the `.yaniv-editor` root
-- `src/composables/useOverlayMount.ts` — `useOverlayMountTarget` / `useOverlayBubbleMenu` for overlay portal mounting
-- `src/composables/useOverlayFeedback.ts` / `src/core/overlayFeedback.ts` — Toast / Notice on overlay portal (no Ant Design static message/notification)
-
-Full Editor API decisions live in `src/core/editorTypes.ts`, `src/configs/editorPreset.ts`, and `src/core/runtime/resolveEditorProfile.ts`.
-
-Inline Editor toolbar decisions live in `src/configs/inlineToolbar.ts` and `src/configs/inlineTypes.ts`.
-
-Preset default abilities are defined only in `src/core/runtime/resolveEditorProfile.ts`. `editorPreset.ts` holds toolbar and layout defaults only.
+- `src/core` — public editor components (`YanivEditor` / `YanivInlineEditor`), two-phase `useEditorSession`, semantic `useControlledContent`, and `EditorShell`.
+- `src/core/runtime` — pure `resolveEditorProfile` / `resolveChromePolicy` / `computeSessionKey` derivation and `useEditorRuntime`.
+- `src/capabilities` — unified host capability registry (`hosts` / `kind: "ui-only"`), `buildExtensions`, `extraExtensionsGuard`, and read-only transaction guard.
+- `src/components/primitives` — headless `reka-ui`-based primitives (`useResolvedPortalTarget`, 5-state `useEditorFocusRestore`, `YeDialog`, `YePopover`, `YeDropdownMenu`, `YeSelect`, `YeTooltip`, etc.).
+- `src/components/editor` & `src/components/tools` — reusable editor controls (including code-split `emoji` / `image` / `mention`) and contextual toolbars.
+- `src/content` — **100% self-contained zero-editor-kernel** isomorphic static display subpackage (`<YanivContentView>`, 3-stage HAST sanitizer/enhancer, `toPortableHtml`, and standalone `security/`), built as `@yanivjs/yaniv-editor/content`.
+- `src/extensions` — Tiptap extensions (`MaxLengthGuard`, `YanivPlaceholder`, `MentionExtension`, `PasteImage`, etc.).
+- `src/appearance` — five appearances (`default` / `word` / `notion` / `shadcn` / `custom`) and single-source light/dark sync.
+- `src/shared/icons` — 65 single-file stateless functional SVG icons for clean tree-shaking.
+- `src/styles` — three explicit CSS build entries (`index.css` → `dist/style.css`, `inline.css` → `dist/inline.css`, `prose-entry.css` → `dist/content.css`).
+- `src/utils` — per-sink `safeUrl.ts`, single-property CSS `styleValuePolicy.ts`, ordered batch `imageUploadWorkflow.ts`, `graphemeCount.ts`, and `zIndex.ts`.
 
 Runtime architecture: [Architecture](./architecture.md). Full normative spec: root [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md).
 
-## CSS Layers
+## CSS Layers {#css-layers}
 
-Styles split into structure, functional chrome, and appearance. Do not duplicate structure rules in appearance files.
+Styles split into tokens, content typography, editor chrome, and appearances:
 
-| Layer             | Location                                                | Responsibility                                                   |
-| ----------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
-| Tokens            | `src/styles/variables.css`                              | `--ye-*` tokens; colors on `:root`, z-index on `.yaniv-editor`   |
-| Structure         | `src/styles/content.css`, `table.css`, `code-block.css` | ProseMirror borders, backgrounds, interaction semantics          |
-| Functional chrome | `src/styles/*.css`, `src/components/tools/**`           | Toolbar, menus, drag handle, outline, `overlay-portal.css`, etc. |
-| Appearance        | `src/appearance/styles/*.css`                           | Theme tokens and typography (margin, font-size, padding)         |
+| Layer             | Location                                                | Responsibility                                                                |
+| ----------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Tokens            | `src/styles/variables.css` / `prose-entry.css`          | `--ye-*` tokens; base literals on `:root`, derived aliases & z-index on roots |
+| Structure         | `src/styles/content.css`, `table.css`, `code-block.css` | Typography, Callout, Toggle, Embed, tables, and syntax highlighting           |
+| Functional chrome | `src/styles/*.css`, `src/components/tools/**`           | Toolbars, headless popovers/dialogs, drag handle, column resize, outline      |
+| Appearance        | `src/appearance/styles/*.css`                           | `default`, `word`, `notion`, and `shadcn` theme tokens & typography           |
 
-Import order is defined in `src/styles/index.css` (Full) and `src/styles/inline.css` (Inline). Both start with `variables.css` (tokens must come first) and then pull in the structural and chrome layers they need; `inline.css` only imports the subset Inline actually uses (no document layout, table, drag handle or outline styles).
+Three disjoint root scopes guarantee order-independent CSS coexistence (verified by `e2e/css-coexistence.spec.ts`):
 
-There is exactly one ordering constraint: **`content.css` must come before `appearance/styles/*.css`** — the appearance layer only adjusts tokens and typography and must not be overridden by the structural layer. Only `index.css` imports `appearance/styles/*.css` (at the end); `inline.css` contains **no appearance files at all** (Inline has no `appearance` prop), so the constraint does not apply there.
-
-Rules:
-
-- Appearance files may override `--ye-*` tokens and typography (**do not** override z-index via `customAppearanceVars`; use `zIndexBase` prop).
-- Do not redeclare `border` / `background` shorthands on selectors already owned by structure files.
-- `block-hover.css` ships with the Full bundle but only applies under `.appearance-notion` (Notion block hover highlight).
-- `appearance="custom"` has no theme file; override visual tokens on the editor root via `:custom-appearance-vars`.
-- Global overlays (bubble menus, BlockPicker, mention, AI popover, etc.) mount via `.yaniv-editor__overlay-portal` inside `EditorShell`. See [Z-Index & Overlays](../guide/z-index.md).
-
-Host usage: [Appearance and Color](../guide/appearance.md), [Integration Props](../guide/integration-props.md).
+- `src/styles/index.css` → `dist/style.css` for `YanivEditor` (`.yaniv-editor.document-layout .ProseMirror`);
+- `src/styles/inline.css` → `dist/inline.css` for `YanivInlineEditor` (`.yaniv-inline-editor .ProseMirror`);
+- `src/styles/prose-entry.css` → `dist/content.css` for `<YanivContentView>` (`.yaniv-prose`).

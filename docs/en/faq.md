@@ -1,9 +1,18 @@
 # FAQ
 
-## Full or Inline?
+## Full, Inline, or Static ContentView?
 
-- **Documents / long-form / rich capabilities** → `YanivEditor`
-- **Comments / forms / compact input** → `YanivInlineEditor`
+- **Documents / CMS / long-form authoring** → `YanivEditor` (`@yanivjs/yaniv-editor`)
+- **Comments / forum replies / compact form inputs** → `YanivInlineEditor` (`@yanivjs/yaniv-editor/inline`)
+- **Read-only storefronts / SSR pages / 100+ comment feeds** → `YanivContentView` (`@yanivjs/yaniv-editor/content`, **0 bytes of editor kernel**)
+
+## Do I need to install or globally register Ant Design Vue?
+
+**No.** Starting in `v0.4.0`, Yaniv Editor has **100% removed `ant-design-vue` and `@ant-design/icons-vue`**, building all UI primitives on headless `reka-ui` and tree-shakeable single-file SVG icons. It works seamlessly inside Shadcn Vue, Element Plus, Naive UI, Ant Design Vue, or plain Tailwind CSS apps with zero selector conflicts.
+
+## How do I inherit my host app's Shadcn / Tailwind theme?
+
+Pass `appearance="shadcn" color-mode="auto"` (defaults to `shadcnColorFormat="css-color"` for Tailwind v4; pass `shadcn-color-format="hsl-channels"` for Tailwind v3 bare HSL channels). See [Appearance & Color](./guide/appearance.md).
 
 ## How do I enable all Full Editor capabilities?
 
@@ -11,7 +20,7 @@
 <YanivEditor preset="full" />
 ```
 
-AI requires additional setup:
+Enable AI explicitly when needed:
 
 ```vue
 <YanivEditor preset="full" :features="{ ai: true }" :ai-config="aiConfig" />
@@ -26,53 +35,32 @@ AI requires additional setup:
 <YanivEditor preset="notion" appearance="notion" :ai-config="aiConfig" />
 ```
 
-## Read-only display?
+## How should I render read-only content?
 
-```vue
-<YanivEditor mode="preview" :initial-content="html" />
-```
+- Toggle in place between editing and previewing on the same mounted editor: `<YanivEditor mode="preview" :initial-content="html" />` ([Preview Mode](./guide/preview-mode.md)).
+- Pure read-only pages, SSR, or 100+ comment feeds: `<YanivContentView :content="html" />` ([Static View & Portable HTML](./guide/static-content.md)).
 
-Links are clickable and videos are playable. See [Preview Mode](./guide/preview-mode.md).
+## Why doesn't `basic` include table/video by default?
 
-## Do I need to globally register Ant Design Vue?
-
-No. After installing peer dependencies, the library registers Ant Design Vue components locally in each UI shell via `src/shared/antd.ts`—the host app does **not** need `app.use(Antd)`. This also applies to Nuxt projects using `@ant-design-vue/nuxt`.
-
-## Why doesn't basic have table/video?
-
-Since v0.1.0, basic defaults to **image** only. Restore previous behavior:
+Since v0.1.0, `basic` enables **image** only. Opt in to extra capabilities via `:features`:
 
 ```vue
 <YanivEditor preset="basic" :features="{ table: true, video: true }" />
 ```
 
-## What's the difference between appearance and preset notion?
+## Upload to my own OSS? Does clipboard image paste also call `uploadImage`?
 
-- `preset="notion"` — feature plan (slash command, drag handle, AI, etc.)
-- `appearance="notion"` — CSS skin only
-
-They can be combined independently. See [Appearance and Color](./guide/appearance.md).
-
-## Upload to my own OSS?
-
-Pass `uploadImage` / `uploadVideo`. See [Integration Props](./guide/integration-props.md).
+Yes. Pass `uploadImage` / `uploadVideo`. Since `v0.4.0`, file-picker selection, drag-and-drop, slash commands, and **clipboard image paste** all route through the same `uploadImage` workflow (never inserting raw Base64 DataURLs). See [Integration Props](./guide/integration-props.md).
 
 ## Multi-language?
 
-`:locale="zh-CN"` or `"en-US"`. See [Internationalization](./guide/i18n.md).
+`:locale="'zh-CN'"` or `'en-US'`. See [Internationalization](./guide/i18n.md).
 
 ## Host Modal covers editor overlays / how to configure z-index?
 
-Default `zIndexBase` is `1000`; overlays mount inside the editor overlay portal. For host global modals to fully cover the editor, use z-index above `zIndexBase + 100` (default **1100**), or lower the editor `zIndexBase`. See [Z-Index & Overlays](./guide/z-index.md).
+Default `zIndexBase` is `1000`; overlays mount inside the editor overlay portal. For host global modals to cover all editor overlays, use z-index above `zIndexBase + 100` (default **1100**), or lower `zIndexBase`. See [Z-Index & Overlays](./guide/z-index.md).
 
-## Custom Inline toolbar?
+## Where are the full feature matrix and architecture docs?
 
-See [Inline Toolbar](./guide/inline-toolbar.md) and [Inline Composition](./guide/inline-composition.md).
-
-## Where is the full feature list?
-
-[Feature Matrix](./features/feature-matrix.md)
-
-## Where to read architecture / contribute?
-
-[Architecture](./contributing/architecture.md) and root `ARCHITECTURE.md`.
+- [Feature Matrix](./features/feature-matrix.md)
+- [Architecture](./contributing/architecture.md) and root `ARCHITECTURE.md`

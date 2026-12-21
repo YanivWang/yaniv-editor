@@ -1,70 +1,60 @@
 # Architecture
 
-This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md). The full normative spec (pseudocode, acceptance checklist, migration history) lives in the repository root.
+This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md) (73 enforced architectural invariants). See the root document for full normative specifications.
 
 ## Layer Overview
 
 ```mermaid
 flowchart TB
-  subgraph shell [Shell — Vue Components]
+  subgraph shell ["Shell — Vue Components"]
     YanivEditor
+    YanivInlineEditor
     EditorShell
   end
-  subgraph runtime [Runtime — Pure Derivation]
-    Profile[resolveEditorProfile]
-    Chrome[resolveChromePolicy]
-    SessionKey[computeSessionKey]
+  subgraph runtime ["Runtime — Pure Derivation"]
+    Profile["resolveEditorProfile"]
+    Chrome["resolveChromePolicy"]
+    SessionKey["computeSessionKey"]
   end
-  subgraph session [Session — Tiptap Lifecycle]
+  subgraph session ["Session — Tiptap Lifecycle"]
     useEditorSession
+    useControlledContent
     ContentAdapter
   end
-  subgraph registry [Capability Registry]
+  subgraph registry ["Capability Registry"]
     CAPABILITIES
     buildExtensions
   end
+  subgraph staticContent ["Static Content — Zero-Kernel Subpackage"]
+    YanivContentView
+    HASTPipeline["3-Stage Isomorphic HAST Pipeline"]
+  end
   YanivEditor --> EditorShell
+  YanivInlineEditor --> EditorShell
   EditorShell --> Profile
   Profile --> useEditorSession
   CAPABILITIES --> buildExtensions
   buildExtensions --> useEditorSession
+  YanivContentView --> HASTPipeline
 ```
 
-| Layer        | Responsibility                                | Forbidden                            |
-| ------------ | --------------------------------------------- | ------------------------------------ |
-| **Shell**    | Layout, slots, expose, BlockMenuHost          | Direct initEditor, scattered watches |
-| **Runtime**  | props → profile / chromePolicy / gates        | Operating Tiptap instances           |
-| **Session**  | sessionKey rebuild, phase, controlled content | UI visibility logic                  |
-| **Registry** | Capability → extension + toolbar mapping      | Import NodeView from components      |
-
-## Configuration Model
-
-Four axes merge into `EditorRuntimeProfile`:
-
-- **Phase** — `mode: edit | preview`
-- **Preset** — `basic | full | notion` → default features + layout
-- **Appearance** — `appearance` + `colorMode`
-- **Overrides** — `features` (explicit true/false; undefined inherits preset)
-
-`mergeFeatures` is the single merge entry point.
+| Layer              | Responsibility                                               | Forbidden                                              |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------ |
+| **Shell**          | Layout, slots, expose, overlay portal, BlockMenuHost         | Direct `new Editor`, scattered watches, `body` mounts  |
+| **Runtime**        | props → profile / chromePolicy / gates / sessionKey          | Operating Tiptap instances, module-top DOM access      |
+| **Session**        | Two-phase `lastGoodSnapshot` rebuild, phase, controlled sync | UI visibility logic                                    |
+| **Registry**       | Unified `hosts`/`kind` capabilities → extensions + toolbars  | Importing NodeViews from `@/components`                |
+| **Static Content** | Isomorphic HAST sanitize/enrich/enhance & `toPortableHtml`   | Any `@tiptap/*`, `prosemirror-*`, or `reka-ui` imports |
 
 ## ChromePolicy {#chromepolicy}
 
-`resolveChromePolicy({ profile, layout, gates, uiFlags, host, showInlineToolbar })` determines chrome visibility (a single input object — see `ResolveChromePolicyInput` in `core/runtime/types.ts`). Shell **reads** policy only—no `mode === 'preview'` checks in templates. The return value is a host-discriminated union: `FullChromePolicy` / `InlineChromePolicy`.
+`resolveChromePolicy` returns a host-discriminated union: `FullChromePolicy` or `InlineChromePolicy` (explicitly governing `showInlineToolbar`, `showLinkBubble`, `showImageToolbar`, `showMentionMenu`, and `showCharacterCount`). Shell templates read `chromePolicy` exclusively without `mode === 'preview'` branches.
 
-In preview: `showEditChrome=false`; header/footer/block menu/context bars hidden; extension set unchanged.
+## Session, Deterministic `sessionKey` & Two-Phase Recovery
 
-Outline expanded state is held by `provideOutlinePanel` and is **not** in chromePolicy. Initial state comes from the `defaultOutlineExpanded` prop (default `false` since v0.1.1).
-
-## Session and sessionKey
-
-**Triggers rebuild**: extension gates, locale, inline toolbar signature, Inline `placeholder` / `extraExtensions`, schema-related options.
-
-**Does not trigger rebuild**: phase, appearance, colorMode, upload/gallery/aiConfig, `defaultOutlineExpanded`, `zIndexBase`, and other integration props.
-
-Rebuild flow: snapshot content → destroy → loading skeleton → async buildExtensions → `prepareEditorContent` (schema-adapt) → create Editor.
-
-When the schema narrows (e.g. `table` off), JSON snapshots may contain unknown nodes. `ContentAdapter.adaptJsonToSchema` lifts unknown-node children and strips unknown marks before `new Editor` / `setContent`, avoiding TipTap `Unknown node type`.
+- **Triggers rebuild**: Enabled capability IDs (`resolveEnabledCapabilities`), `locale`, and the stable JSON signature of `extraExtensions`.
+- **Rebuild-free dynamic props**: `mode`, `appearance`, `shadcnColorFormat`, `colorMode`, `placeholder`, `maxLength`, `editorProps`, `mentionItems`, `uploadImage`/`uploadVideo`, `galleryImages`, `aiConfig`, `defaultOutlineExpanded`, `zIndexBase`.
+- **Two-phase `lastGoodSnapshot` commit**: `lastGoodSnapshot` advances only after candidate `Editor` construction, content adaptation (including atomic-node incompatibility checks when narrowing gates), and initial phase transition all succeed under the active `generation`. Failed candidates are immediately `destroy()`ed and reported via `@session-error`.
 
 ## Phase Transition {#phase-transition}
 
@@ -73,69 +63,18 @@ Unified entry `requestPhaseTransition`:
 - edit → preview: **emit cleanup first**, then `setEditable(false)`
 - preview → edit: **`setEditable(true)` first**, then emit
 
-> `EditorShell`'s subscription only calls `blockMenuHost.hide()`. SearchReplace / FormatPainter do not reset through a phase subscription — each self-clears in its ProseMirror plugin's `view.update` when `view.editable` flips. Whoever owns the state owns the cleanup. See "ExtensionTier and Phase strategy" in the root `ARCHITECTURE.md`.
+`ContentAdapter` dispatches raw transactions tagged with `BYPASS_GUARD_META`, paired with `areDocsSemanticallyEqual` for zero-transaction `v-model:content` short-circuiting.
 
-`ContentAdapter` uses raw transactions + `BYPASS_GUARD_META`; do not use `commands.setContent`. Writes are schema-aware: HTML via DOMParser; JSON via `adaptJsonToSchema`.
+## Headless Primitives & Dual-Mode Safe Portal
 
-## Capability Registry
+- All UI primitives live under `src/components/primitives/` (built on standard `reka-ui` with zero `ant-design-vue` dependency);
+- `useResolvedPortalTarget` enforces `el.isConnected === true` targeting `.yaniv-editor__overlay-portal`, preventing first-frame escapes to `document.body`. See [Z-Index & Overlays](../guide/z-index.md).
 
-`src/capabilities/registry.ts` is the single source of truth. `buildExtensions(host, ctx)` serves both Full and Inline.
+## Static Guardrails & Verification
 
-Extension tiers:
+- `src/noAntdDependency.test.ts`, `src/content/contentEntryZeroEditorKernel.test.ts`
+- `src/capabilities/capabilityHostMatrix.test.ts`, `src/portalOwnership.test.ts`
+- `src/core/runtime/sessionSignatureDeterminism.test.ts`, `src/content/sanitizerAndDisplayFidelity.test.ts`
+- `e2e/css-coexistence.spec.ts`, `e2e/stage4-enterprise-demos.spec.ts`
 
-| Tier          | Examples          | Phase behavior                                                  |
-| ------------- | ----------------- | --------------------------------------------------------------- |
-| core          | StarterKit, Link  | always                                                          |
-| content       | Image, Table, AI  | still shown in preview                                          |
-| interaction   | DragHandle, Slash | editable guards                                                 |
-| auxiliary     | SearchReplace     | the extension self-clears via its plugin's `view.update`        |
-| chromeCoupled | Outline           | DOM late-binding (write and read both go through `ctx.outline`) |
-
-## Provide Tree
-
-Core context is mounted at **EditorShell root** (not unmounted in preview):
-
-- `provideEditorRuntime`
-- `provideYanivEditor`
-- `provideEditorRoot` / `provideOverlayPortal` (z-index tokens and overlay mounting)
-- `provideEditorLocale`
-- `provideBlockMenuHost`
-- `provideOutlinePanel`
-- `provideFindReplacePanel` (dialog open state; decoupled from the header button, which is why Ctrl/Cmd+F does not depend on the header)
-
-## Z-Index and Overlays
-
-- Z-index tokens are scoped to `.yaniv-editor` (`variables.css`); base `--ye-z-base` defaults to `1000`, set via `zIndexBase` prop on the root.
-- `EditorShell` renders `.yaniv-editor__overlay-portal` inside the root; bubble menus, BlockPicker, mention, AI popover, Ant Design overlays, custom Toast/Notice, etc. mount there—not on `document.body` (except drag preview / hidden file inputs). **Do not** use Ant Design static `message` / `notification`.
-- See [Z-Index & Overlays](../guide/z-index.md).
-
-## Architecture Invariants (Summary)
-
-1. DOM attributes are declarative bindings only (`data-phase`, `data-color-mode`)
-2. Only sessionKey triggers rebuild
-3. Chrome visibility reads chromePolicy only
-4. Each instance has independent locale / appearance
-5. Extensions must not call global `t()`—use `ctx.locale`
-6. AI config uses getters; do not capture static values at configure time
-7. Overlays mount to overlay portal; z-index reads from editor root—no `body` mount or global fallback
-
-See root `ARCHITECTURE.md` for all invariants.
-
-## Directory Structure
-
-```
-src/core/runtime/     profile, chrome, sessionKey
-src/core/session/     useEditorSession, ContentAdapter
-src/core/shell/       EditorShell, chrome subcomponents
-src/capabilities/     registry, buildExtensions
-src/extensions/       Tiptap extension implementations
-src/components/       toolbar and UI controls
-```
-
-See [Project Structure](./project-structure.md) for details.
-
-## Testing
-
-Runtime pure functions and session behavior have vitest coverage: `runtime.test.ts`, `contentAdapter.test.ts`, `useEditorSession.test.ts`.
-
-Run: `pnpm test`
+Run: `pnpm run verify && pnpm run build:check && pnpm run test:e2e`

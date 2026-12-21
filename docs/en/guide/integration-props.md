@@ -1,127 +1,92 @@
 # Integration Props
 
-Beyond preset / features, these props are for host integration and **typically do not trigger session rebuild** (read dynamically via getters).
+Beyond `preset` and `features`, these host-integration props are read dynamically via runtime getters and **do not trigger session rebuilds** when updated.
 
-## Upload
+## Unified Image & Video Upload
 
 ```vue
 <YanivEditor
-  :upload-image="async (file) => (await upload(file)).url"
-  :upload-video="async (file) => (await upload(file)).url"
+  :upload-image="async (file) => (await uploadToOss(file)).url"
+  :max-image-size-bytes="5 * 1024 * 1024"
+  :upload-video="async (file) => (await uploadToOss(file)).url"
 />
 ```
 
-When not provided, a local upload falls back to a **`blob:` object URL** produced by `URL.createObjectURL(file)`, plus an "upload handler not configured" notice.
-That URL is only valid for the current page session (it dies on reload), so it **must not be persisted** — production integrations have to pass the handlers.
+- **Single controlled image pipeline**: Starting in `v0.4.0`, file-picker uploads, drag-and-drop, slash-command image insertion, and **clipboard paste (`PasteImage`)** all route through the same ordered batch upload workflow (`executeImageBatchUploadWorkflow`). It validates image MIME types, blocks `image/svg+xml`, enforces `maxImageSizeBytes` (default 10 MB), binds session `generation`, and maps insertion positions across concurrent transactions.
+- **`blob:` preview fallback**: When `uploadImage` / `uploadVideo` are omitted, local files fall back to session-scoped `blob:` object URLs (revoked automatically on unmount) with a notice. Temporary `blob:` URLs expire on reload and **must never be persisted** (static `<YanivContentView>` also rejects `blob:` URLs by default).
 
-Pasting an image straight from the clipboard is a different path (the `PasteImage` extension) and inserts a `data:` URL; it does not go through the upload handlers.
+## `@` Mention Suggestions (`mentionItems`)
 
-## Gallery
-
-```vue
-<YanivEditor :gallery-images="images" />
-```
-
-See [Templates and Gallery](../features/templates-gallery.md).
-
-## Templates
-
-```vue
-<YanivEditor :custom-templates="templates" />
-```
-
-## `@` Mention Suggestions
-
-With the `slashCommand` capability on (the notion preset enables it), typing `@` in the document opens a
-suggestion menu. Without `mentionItems` it shows built-in placeholder data, so production integrations
-should pass real data:
+When `slashCommand` is enabled on Full Editor (default in `preset="notion"`) or `toolbar.mention: true` is enabled on Inline Editor, typing `@` opens an instance-scoped suggestion menu:
 
 ```vue
 <YanivEditor
   preset="notion"
   :mention-items="[
     { id: 'u-1', label: 'Ada', href: '/people/ada', type: 'user' },
-    { id: 'p-1', label: 'Release plan', href: '/pages/release', type: 'page' },
+    { id: 'p-1', label: 'Release Plan', href: '/pages/release', type: 'page' },
   ]"
 />
 ```
 
-The same prop feeds the block menu's "page link" item. Like uploads and the gallery, changing it does
-**not** trigger a session rebuild.
+- **No hardcoded dummy fallback**: Omitting `mentionItems` or passing `[]` renders a localized "No matching results" state rather than placeholder users.
+- **Per-instance keyboard ownership & server verification**: Arrow keys, `Enter`, and `Esc` are strictly owned by the currently focused editable instance; always re-verify target `id` permissions on your backend before sending notifications or persisting links.
 
-## AI Host Config
+## Controlled Content (`v-model:content` & `contentFormat`)
+
+### Full Editor
+
+- **Uncontrolled initial document**: Pass `:initial-content="initDoc"` + `@update="onJsonUpdate"`.
+- **Controlled two-way binding (`v-model:content`)**: Supports fixed per-instance `contentFormat="json"` (default) or `contentFormat="html"`:
 
 ```vue
-<YanivEditor
-  preset="full"
-  :features="{ ai: true }"
-  :ai-config="{
-    provider: 'openai',
-    apiKey: process.env.OPENAI_KEY,
-    model: 'gpt-4o-mini',
-    storageMode: 'memory',
-    showSettings: false,
-  }"
+<YanivEditor v-model:content="docJson" content-format="json" />
+<YanivEditor v-model:content="docHtml" content-format="html" />
+```
+
+- **Semantic `doc.eq` short-circuit**: Incoming content is parsed against the active schema and compared via `areDocsSemanticallyEqual`. Semantically identical round-trips return with **zero transactions, zero caret jumps, and intact Undo history**. Genuinely new external revisions apply with `EXTERNAL_CONTENT_META` (resetting stale Undo history) and buffer automatically during active CJK IME `composing`. Passing `""` deterministically clears the document to an empty paragraph.
+- **Lazy `@update-html`**: HTML serialization only runs when `@update-html` has an active listener or `contentFormat === "html"`.
+
+### Inline Editor
+
+`<YanivInlineEditor v-model:content="replyHtml" />` uses HTML strings with the same semantic `doc.eq` short-circuit, `""` clear semantics, and IME composition buffering.
+
+## Dynamic `placeholder` & Zero-Auto-Trim `maxLength`
+
+```vue
+<YanivInlineEditor
+  v-model:content="replyHtml"
+  :placeholder="dynamicPlaceholder"
+  :max-length="500"
+  @max-length-exceed="
+    ({ current, maxLength, attempted }) => console.warn(current, maxLength, attempted)
+  "
 />
 ```
 
-See [AI Config API](../api/ai-config.md).
+- **`placeholder`**: Paragraph placeholder text (`""` disables it); updates dynamically with **zero session rebuilds**.
+- **`maxLength`**: Counts visible user-perceived graphemes via `Intl.Segmenter` (multi-codepoint ZWJ emoji like `👨‍👩‍👧‍👦` count as `1`) with **zero silent auto-trimming** of legacy over-limit documents. Users can always view, delete, or format over-limit legacy text; only net-growing edits beyond `maxLength` are blocked with `@max-length-exceed`. Reuse `countGraphemes(text)` from the main entry for isomorphic validation.
 
-## Outline Initial State
+## Safe `editorProps` & Stable `extraExtensions`
 
-When the outline gate is on, the panel is **collapsed** by default. To open it initially:
+- **`editorProps: SafeHostEditorProps`**: Deep-merges core layout classes and delegates host DOM event handlers dynamically (rebuild-free) after built-in read-only and paste guards.
+- **`extraExtensions`**: Accepts `AnyExtension[]` or stable `{ key, revision?, create }` descriptors (preventing infinite rebuilds on new array references while rebuilding deterministically when `revision` changes). All custom extensions and recursive `addExtensions()` children are checked for duplicate names/PluginKeys and wrapped in the preview read-only guard.
 
-```vue
-<YanivEditor preset="full" :default-outline-expanded="true" />
-```
+## Gallery, Templates, AI, Outline & Z-Index
 
-This prop does not trigger session rebuild. See [Outline](../features/outline.md).
+- **Gallery & templates**: `:gallery-images="images"`, `:custom-templates="templates"` ([Templates & Gallery](../features/templates-gallery.md)).
+- **AI host config**: `:ai-config="{ provider: 'openai', storageMode: 'proxy', endpoint: '/api/ai' }"` ([AI Config API](../api/ai-config.md)).
+- **Outline initial state**: `:default-outline-expanded="true"` ([Outline](../features/outline.md)).
+- **Overlay stacking**: `:z-index-base="1500"` (default `1000`, scoped to `.yaniv-editor__overlay-portal`, never `document.body`; see [Z-Index & Overlays](./z-index.md)).
 
-## Z-Index
-
-Default overlay base is `1000`, configured via `zIndexBase` on **both** `YanivEditor` and `YanivInlineEditor` (written to `--ye-z-base` on `.yaniv-editor`). Raise it when the host page has high-stacking UI:
-
-```vue
-<YanivEditor :z-index-base="1500" />
-```
-
-Overlays mount inside the editor [overlay portal](./z-index.md) (`.yaniv-editor__overlay-portal`), not on `document.body`.
-
-See **[Z-Index and Overlay Mounting](./z-index.md)** for the full token table, host stacking guidance, and custom-shell requirements.
-
-## Controlled Content
-
-```vue
-<YanivEditor :initial-content="doc" @update="doc = $event" />
-```
-
-Full Editor content protocol is **JSON** (`JSONContent`). Inline uses **HTML** (`v-model:content`).
-
-Controlled write-back uses signature deduplication to avoid cursor jumps from emit feedback. In preview mode, `ContentAdapter` can still write via raw transactions; JSON is schema-adapted (unknown nodes/marks stripped) before write.
-
-## Expose
+## Expose Methods
 
 ```ts
 const editorRef = ref<InstanceType<typeof YanivEditor>>();
 
 editorRef.value?.getEditor(); // Tiptap Editor | null
-editorRef.value?.getJSON();
-editorRef.value?.getHTML();
-editorRef.value?.getText();
+editorRef.value?.getJSON(); // JSONContent | null
+editorRef.value?.getHTML(); // string
+editorRef.value?.getText(); // string
+editorRef.value?.getCharacterCount(); // number (grapheme count matching maxLength)
 ```
-
-## Advanced Runtime
-
-Custom shells can use:
-
-```ts
-import {
-  resolveEditorProfile,
-  buildExtensions,
-  CAPABILITIES,
-  ContentAdapter,
-  applyPhaseTransition,
-} from "@yanivjs/yaniv-editor";
-```
-
-See [Composables API](../api/composables.md) and [Architecture](../contributing/architecture.md).

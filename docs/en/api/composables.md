@@ -1,6 +1,6 @@
-# Composables
+# Composables & Runtime Exports
 
-Public composables and advanced runtime helpers are exported from the root package.
+Public composables and advanced runtime helpers are exported from the root package `@yanivjs/yaniv-editor`.
 
 ## Editor Context
 
@@ -9,8 +9,6 @@ import { provideYanivEditor, useYanivEditor } from "@yanivjs/yaniv-editor";
 ```
 
 Use these when custom tool components need access to the active editor instance.
-
-The editor root and overlay portal are provided internally by `EditorShell` through `provideEditorRoot` / `provideOverlayPortal`. **Those functions, along with `useEditorRoot` / `useOverlayPortal` / `getYeZIndex`, are not part of the package's public exports today** (they live only in `src/core/editorContext.ts` and `src/utils/zIndex.ts`), so building a shell entirely from scratch requires forking the repo; custom tool components layered on top of `YanivEditor` / `YanivInlineEditor` are unaffected. See [Z-Index & Overlays](../guide/z-index.md) for the conventions.
 
 ## Visual Context
 
@@ -32,9 +30,7 @@ import {
 } from "@yanivjs/yaniv-editor";
 ```
 
-`EDITOR_APPEARANCES` lists only the three appearances backed by a CSS file (`default` / `notion` / `word`); `custom` is not included.
-
-`YanivEditor` drives visual state with `appearance`, `colorMode`, and optional `customAppearanceVars`. Use `zIndexBase` for overlay stacking—do not override `--ye-z-base` via `customAppearanceVars`.
+`EDITOR_APPEARANCES` lists the four stylesheet-backed appearances (`default` / `notion` / `word` / `shadcn`); `custom` is not included. See [Appearance & Color](../guide/appearance.md).
 
 ## Bubble Menu Helpers
 
@@ -61,26 +57,27 @@ import {
 } from "@yanivjs/yaniv-editor";
 ```
 
-- `useOverlayMountTarget` / `useOverlayBubbleMenu` — Ant Design / BubbleMenu mount to overlay portal.
-- `useOverlayFeedback` — Toast / Notice (replaces Ant Design static `message` / `notification`).
+- `useOverlayMountTarget` / `useOverlayBubbleMenu` — Mount custom popovers or Tiptap `BubbleMenu` instances inside the per-instance overlay portal.
+- `useOverlayFeedback` — Instance-scoped Toast / Notice notifications (never mounts to `document.body`).
 
 See [Z-Index & Overlays](../guide/z-index.md).
 
-## Editor State Helpers
+## Editor State & Grapheme Counting
 
 ```ts
-import { useEditorColorState, useFindReplaceHotkey } from "@yanivjs/yaniv-editor";
+import {
+  useEditorColorState,
+  useFindReplaceHotkey,
+  countGraphemes,
+  areDocsSemanticallyEqual,
+} from "@yanivjs/yaniv-editor";
 ```
 
-`useFindReplaceHotkey({ enabled, onOpen, target? })` listens for `keydown` on the **editor root node** rather than on the global document:
+- `countGraphemes(text)` — Pure `Intl.Segmenter` visible grapheme counter shared with `maxLength` and `getCharacterCount()`.
+- `areDocsSemanticallyEqual(docA, docB)` — Compares ProseMirror documents for semantic equality (ignoring auto-derived `UniqueID`/`TableOfContents` anchor attributes) to power zero-transaction `v-model:content` short-circuiting.
+- `useFindReplaceHotkey({ enabled, onOpen, target? })` — Instance-scoped `Ctrl/Cmd+F` listener on the editor root.
 
-- the shortcut is per-instance, so multiple editors on one page never collide;
-- Ctrl/Cmd+F is not intercepted while focus is outside the editor, leaving the browser's native find intact;
-- the root is injected from `EditorShell` by default; a custom shell can pass `target: Ref<HTMLElement | null>` explicitly.
-
-## Runtime And Capabilities
-
-Advanced integration can compose the same runtime pipeline used by the built-in components:
+## Runtime & Capability Registry
 
 ```ts
 import {
@@ -89,6 +86,7 @@ import {
   resolveChromePolicy,
   computeSessionKey,
   resolveInlineGates,
+  resolveEnabledCapabilities,
   buildExtensions,
   CAPABILITIES,
   applyGatesToToolbarConfig,
@@ -102,36 +100,11 @@ import {
 } from "@yanivjs/yaniv-editor";
 ```
 
-- `ContentAdapter` / `adaptJsonToSchema` / `prepareEditorContent`: clean unknown nodes and marks for cross-schema writes (session rebuild, controlled JSON).
-- `parseContentToDoc(content, schema)`: parse HTML or JSON into a schema-valid ProseMirror doc, falling back to an empty paragraph on failure.
-- `BYPASS_GUARD_META`: transaction meta that bypasses `withTransactionGuard`; `ContentAdapter.setContent` sets it for you.
-
-## Accessibility
-
-```ts
-import { useRovingTabindex } from "@yanivjs/yaniv-editor";
-```
-
-| Composable             | Purpose                                                                                                                        | Exported?          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| `useRovingTabindex`    | Collapse a container into a single WAI-ARIA APG tab stop; arrow keys / Home / End move inside it                               | ✅                 |
-| `useVirtualFocusPopup` | Popups that keep focus in the document: sets `aria-expanded` / `aria-controls` / `aria-activedescendant` on the editor content | ❌ internal (fork) |
-
-`useRovingTabindex(containerRef)` rescans the container with a `MutationObserver` — lazily loaded toolbar buttons are not mounted on the first frame. Arrow keys inside text-entry controls (`input` / `textarea` / `contenteditable` / `role="combobox"`) are not hijacked, and neither are arrow keys with modifiers.
-
-`useVirtualFocusPopup` currently serves only the built-in `BlockPickerMenu` / `MentionSuggestionMenu` and is **not** part of the package exports (it lives in `src/composables/useVirtualFocusPopup.ts`).
-
-Reusing it for a custom toolbar:
-
-```ts
-const toolbarRef = ref<HTMLElement | null>(null);
-useRovingTabindex(toolbarRef);
-```
-
-## Locales
+## Accessibility & Locales
 
 ```ts
 import {
+  useRovingTabindex,
   createI18n,
   useI18n,
   t,
@@ -142,12 +115,8 @@ import {
 } from "@yanivjs/yaniv-editor";
 ```
 
-The global `t()` / `createI18n()` operate on the module-level `currentLocale` in `locales/manager.ts` and are **for non-component / fallback use only**. Chrome components inside the editor read the per-instance locale injected by `provideEditorLocale`, so changing the global locale does not affect mounted editors — use the `locale` prop instead.
+## Subpackages
 
-## AI Subpackage
-
-AI extensions and UI are exported from `@yanivjs/yaniv-editor/ai`, not the root package:
-
-```ts
-import { ContinueWritingExtension, AiMenuButton, useAiConfig } from "@yanivjs/yaniv-editor/ai";
-```
+- **Zero-kernel static display & portable HTML**: `@yanivjs/yaniv-editor/content` ([YanivContentView API](./yaniv-content-view.md))
+- **Inline editor**: `@yanivjs/yaniv-editor/inline` ([YanivInlineEditor API](./yaniv-inline-editor.md))
+- **AI extensions & UI**: `@yanivjs/yaniv-editor/ai` ([AI Config](./ai-config.md))

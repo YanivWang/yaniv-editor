@@ -2,6 +2,13 @@
 
 Word tools belong to the **full preset header**, independent of the `appearance="word"` visual skin.
 
+Install the optional peers on demand when your app uses `.docx` import or export (omitting them never breaks Vite builds and surfaces a clean instance notice if clicked):
+
+```bash
+pnpm add mammoth          # required for .docx import
+pnpm add docx file-saver  # required for .docx export
+```
+
 ```vue
 <YanivEditor preset="full" />
 <YanivEditor preset="full" appearance="word" />

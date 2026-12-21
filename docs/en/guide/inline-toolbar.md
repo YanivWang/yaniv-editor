@@ -1,6 +1,6 @@
 # Inline Toolbar
 
-The Inline Editor controls toolbar and extension registration via `toolbar: InlineToolbarConfig`.
+The Inline Editor controls both toolbar buttons and on-demand extension registration via `toolbar: InlineToolbarConfig`.
 
 ## Defaults
 
@@ -8,54 +8,55 @@ The Inline Editor controls toolbar and extension registration via `toolbar: Inli
 { undoRedo: true, textFormat: true, link: true }
 ```
 
-## All Switches
+## All Switches (Including Code-Split Comment Extensions)
 
-| Key           | Registered extensions                                       | Description                      |
-| ------------- | ----------------------------------------------------------- | -------------------------------- |
-| `undoRedo`    | StarterKit `undoRedo`                                       | Undo / redo                      |
-| `heading`     | StarterKit `heading` (levels 1–6)                           | Heading levels                   |
-| `textFormat`  | StarterKit `bold` / `italic` / `strike` + `Underline`       | Text formatting                  |
-| `list`        | StarterKit `bulletList` / `orderedList` + TaskList/TaskItem | Ordered / unordered / task lists |
-| `align`       | TextAlign (heading + paragraph)                             | Alignment                        |
-| `link`        | Link extension + link bubble (`showLinkBubble`)             | Insert link                      |
-| `clearFormat` | — (button only, no extra extension)                         | Clear formatting                 |
-| `font`        | TextStyle + FontFamily + FontSize                           | Font family and size             |
-| `codeBlock`   | codeBlockLowlight                                           | Code block                       |
+| Key           | Registered extensions / behavior                                     | Description                                               |
+| ------------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
+| `undoRedo`    | StarterKit `undoRedo`                                                | Undo / redo                                               |
+| `heading`     | StarterKit `heading` (levels 1–6)                                    | Heading levels                                            |
+| `textFormat`  | StarterKit `bold` / `italic` / `strike` + `Underline`                | Bold, italic, underline, strikethrough                    |
+| `list`        | StarterKit `bulletList` / `orderedList` + TaskList/TaskItem          | Ordered / unordered / task lists                          |
+| `align`       | TextAlign (heading + paragraph)                                      | Text alignment                                            |
+| `link`        | Link extension + link bubble (`showLinkBubble`)                      | Insert & edit links                                       |
+| `clearFormat` | — (button only, shares `inline-starter`)                             | Clear formatting                                          |
+| `font`        | TextStyle + FontFamily + FontSize                                    | Font family and size                                      |
+| `codeBlock`   | `codeBlockLowlight` (lazy loaded)                                    | Syntax-highlighted code block                             |
+| `emoji`       | **`ui-only`** (no dummy extension; lazy 2D keyboard accessible grid) | Insert Unicode / ZWJ emoji as single undoable step        |
+| `image`       | `ResizableImage` + `PasteImage` + `showImageToolbar` (lazy)          | Unified `uploadImage` picker/drop/paste & image alignment |
+| `mention`     | `MentionExtension` + `showMentionMenu` (lazy)                        | `@` mention popup & trigger button (pass `mentionItems`)  |
 
-**Rule**: when `toolbar.x !== true`, the corresponding button is hidden and the extension is not registered. Gates are derived by `resolveInlineGates` from the registry's `inlineToolbarSlugs`; `undoRedo` / `heading` / `clearFormat` share the `inline-starter` capability, which carries `inlineAlways: true`, so the StarterKit base is always registered and only its sub-extensions are gated.
+**Rules**:
 
-Separately, a non-empty `placeholder` prop registers `inline-placeholder` (`YanivPlaceholder`), which is not controlled by `toolbar`.
+- When `toolbar.x !== true`, the button is hidden and its extension chunk is neither statically imported nor registered in the ProseMirror schema.
+- `emoji` is declared with `kind: "ui-only"` in the Capability Registry: passing `:toolbar="{ emoji: true }"` renders the inline toolbar cleanly without registering an empty extension.
+- `placeholder` and `maxLength` update dynamically at runtime with **zero session rebuilds**.
 
-## Example
+## Comment Composer Example
 
 ```vue
 <YanivInlineEditor
   v-model:content="html"
   mode="edit"
-  placeholder="Write a comment…"
+  appearance="shadcn"
+  color-mode="auto"
+  placeholder="Write a comment (@mention, emoji, images supported)…"
+  :max-length="500"
+  :mention-items="members"
+  :upload-image="uploadToOss"
   :toolbar="{
     undoRedo: true,
-    heading: true,
     textFormat: true,
-    list: true,
-    align: true,
+    emoji: true,
+    mention: true,
+    image: true,
     link: true,
-    clearFormat: true,
-    font: false,
-    codeBlock: false,
+    codeBlock: true,
   }"
 />
 ```
 
-## Custom Slot
+## Custom Slot & Read-Only Feeds
 
-Use the `#toolbar` slot + atomic components to compose your own toolbar. See [Inline Composition](./inline-composition.md).
-
-## Preview
-
-Built-in toolbar and `#toolbar` slot are not rendered under `mode="preview"`.
-
-## Related
-
-- [YanivInlineEditor API](../api/yaniv-inline-editor.md)
-- [Text Formatting](../features/text-formatting.md)
+- Use the `#toolbar` slot to compose a custom toolbar layout — see [Inline Composition](./inline-composition.md).
+- Under `mode="preview"`, `InlineChromePolicy` turns off `showInlineToolbar`, `showLinkBubble`, `showImageToolbar`, `showMentionMenu`, and `showCharacterCount`.
+- Because `toolbar` scopes the editing schema on `<YanivInlineEditor>`, prefer zero-kernel `<YanivContentView>` when rendering published comment feeds (see [Static View & Portable HTML](./static-content.md)).

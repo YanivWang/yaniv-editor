@@ -10,7 +10,7 @@ Controlled by `features.math`, rendered with KaTeX.
 <YanivEditor preset="basic" :features="{ math: true }" />
 ```
 
-The host must import KaTeX styles separately (peer dependency):
+Install the optional peer `katex` (`pnpm add katex`) when your app uses math formulas, and import KaTeX styles in your host app (omitting `katex` never breaks Vite builds, and static views fall back safely to readable source text):
 
 ```ts
 import "katex/dist/katex.min.css";

@@ -343,7 +343,8 @@ const libConfig: UserConfig = {
     },
   },
   optimizeDeps: {
-    // 预打包按需异步门控子模块依赖，防止并发 E2E 首次命中懒加载组件时触发 Vite 504 Outdated Optimize Dep 重载抖动
+    // 一次性扫描全部懒加载示例页与异步门控扩展依赖，彻底根除并发 E2E 中途 504 Outdated Optimize Dep 抖动
+    entries: ["index.html", "examples/**/*.vue", "src/**/!(*.test).{ts,vue}"],
     include: ["@tiptap/pm/history", "parse5", "katex", "lowlight"],
   },
   server: {

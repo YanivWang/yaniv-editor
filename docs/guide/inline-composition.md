@@ -1,6 +1,6 @@
 # Inline 按需拼装
 
-Inline Editor 没有 preset 层，默认工具栏类似评论输入框：
+Inline Editor 没有 preset 层，默认工具栏聚焦紧凑评论/表单输入：
 
 ```ts
 {
@@ -10,54 +10,60 @@ Inline Editor 没有 preset 层，默认工具栏类似评论输入框：
 }
 ```
 
-精细控制时传入 `toolbar`：
+精细控制时传入 `toolbar`（支持按需分包的 `emoji`、`mention`、`image`、`codeBlock`）：
 
 ```vue
 <YanivInlineEditor
   v-model:content="html"
   mode="edit"
-  :toolbar="{ undoRedo: true, textFormat: true, link: true, list: true }"
+  :toolbar="{
+    undoRedo: true,
+    textFormat: true,
+    emoji: true,
+    mention: true,
+    image: true,
+    link: true,
+    list: true,
+  }"
 />
 ```
 
-工具栏配置同时也是 Inline 扩展注册的能力来源。例如 `toolbar.link !== true` 表示隐藏链接按钮且不注册链接扩展。
+`toolbar` 配置同时驱动扩展注册（例如 `toolbar.image !== true` 时不加载也不注册图片扩展；`emoji` 为 `ui-only`，仅驱动按钮显隐而不注册空扩展）。
 
-也可以自行组装 inline shell：
+如需在深度集成中自行调用 `buildExtensions("inline", ctx)`：
 
 ```ts
 import { ref } from "vue";
 import { buildExtensions, resolveInlineGates, CAPABILITIES } from "@yanivjs/yaniv-editor/inline";
 import { loadLocale } from "@yanivjs/yaniv-editor";
 
-const toolbar = { undoRedo: true, textFormat: true, link: true };
+const toolbar = { undoRedo: true, textFormat: true, link: true, mention: true, image: true };
 const gates = resolveInlineGates(toolbar, CAPABILITIES);
 
 const extensions = await buildExtensions("inline", {
   gates,
   // 已解析的整份 locale 消息对象（静态快照，非 Ref）
   locale: await loadLocale("zh-CN"),
-  // 必须是 Ref<boolean>：withTransactionGuard 会读它的 .value
+  // 必须是 Readonly<Ref<boolean>>：常驻只读事务守卫动态读它的 .value
   isEditable: ref(true),
-  // Inline 下不会被调用，但 BuildExtensionsCtx 类型要求存在
   blockMenuHost,
-  upload: { image: () => undefined, video: () => undefined },
+  upload: { image: () => uploadToOss, video: () => undefined },
   galleryImages: () => [],
-  // Inline 下不会被消费（mention 属于 notionBlocks 能力），但类型要求存在
-  mentionItems: () => undefined,
+  // 开启 mention gate 时由 MentionExtension 动态读取
+  mentionItems: () => [{ id: "u-1", label: "Ada", type: "user" }],
   officePaste: { onPasteFromOfficeWithImages: () => undefined },
   outline: { scrollParent: () => null, bindScrollParent: () => {} },
   aiConfig: () => undefined,
-  // Inline 专用
-  inlinePlaceholder: "写点什么…",
+  // 动态 getter（更新免重建）
+  placeholder: () => "写点什么…",
+  maxLength: () => 500,
   extraExtensions: [],
 });
 ```
 
-`BuildExtensionsCtx` 的完整字段见 `src/capabilities/types.ts`。要点：
+`BuildExtensionsCtx` 完整类型见 `src/capabilities/types.ts`。要点：
 
-- `locale` 是**已解析的消息对象**，不是 locale code，也不是 Ref；
-- `isEditable` 必须是 `Readonly<Ref<boolean>>`（`interaction` tier 的事务守卫读 `.value`）；
-- `blockMenuHost` 由 `provideBlockMenuHost()` 返回，Inline 路径下不会被触发，但类型上是必填的；
-- 只有 `host === "inline"` 时 `extraExtensions` 才会被追加到结果末尾。
-
-`buildExtensions` 和 `resolveInlineGates` 是 Inline 扩展注册的唯一来源。请勿使用已移除的 `buildInlineExtensions` 或 `resolveInlineExtensionGates` API。
+- `locale` 是**已解析的消息对象**，不是语言代码字符串；
+- `isEditable` 必须是 `Readonly<Ref<boolean>>`，由常驻 `ReadonlyTransactionGuard` 及递归子扩展守卫读取；
+- `placeholder`、`maxLength`、`mentionItems`、`upload`、`hostEditorProps` 均采用动态 getter，属性更新无需重建编辑器实例；
+- `extraExtensions` 支持传入 `AnyExtension` 或稳定描述符 `{ key, revision?, create }`。

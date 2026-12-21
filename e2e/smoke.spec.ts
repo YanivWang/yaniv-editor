@@ -8,6 +8,8 @@ const DEMO_ROUTES = [
   { path: "/#/inline-editor", editors: 1, name: "inline-editor" },
   { path: "/#/inline-compose", editors: 1, name: "inline-compose" },
   { path: "/#/multi-instance", editors: 2, name: "multi-instance" },
+  { path: "/#/ecommerce-detail", editors: 1, name: "ecommerce-detail" },
+  { path: "/#/forum-comments", editors: 1, name: "forum-comments" },
 ] as const;
 
 test.describe("Demo smoke", () => {

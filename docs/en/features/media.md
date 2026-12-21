@@ -30,7 +30,7 @@ Upload callback changes **do not** trigger session rebuild; extensions read the 
 - **Insert**: full header / under notion via `/` or the + block menu next to the drag handle (the floating menu has no image entry)
 - **When selected**: image context bar (`ImageToolbar`) — left / center / right alignment, preview (modal), delete
 - **Resize**: drag-resize comes from `ResizableImage` (`enableResize: true`) node handles, not from the context bar
-- **Paste**: the `PasteImage` extension registers alongside the `image` gate, so images can be pasted directly
+- **Paste**: the `PasteImage` extension registers alongside the `image` gate and routes clipboard images through the same controlled `uploadImage` batch pipeline as file-picker and drag-and-drop uploads (never inserting raw Base64 DataURLs, while blocking `image/svg+xml` and enforcing `maxImageSizeBytes`)
 
 ## Video
 
