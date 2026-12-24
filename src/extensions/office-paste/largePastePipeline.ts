@@ -18,16 +18,24 @@ import {
   type Node as ProseMirrorNode,
 } from "@tiptap/pm/model";
 
+import type { MediaUploadHandler } from "@/core/editorTypes";
 import { resolveOverlayPortalFromNode } from "@/core/overlayPortal";
 
+import {
+  materializeOfficeImageMarkers,
+  recoverOfficeImagesFromClipboard,
+  revokeOfficeRecoveryBlobUrls,
+  type OfficeImageRecoveryWarning,
+} from "./officeImageRecovery";
 import {
   applyOfficeHtmlTransforms,
   mergeOfficeHtmlTransforms,
   type OfficeHtmlTransformsConfig,
 } from "./pipeline";
 import { prepareExcelTableFromDocument } from "./transform/excel";
-import { isOfficeHtml } from "./utils";
+import { hasImageInPastePayload, isOfficeHtml } from "./utils";
 
+import type { RtfParserLimits } from "./rtfImageParser";
 import type { Editor } from "@tiptap/core";
 import type { SelectionBookmark, Transaction } from "@tiptap/pm/state";
 
@@ -37,6 +45,8 @@ export const DEFAULT_LARGE_PASTE_SLICE_BUDGET_MS = 12;
 export interface LargePasteSnapshot {
   html: string;
   plainText: string;
+  /** 可选同步快照的 `text/rtf` / `application/rtf` 原始流（用于 4.1 节保守图片恢复） */
+  rtf?: string;
   inCodeContext: boolean;
 }
 
@@ -50,6 +60,20 @@ export interface LargePastePipelineOptions {
   sliceBudgetMs?: number;
   /** 可选每时间片最小让出延迟（默认 0，供单测/E2E 精确跨越 `newGroupDelay = 500ms` 验证单步 Undo） */
   minChunkDelayMs?: number;
+  /** 可选业务图片上传处理器（用于 RTF 图片保守恢复） */
+  uploadImage?: MediaUploadHandler;
+  /** 单张图片体积上限（默认 10 MB） */
+  maxImageSizeBytes?: number;
+  /** 单次粘贴图片累计上传上限（默认 32 MB） */
+  maxTotalImageUploadBytes?: number;
+  /** 会话级 `blob:` URL 登记器（组件卸载时统一 `URL.revokeObjectURL`） */
+  registerSessionBlobUrl?: ((blobUrl: string) => void) | null;
+  /** 受限 RTF 解析阈值覆写 */
+  rtfLimits?: RtfParserLimits;
+  /** 是否同步立即挂载进度浮层（超长粘贴默认 true；短文档仅 RTF 传图可设 false 延迟防闪烁） */
+  showProgressImmediately?: boolean;
+  /** 仅当本次粘贴存在未能恢复而降级占位的图片槽位时触发（通知宿主弹出温和提示） */
+  onImageRecoveryFallback?: () => void;
   getLocaleText?: (key: string, params?: Record<string, string | number>) => string;
   onSettled?: (result: LargePasteOutcome) => void;
 }
@@ -58,6 +82,14 @@ export interface LargePasteOutcome {
   status: "committed" | "cancelled" | "rejected" | "empty";
   chunksProcessed: number;
   elapsedMs: number;
+  /** 4.1 节 RTF 保守恢复成功写入文档的图片数 */
+  recoveredImages?: number;
+  /** 4.1 节因失配/矢量图/上传失败等降级占位的图片槽位数 */
+  placeholderImages?: number;
+  /** 经同图内容哈希去重后的实际上传次数 */
+  uniqueUploads?: number;
+  /** 结构化恢复与解析诊断告警列表 */
+  warnings?: OfficeImageRecoveryWarning[];
 }
 
 export interface ActiveLargePasteTask {
@@ -310,22 +342,35 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
       : 0;
 
   let aborted = false;
+  const abortController = new AbortController();
   let bookmark: SelectionBookmark | null = editor.state.selection.getBookmark();
   let overlayDestroyed = false;
+  let overlayDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingPercent = 0;
 
   const isAliveAndEditable = (): boolean =>
     !aborted && !editor.isDestroyed && editor.isEditable && Boolean(editor.view?.editable);
 
   let overlay: ProgressOverlayHandle | null = null;
   const destroyOverlayOnce = () => {
+    if (overlayDelayTimer !== null) {
+      clearTimeout(overlayDelayTimer);
+      overlayDelayTimer = null;
+    }
     if (overlayDestroyed) return;
     overlayDestroyed = true;
     overlay?.destroy();
     overlay = null;
   };
 
+  const updateProgress = (percent: number) => {
+    pendingPercent = percent;
+    overlay?.update(percent);
+  };
+
   const cancel = () => {
     aborted = true;
+    abortController.abort();
     // 立即同步销毁旧浮层，杜绝连续快速 Ctrl+V 时新旧进度浮层瞬间重叠
     destroyOverlayOnce();
   };
@@ -343,23 +388,60 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
       }
     }
   };
+  const onUpdateEditableCheck = () => {
+    if (!editor.isEditable || !editor.view?.editable) {
+      cancel();
+    }
+  };
   const onDestroy = () => {
     cancel();
   };
 
   editor.on("transaction", onTransaction);
+  // 遵循不变量 #37：独立回调函数监听 setEditable(false) 切预览（不发 transaction 只 emit update）
+  editor.on("update", onUpdateEditableCheck);
   editor.on("destroy", onDestroy);
 
-  overlay = mountProgressOverlay(editor, cancel, getLocaleText);
+  if (options.showProgressImmediately !== false) {
+    overlay = mountProgressOverlay(editor, cancel, getLocaleText);
+  } else {
+    overlayDelayTimer = setTimeout(() => {
+      overlayDelayTimer = null;
+      if (!overlayDestroyed && isAliveAndEditable()) {
+        overlay = mountProgressOverlay(editor, cancel, getLocaleText);
+        if (pendingPercent > 0) overlay?.update(pendingPercent);
+      }
+    }, 120);
+  }
 
   const done = (async (): Promise<LargePasteOutcome> => {
     const startTime = performance.now();
     let chunksProcessed = 0;
+    let createdBlobUrls: string[] = [];
+    let recoveredImages = 0;
+    let placeholderImages = 0;
+    let uniqueUploads = 0;
+    let recoveryWarnings: OfficeImageRecoveryWarning[] = [];
+    let committedSuccessfully = false;
+
+    const buildOutcome = (status: LargePasteOutcome["status"]): LargePasteOutcome => ({
+      status,
+      chunksProcessed,
+      elapsedMs: performance.now() - startTime,
+      ...(recoveredImages > 0 || placeholderImages > 0 || recoveryWarnings.length > 0
+        ? {
+            recoveredImages,
+            placeholderImages,
+            uniqueUploads,
+            warnings: recoveryWarnings,
+          }
+        : {}),
+    });
 
     try {
       await yieldMainThread(minChunkDelayMs);
       if (!isAliveAndEditable()) {
-        return { status: "cancelled", chunksProcessed, elapsedMs: performance.now() - startTime };
+        return buildOutcome("cancelled");
       }
 
       const schema = editor.state.schema;
@@ -386,14 +468,10 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
               if (performance.now() - sliceStart >= sliceBudgetMs) break;
             }
             chunksProcessed += 1;
-            overlay?.update(Math.min(95, (chunksProcessed / totalSteps) * 95));
+            updateProgress(Math.min(95, (chunksProcessed / totalSteps) * 95));
             await yieldMainThread(minChunkDelayMs);
             if (!isAliveAndEditable()) {
-              return {
-                status: "cancelled",
-                chunksProcessed,
-                elapsedMs: performance.now() - startTime,
-              };
+              return buildOutcome("cancelled");
             }
           }
           if (textChunks.length > 0) {
@@ -412,15 +490,11 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
               if (idx % 32 === 0 && performance.now() - sliceStart >= sliceBudgetMs) break;
             }
             chunksProcessed += 1;
-            overlay?.update(Math.min(95, (idx / Math.max(1, lines.length)) * 95));
+            updateProgress(Math.min(95, (idx / Math.max(1, lines.length)) * 95));
             if (idx < lines.length || minChunkDelayMs > 0) {
               await yieldMainThread(minChunkDelayMs);
               if (!isAliveAndEditable()) {
-                return {
-                  status: "cancelled",
-                  chunksProcessed,
-                  elapsedMs: performance.now() - startTime,
-                };
+                return buildOutcome("cancelled");
               }
             }
           }
@@ -429,19 +503,63 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
           }
         }
       } else {
-        // 富文本 / Office HTML 路径：预处理 -> 离屏惰性 DOMParser -> 顶层完整块时间片编译
+        // 富文本 / Office HTML 路径：4.1 节逻辑槽位归并与 RTF 保守图片恢复 -> HTML 清洗 -> 顶层块时间片编译
         let processedHtml = snapshot.html;
         if (isOfficeHtml(processedHtml)) {
           const transforms = mergeOfficeHtmlTransforms(htmlTransforms);
-          processedHtml = applyOfficeHtmlTransforms(processedHtml, {
-            imagePlaceholderHtml,
-            transforms,
-          });
+          const hasImages = hasImageInPastePayload([], processedHtml);
+          const schemaSupportsImages = Boolean(schema.nodes.image);
+
+          if (hasImages && transforms.imagePlaceholder && schemaSupportsImages) {
+            const recovery = await recoverOfficeImagesFromClipboard(
+              processedHtml,
+              snapshot.rtf ?? "",
+              {
+                uploadImage: options.uploadImage,
+                maxImageSizeBytes: options.maxImageSizeBytes,
+                maxTotalUploadBytes: options.maxTotalImageUploadBytes,
+                rtfLimits: options.rtfLimits,
+                signal: abortController.signal,
+                onProgress: (completed, total) => {
+                  if (total > 0) {
+                    updateProgress(Math.min(35, Math.round((completed / total) * 35)));
+                  }
+                },
+              },
+            );
+            createdBlobUrls = recovery.createdBlobUrls;
+            recoveredImages = recovery.recoveredCount;
+            placeholderImages = recovery.placeholderCount;
+            uniqueUploads = recovery.uniqueUploadCount;
+            recoveryWarnings = recovery.warnings;
+
+            if (recovery.cancelled || !isAliveAndEditable()) {
+              return buildOutcome("cancelled");
+            }
+
+            const cleanedWithMarkers = applyOfficeHtmlTransforms(
+              recovery.extracted.htmlWithMarkers,
+              {
+                imagePlaceholderHtml,
+                transforms: { ...transforms, imagePlaceholder: false },
+              },
+            );
+            processedHtml = materializeOfficeImageMarkers(
+              cleanedWithMarkers,
+              recovery,
+              imagePlaceholderHtml,
+            );
+          } else {
+            processedHtml = applyOfficeHtmlTransforms(processedHtml, {
+              imagePlaceholderHtml,
+              transforms,
+            });
+          }
         }
-        overlay?.update(10);
+        updateProgress(40);
         await yieldMainThread(minChunkDelayMs);
         if (!isAliveAndEditable()) {
-          return { status: "cancelled", chunksProcessed, elapsedMs: performance.now() - startTime };
+          return buildOutcome("cancelled");
         }
 
         const parsedDoc = new DOMParser().parseFromString(processedHtml, "text/html");
@@ -489,14 +607,10 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
           }
 
           chunksProcessed += 1;
-          overlay?.update(10 + Math.min(85, (idx / totalUnits) * 85));
+          updateProgress(40 + Math.min(55, (idx / totalUnits) * 55));
           await yieldMainThread(minChunkDelayMs);
           if (!isAliveAndEditable()) {
-            return {
-              status: "cancelled",
-              chunksProcessed,
-              elapsedMs: performance.now() - startTime,
-            };
+            return buildOutcome("cancelled");
           }
         }
 
@@ -506,13 +620,34 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
       }
 
       if (!isAliveAndEditable()) {
-        return { status: "cancelled", chunksProcessed, elapsedMs: performance.now() - startTime };
+        return buildOutcome("cancelled");
       }
       if (finalSlice.size === 0) {
-        return { status: "empty", chunksProcessed, elapsedMs: performance.now() - startTime };
+        return buildOutcome("empty");
       }
 
-      overlay?.update(100);
+      // 若用户在后台等待期间正使用 IME 组词输入，延后至 compositionend 再提交以防打断合成态（清零红队 M5）
+      if (editor.view?.composing && editor.view.dom) {
+        const viewDom = editor.view.dom;
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            viewDom.removeEventListener("compositionend", finish);
+            abortController.signal.removeEventListener("abort", finish);
+            resolve();
+          };
+          if (abortController.signal.aborted || !editor.view?.composing) {
+            resolve();
+            return;
+          }
+          viewDom.addEventListener("compositionend", finish, { once: true });
+          abortController.signal.addEventListener("abort", finish, { once: true });
+        });
+        if (!isAliveAndEditable()) {
+          return buildOutcome("cancelled");
+        }
+      }
+
+      updateProgress(100);
 
       // 唯一原子提交事务：前置 closeHistory + 恢复实时映射选区（兼容 CellSelection）+ replaceSelection + 后置封口
       let tr = closeHistory(editor.state.tr);
@@ -533,15 +668,30 @@ export function startLargePastePipeline(options: LargePastePipelineOptions): Act
       const committed =
         !editor.isDestroyed && editor.state !== prevState && editor.state.doc !== prevDoc;
       if (!committed) {
-        return { status: "rejected", chunksProcessed, elapsedMs: performance.now() - startTime };
+        return buildOutcome("rejected");
       }
 
+      committedSuccessfully = true;
       editor.view?.dispatch(closeHistory(editor.state.tr).setMeta("addToHistory", false));
-      return { status: "committed", chunksProcessed, elapsedMs: performance.now() - startTime };
+
+      if (createdBlobUrls.length > 0 && options.registerSessionBlobUrl) {
+        for (const url of createdBlobUrls) {
+          options.registerSessionBlobUrl(url);
+        }
+      }
+      if (placeholderImages > 0) {
+        options.onImageRecoveryFallback?.();
+      }
+
+      return buildOutcome("committed");
     } finally {
+      if (!committedSuccessfully && createdBlobUrls.length > 0) {
+        revokeOfficeRecoveryBlobUrls(createdBlobUrls);
+      }
       destroyOverlayOnce();
       if (!editor.isDestroyed) {
         editor.off("transaction", onTransaction);
+        editor.off("update", onUpdateEditableCheck);
         editor.off("destroy", onDestroy);
       }
     }

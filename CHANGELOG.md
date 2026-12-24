@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-24
+
+基于 5 份真机脱敏桌面 Microsoft Word `HTML + RTF` 配对剪贴板样本，正式解锁路线图 4.1 节**逻辑图片身份归并与 RTF 保守恢复管线**，并与 4.2 节超长粘贴单事务原子提交深度融合，全量通过 18 项独立红队安全审计清零。
+
+### Added
+
+- **桌面 Word / WPS 剪贴板 `HTML + RTF` 逻辑图片归并与保守恢复（4.1 节 · 闭环 B7）**：
+  - 采集并脱敏入仓 5 份真实桌面版 Microsoft Word `HTML + RTF` 配对回归 fixture（`src/extensions/office-paste/__fixtures__/`）：多图 PNG+JPEG 混排、同图重复缩放、页眉图+表格隐藏零尺寸 `class=shape` 影子、PNG+真实 WMF 矢量图（`.wmz` + `\wmetafile8`）、图片项目符号（`{\*\listtable{\*\listpicture...}}` + `fIsBullet=1` + `mso-list:Ignore`）。
+  - 新增纯 `O(N)` 引号感知逻辑图片槽位归并器（`officeImageSlots.ts`）：在破坏性清洗前归并互斥 VML / `!vml` 与表格隐藏影子、拆分单块多 `<v:shape>`、保留 `<v:textbox>` 正文、解码保留合法安全 `http(s):` 外链图（避免 `&amp;` 二次转义裂图），并直接剥离列表项目符号装饰 `<img>`。
+  - 新增受限迭代栈纯 TS RTF 解析器（`rtfImageParser.ts`）：强制总字节、嵌套深度、括号平衡、`\binN` 越界与单图/累计像素头上限（抽离共用 `src/utils/imageBytesProbe.ts`）；按 RTF 规范排除未知 `{\*\...}`（如 `mmathPict`/`background`）、页眉页脚、脚注、`listpicture`、`nonshppict`、`shprslt`、`fIsBullet=1`、`fillBlip` 与 `{\upr}` 旧分支；支持 `shppict`、裸 `\pict` 与浮动 `\shpinst` `pib` 继承正整数 `\shplid`。
+  - 新增确定性保守绑定与去重托管上传管线（`officeImageRecovery.ts`）：优先全局无重复 `o:spid === \shplid` 精确匹配，其次严格无歧义等长匿名拓扑；经实例 `uploadImage` / 可回收会话 `blob:` 完成同图内容哈希去重上传、受控并发（默认 3）、单图/总字节限额与 `AbortSignal` 实时取消回收；凡数量失配、重复主键、EMF/WMF 矢量图或上传失败均就地占位并返回结构化 `warnings`，严禁猜测顺延导致图文错配。
+  - 与 4.2 节超长粘贴后台时间片单事务原子提交无缝整合（支持 `text/rtf` / `application/rtf`、IME `composing` 延后提交、切预览立即中止、`schema.nodes.image` 前置检查与 1 次 `Undo` / `Redo` 原子回退）。
+
+### Security
+
+- **独立红队 18 项隐患清零**：
+  - 将 `transform/lists.ts` 创建 `<li>`/`<ul>`/`<ol>` 统一迁移至离屏 `el.ownerDocument`，并在槽位扫描阶段直接剥离列表项目符号区装饰 `<img>`，彻底阻断裸 `mso-list:Ignore` 逃逸引发的主文档 DOM XSS 与 Base64 绕过。
+  - 引号感知线性开标签解析器配 48 属性上限与末位索引剪枝，彻底根除 `alt`/`title` 属性走私与畸形标签二次回溯 ReDoS（200KB 恶意输入从 `5.3s` 降至毫秒级线性完成）。
+  - 占位物化强制校验本轮随机 `nonce` 阻断剪贴板手写伪造 `data-ye-office-*`；`OfficePaste` 任务清理迁至扩展 `onDestroy()` 严守不变量 #38；`imageBytesProbe.ts` 修复 UTF-8 BOM（`0xEF 0xBB 0xBF`）SVG 识别。
+
 ## [0.5.0] — 2026-12-24
 
 企业级深水区架构重构大版本：双宿主壳层物理隔离、双向同构 Markdown AST 引擎与多源剪贴板路由、AI 子系统去单例状态机与零外链防外带沙箱、受限安全 DOCX 导入、Schema `JSONContent` 直出高保真 OOXML 导出以及超长粘贴前置拦截单步原子提交。

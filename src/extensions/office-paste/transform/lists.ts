@@ -64,7 +64,8 @@ function hasNonListItemSibling(el: Element): boolean {
 }
 
 function getListItemFromParagraph(el: HTMLElement): HTMLLIElement {
-  const li = document.createElement("li");
+  // 严禁在活跃主文档 `document` 上写 innerHTML（防 DOM XSS 与意外外链请求，改用离屏 ownerDocument）
+  const li = el.ownerDocument.createElement("li");
   li.innerHTML = el.innerHTML.replace(listTypeRegex, "");
   return li;
 }
@@ -146,7 +147,7 @@ function getListInfo(prefix: string): {
 
 function createListElement(el: HTMLElement): HTMLOListElement | HTMLUListElement {
   const listInfo = getListInfo(getListPrefix(el));
-  const list = document.createElement(listInfo.type);
+  const list = el.ownerDocument.createElement(listInfo.type);
 
   if (listInfo.countType) {
     list.setAttribute("type", listInfo.countType);

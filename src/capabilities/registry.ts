@@ -241,6 +241,9 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           imagePlaceholderHtml: `<span data-office-paste-image>${escapeHtml(
             ctx.locale.editor.officePasteImagePlaceholder,
           )}</span>`,
+          getUploadImage: () => ctx.upload?.image?.(),
+          getMaxImageSizeBytes: () => ctx.upload?.maxImageBytes?.(),
+          registerSessionBlobUrl: ctx.upload?.registerSessionBlobUrl,
           getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
         }),
       ];
