@@ -11,11 +11,25 @@
 
 ## 支持
 
-| 来源            | 行为                                                      |
-| --------------- | --------------------------------------------------------- |
-| Word / WPS HTML | 列表、书签、MSO 样式类、行号、图片占位等 transform 流水线 |
-| Excel           | 表格结构 transform，并带入单元格背景色、对齐与字体色      |
-| 含图片粘贴      | 可触发 `onPasteFromOfficeWithImages` 宿主回调提示         |
+| 来源            | 行为                                                                  |
+| --------------- | --------------------------------------------------------------------- |
+| Word / WPS HTML | 列表、书签、MSO 样式类、行号、图片占位等 transform 流水线             |
+| Excel           | 表格结构 transform，并带入单元格背景色、对齐与字体色                  |
+| 超长文档粘贴    | `handleDOMEvents.paste` O(1) 前置拦截 + 后台时间片解析 + 单步原子撤销 |
+| 含图片粘贴      | 可触发 `onPasteFromOfficeWithImages` 宿主回调提示（安全占位降级）     |
+
+## 超长文档粘贴前置拦截（v0.5.0）
+
+当粘贴的 HTML 或纯文本超过阈值（默认 `64KB`，可通过 `OfficePasteOptions.largePasteThresholdChars` 调整）时：
+
+1. 在原生 **`handleDOMEvents.paste`** 阶段以 O(1) 判定同步快照剪贴板数据并 `preventDefault()`，把同步主线程耗时压至毫秒级，彻底绕开 ProseMirror 同步全量 `parseFromClipboard` 卡顿；
+2. 在实例 `.yaniv-editor__overlay-portal` 内展示轻量可取消进度浮层（纯内联 `var(--ye-*)` 样式），后台按每片 `<= 12ms` 时间片解析不可拆分的完整顶层块（整张 `<table>` 保持跨行 `rowspan`/`colspan`、整棵 `<ul>/<ol>` 保持嵌套列表闭合）；
+3. 中途点击「取消」、切入 `mode="preview"` 只读态或销毁实例时立即丢弃内存 `Slice`（文档零脏写、宿主零残缺 `update` 事件）；
+4. 完成后恢复实时映射的选区书签，以**前后 `closeHistory` 封口的唯一事务**原子提交——即使后台解析跨过 `500ms` 合并窗，仍保证 **1 次 `Undo` 完整撤回、1 次 `Redo` 完整重做**。
+
+::: info 桌面版 Word/WPS 内嵌 RTF 图片恢复边界
+仓内目前保留安全占位降级提示（`editor.officePasteImagePlaceholder` 与 `onPasteFromOfficeWithImages`）。桌面版 Word / WPS 剪贴板 `HTML + RTF` 真实配对样本待真机采集入仓后再解锁确定性 VML 归并与 RTF 图片保守恢复。
+:::
 
 ## 使用
 

@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-24
+
+企业级深水区架构重构大版本：双宿主壳层物理隔离、双向同构 Markdown AST 引擎与多源剪贴板路由、AI 子系统去单例状态机与零外链防外带沙箱、受限安全 DOCX 导入、Schema `JSONContent` 直出高保真 OOXML 导出以及超长粘贴前置拦截单步原子提交。
+
+### BREAKING CHANGES
+
+1. **AI 子系统物理废除模块级单例 `aiSuggestionManager` 与持久化 Schema Mark `AiHighlightMark`**
+   - 彻底删除 `src/features/ai/shared/aiSuggestionManager.ts` 与 `src/features/ai/shared/AiHighlightMark.ts`。AI 流式建议不再向文档 AST 写入临时 Mark 或提前插入占位空格，改为内存态 ProseMirror 插件状态 `aiSessionPluginKey` + `DecorationSet`（`idle` / `prompting` / `streaming` / `ready` / `stashed` / `conflict` 六态）。
+   - **迁移方式**：
+     - 使用 `<YanivEditor>` 的宿主无需任何改动：`FullEditorShell` 已按需挂载声明式 `<YanivAiHost>`；
+     - 自建壳层直接消费 `@yanivjs/yaniv-editor/ai` 的宿主：移除旧 `aiSuggestionManager` / `AiHighlightMark` 注册，改为注册 `AiSessionExtension` 并在编辑区挂载 `<YanivAiHost :editor="editor" />`，编程式控制改用 `getAiSessionController(editor)` / `AiSessionController`。
+     - 历史已落库的旧 `<span class="ai-highlight">` HTML 或 `aiHighlight` JSON Mark 仍会在 `ContentAdapter`、`/content` 与 `/markdown` 全链路中静默无损解包。
+
+### Added
+
+- **双向同构 Markdown 引擎与剪贴板路由子包 `@yanivjs/yaniv-editor/markdown`**：
+  - 提供零 DOM 依赖、ESM/CJS 同构双向转换管线 `parseMarkdownToDoc` / `parseMarkdownToSlice` / `serializeDocToMarkdown` / `createDefaultMarkdownSchema`，严格执行 `allowDangerousHtml: false`、顶层 `$$...$$` 公式包裹进段落 `math({ block: true })`、静态媒体 URL 白名单、可选受权 `mentionResolver` 零伪造、`profile: "ai-strict"` 零媒体剥离与全链路有损诊断 `warnings`。
+  - 新增 `MarkdownPaste` 扩展（`priority: 90`）、多源剪贴板优先级分类器 `classifyClipboardForMarkdown`、显式命令 `insertMarkdown` / `pasteAsMarkdown`（含斜杠/`+` 块菜单与 `Mod-Alt-v` 快捷键）以及可动态免重建切换的 `markdownPaste` prop。
+- **双宿主壳层物理拆分与视口/缩放治理**：
+  - 将 `EditorShell.vue` 拆分为无 UI 共享内核 `useEditorKernel.ts` + `FullEditorShell.vue` + `InlineEditorShell.vue`，CI 产物图门禁校验 `/inline` 静态启动闭包零泄漏 Full 专属模块。
+  - 页码估算升级为绑定会话 `generation` 的 `ResizeObserver` + 单帧 `requestAnimationFrame` 合并；新增 `zoomCoordinates.ts` 支持 50%–200% `transform: scale()` 逆比例坐标与 Pointer Events 图片拖拽缩放；`DragHandle` 升级为 `tr.mapping` 实时映射书签、身份复核与原生平级 WAI-ARIA 键盘菜单。
+- **AI 三层解耦架构与防外带安全沙箱（`@yanivjs/yaniv-editor/ai`）**：
+  - 新增实例级 `AiSessionController`、`AiSessionExtension`（`aiSessionPluginKey` + `DecorationSet`）与声明式 `<YanivAiHost>`：支持同页多实例并发流式生成、Plugin View 重建不断流（不变量 #38）、`stashed` 可聚焦 `.ye-ai-stash-pin` 徽章 / `Mod-Shift-a` 重开、逐笔 `StepMap` + `originalSlice` 指纹防等长篡改 `conflict` 保护，以及强制 `ai-strict` 的 `renderSafeAiPreviewHtml` 零外链网络请求防外带沙箱。
+- **受限安全 DOCX 导入、Schema `JSONContent` 直出高保真 OOXML 导出与超长粘贴前置拦截**：
+  - **DOCX 导入（`docxZipGuard.ts` / `wordImport.ts` / `WordButton.vue`）**：新增纯 TS 零依赖 ZIP 与图片头预扫描（校验条目数 `<= 2000`、Central Directory / Local Header 交叉解压字节 `<= 64MB`、高压缩比炸弹与单图 `25MP` / 整包 `120MP` 像素头防 OOM）；`mammoth.images.imgElement` 按并发度 `3` 接入实例 `uploadImage` / `registerSessionBlobUrl` 托管图片管线并过同构 `sanitizeHtmlToHast` 清洗；异步转换期间若用户继续编辑文档则弹出 `YeDialog` 冲突二次确认框，写入走前后 `closeHistory` 封口单步可撤销事务并校验真实 `committed` 回执。
+  - **DOCX 导出（`wordExport.ts`）**：确立 `exportDocJsonToWord(doc, options)` 为唯一 OOXML 组装核心（旧 `exportToWord(html)` 经同构 HAST `htmlToDocJson` 委派至同一核心），支持 A4 Section 纸型与严格 `px -> twip / half-point` 单位换算、全组合 Marks（6 位 RGB 与 `w:shd` 高亮底色）、跨行列合并/底色/列宽表格、独立重启与自定义 `start` 有序列表、任务项、Callout、Toggle/分栏/Video/Embed 外链卡片及 Math；内置单飞去重字节魔数媒体解析器（PNG/JPG/GIF/BMP 直出、WebP/AVIF 浏览器安全转 PNG、SVG 清洗 + `docx@9.7.1` 必填真 PNG fallback、故障单图优雅降级占位 + `warnings`）。
+  - **超长粘贴前置拦截（`largePastePipeline.ts` / `officePaste.ts`）**：在 `handleDOMEvents.paste` 原生事件入口以 O(1) `64KB` 阈值同步快照拦截并 `preventDefault()`，在 `.yaniv-editor__overlay-portal` 内以纯内联 `var(--ye-*)` 样式呈现可取消进度浮层（零 `style.css` 体积增重），后台按 `<= 12ms` 时间片编译不可拆分的完整顶层块（保真跨行合并表格与嵌套列表），完成后通过前后 `closeHistory` 封口唯一事务原子提交，保证跨越 `500ms` 后仍可 1 次 `Undo` 完整撤回 / 1 次 `Redo` 完整重做；中途取消/切只读/销毁零脏写、零残缺 `update`。
+
+### Security
+
+- Markdown 引擎补齐 32 层嵌套深度钳制、表格跨度 `128` 钳制、普通文本/标签/链接目的地 `<`/`>` 转义编码防下游 Raw HTML XSS 与链接逃逸，以及 32KB 线性剪贴板置信度扫描防 O(N²)/ReDoS。
+- AI 建议预览与采纳全程运行在 `ai-strict` 防外带沙箱中，经 Playwright `page.on("request")` 实测 0 意外媒体/外链请求。
+- DOCX 导入前阻断 ZIP 炸弹与像素炸弹；DOCX 导出校验真实媒体字节魔数并剥离 SVG 内脚本、事件属性、`foreignObject` 与外部引用。
+
 ## [0.4.0] — 2026-12-21
 
 企业级无头架构重塑、同构零编辑器内核展示层、Inline 评论扩展与受控表单稳定性大版本升级。

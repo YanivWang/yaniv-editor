@@ -2,14 +2,15 @@
 
 [English](./README.md) | 简体中文
 
-基于 Vue 3.5+ 与 Tiptap 3 的企业级无头富文本编辑器与同构静态展示组件库（**v0.4.0**）。
+基于 Vue 3.5+ 与 Tiptap 3 的企业级无头富文本编辑器、同构双向 Markdown 引擎与零内核静态展示组件库（**v0.5.0**）。
 
-| 形态                | 引入路径                        | 样式入口                            | 适用场景                                              |
-| ------------------- | ------------------------------- | ----------------------------------- | ----------------------------------------------------- |
-| `YanivEditor`       | `@yanivjs/yaniv-editor`         | `@yanivjs/yaniv-editor/style.css`   | 文档、CMS、知识库、电商详情后台                       |
-| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline`  | `@yanivjs/yaniv-editor/inline.css`  | 评论、社区回帖、表单紧凑富文本输入                    |
-| `YanivContentView`  | `@yanivjs/yaniv-editor/content` | `@yanivjs/yaniv-editor/content.css` | **零编辑器内核**同构 SSR/客户端静态详情展示与便携导出 |
-| AI（可选）          | `@yanivjs/yaniv-editor/ai`      | 随 `style.css` 提供                 | AI 辅助写作扩展与浮层菜单                             |
+| 形态                | 引入路径                         | 样式入口                            | 适用场景                                               |
+| ------------------- | -------------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| `YanivEditor`       | `@yanivjs/yaniv-editor`          | `@yanivjs/yaniv-editor/style.css`   | 文档、CMS、知识库、电商详情后台                        |
+| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline`   | `@yanivjs/yaniv-editor/inline.css`  | 评论、社区回帖、表单紧凑富文本输入（零 Full 壳层代码） |
+| `YanivContentView`  | `@yanivjs/yaniv-editor/content`  | `@yanivjs/yaniv-editor/content.css` | **零编辑器内核**同构 SSR/客户端静态详情展示与便携导出  |
+| Markdown 引擎       | `@yanivjs/yaniv-editor/markdown` | —                                   | 零 DOM 同构双向 Markdown AST 编译与多源剪贴板路由      |
+| AI（可选）          | `@yanivjs/yaniv-editor/ai`       | 随 `style.css` 提供                 | 实例级 AI 会话控制器、`YanivAiHost` 与写作扩展         |
 
 完整 API 参考与使用指南见 [`docs/`](./docs/index.md)（[在线文档](https://yanivwang.github.io/yaniv-editor/) · 运行 `pnpm docs:dev` 启动本地文档站）。[在线 Demo](https://yanivwang.github.io/yaniv-editor/examples/)。破坏性变更与迁移说明：[`CHANGELOG.md`](./CHANGELOG.md)。架构设计：[`ARCHITECTURE.md`](./ARCHITECTURE.md)。
 
@@ -42,8 +43,22 @@ import "@yanivjs/yaniv-editor/inline.css";
 import { YanivContentView, sanitizeYanivHtml, toPortableHtml } from "@yanivjs/yaniv-editor/content";
 import "@yanivjs/yaniv-editor/content.css";
 
-// 4. AI 辅助扩展（可选）
-import { ContinueWritingExtension, AiMenuButton, useAiConfig } from "@yanivjs/yaniv-editor/ai";
+// 4. 同构零 DOM 双向 Markdown 引擎与剪贴板路由
+import {
+  parseMarkdownToDoc,
+  serializeDocToMarkdown,
+  MarkdownPaste,
+} from "@yanivjs/yaniv-editor/markdown";
+
+// 5. AI 辅助扩展（可选 — 实例级会话控制器、DecorationSet 与声明式 YanivAiHost）
+import {
+  AiSessionExtension,
+  AiSessionController,
+  YanivAiHost,
+  ContinueWritingExtension,
+  AiMenuButton,
+  useAiConfig,
+} from "@yanivjs/yaniv-editor/ai";
 ```
 
 ## 快速上手
@@ -61,7 +76,7 @@ import type { JSONContent } from "@tiptap/core";
 
 const doc = ref<JSONContent>({
   type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text: "Hello Yaniv v0.4.0" }] }],
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Hello Yaniv v0.5.0" }] }],
 });
 </script>
 
@@ -161,6 +176,7 @@ const { html: wechatHtml, warnings } = toPortableHtml(articleHtml, { target: "we
 | `editorProps`            | `SafeHostEditorProps`                                     | —                  | 安全 ProseMirror `EditorProps` 子集（深合并类名，动态委托免重建）          |
 | `locale`                 | `string`                                                  | `"zh-CN"`          | 语言代码（`zh-CN` \| `en-US`）                                             |
 | `defaultOutlineExpanded` | `boolean`                                                 | `false`            | `outline` 能力开启时大纲面板是否初始展开                                   |
+| `markdownPaste`          | `boolean \| MarkdownPasteConfig`                          | `true`             | 剪贴板高置信度 Markdown 自动识别与可选受权 `mentionResolver`（免重建）     |
 | `aiConfig`               | `YanivEditorAiConfig`                                     | —                  | 宿主侧托管的 AI 配置                                                       |
 
 **主要事件**：

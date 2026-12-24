@@ -1,6 +1,6 @@
 # Architecture
 
-This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md) (74 enforced architectural invariants). See the root document for full normative specifications.
+This page is a **reading guide** for [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md) (78 enforced architectural invariants). See the root document for full normative specifications.
 
 ## Layer Overview
 
@@ -57,7 +57,7 @@ flowchart TB
 ## Session, Deterministic `sessionKey` & Two-Phase Recovery
 
 - **Triggers rebuild**: Enabled capability IDs (`resolveEnabledCapabilities`), `locale`, and the stable JSON signature of `extraExtensions`.
-- **Rebuild-free dynamic props**: `mode`, `appearance`, `shadcnColorFormat`, `colorMode`, `placeholder`, `maxLength`, `editorProps`, `mentionItems`, `uploadImage`/`uploadVideo`, `galleryImages`, `aiConfig`, `defaultOutlineExpanded`, `zIndexBase`.
+- **Rebuild-free dynamic props**: `mode`, `appearance`, `shadcnColorFormat`, `colorMode`, `placeholder`, `maxLength`, `editorProps`, `mentionItems`, `uploadImage`/`uploadVideo`, `galleryImages`, `aiConfig`, `markdownPaste`, `defaultOutlineExpanded`, `zIndexBase`.
 - **Two-phase `lastGoodSnapshot` commit**: `lastGoodSnapshot` advances only after candidate `Editor` construction, content adaptation (including atomic-node incompatibility checks when narrowing gates), and initial phase transition all succeed under the active `generation`. Failed candidates are immediately `destroy()`ed and reported via `@session-error`.
 
 ## Phase Transition {#phase-transition}

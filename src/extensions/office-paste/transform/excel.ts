@@ -43,22 +43,16 @@ const wrapCellTextInColor = (cell: HTMLElement, color: string): void => {
   cell.appendChild(span);
 };
 
-/** Excel 复制的表格：结构化插入表格节点 */
-export function transformExcelPaste(view: EditorView, event: ClipboardEvent): boolean {
-  const clipboardData = event.clipboardData;
-  if (!clipboardData) return false;
-
-  const html = clipboardData.getData("text/html");
-  if (!html) return false;
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
+/**
+ * 检测并就地为 Excel 剪贴板 HTML 文档内的 `<table>` 注入内联背景色、对齐与字体色包装。
+ * 返回处理后的 `<table>` 节点；非 Excel 剪贴板返回 `null`。
+ */
+export function prepareExcelTableFromDocument(doc: Document): HTMLTableElement | null {
   const xmlnsAttr = doc.documentElement.getAttribute("xmlns:x") || "";
-  const excel = xmlnsAttr.includes("office:excel");
-  if (!excel) return false;
+  if (!xmlnsAttr.includes("office:excel")) return null;
 
   const table = doc.querySelector("table");
-  if (!table) return false;
+  if (!table) return null;
 
   const styleText = Array.from(doc.head.querySelectorAll("style"))
     .map((style) => style.textContent || "")
@@ -76,6 +70,22 @@ export function transformExcelPaste(view: EditorView, event: ClipboardEvent): bo
     // Color mark 的 parseHTML 认的是 <span style="color:…">，所以包一层。
     if (styleMap.color) wrapCellTextInColor(cell, styleMap.color);
   });
+
+  return table;
+}
+
+/** Excel 复制的表格：结构化插入表格节点 */
+export function transformExcelPaste(view: EditorView, event: ClipboardEvent): boolean {
+  const clipboardData = event.clipboardData;
+  if (!clipboardData) return false;
+
+  const html = clipboardData.getData("text/html");
+  if (!html) return false;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const table = prepareExcelTableFromDocument(doc);
+  if (!table) return false;
 
   const { schema } = view.state;
   const parsed = ProseMirrorDOMParser.fromSchema(schema).parse(table);

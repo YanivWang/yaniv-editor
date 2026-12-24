@@ -2,11 +2,12 @@
 
 ## 支持的版本 / Supported versions
 
-当前对最新的 `0.4.x` 发布线提供安全修复；更早的发布线请先升级至 `0.4.x`。
+当前对最新的 `0.5.x` 发布线提供安全修复；更早的发布线请先升级至 `0.5.x`。
 
 | Version | Supported |
 | ------- | --------- |
-| 0.4.x   | ✅        |
+| 0.5.x   | ✅        |
+| 0.4.x   | ⚠️ 维护中 |
 | < 0.4   | ❌        |
 
 ## 报告漏洞 / Reporting a vulnerability
@@ -35,6 +36,9 @@
   - **阶段 C（隔离增强）**：仅基于干净纯文本与 `data-latex` 在隔离生成器中生成高亮与公式节点；KaTeX 固定 `trust: false`、限制 `maxExpand` / `maxSize` 与单公式字符上限并按单次调用隔离 `macros`。
 - **单属性 CSS 值文法与数值上限白名单（`stylePolicy.ts`）**：编辑器 JSON 节点属性（`fontSize`、`lineHeight`、`TableCellWithBackground`、`Embed`、表格 `colwidth`）与静态 HTML 内联 `style` 均经过单值文法校验与合理尺寸上下限约束，拒绝分号多声明拼接、`url(...)`、`expression(...)`、`position`、`z-index` 与自定义 `--*` 变量注入。
 - **受控图片导入管线**：文件选择、拖拽与剪贴板粘贴统一经过 MIME 类型校验（拦截 `image/svg+xml`）与 `maxImageSizeBytes` 大小限制。
+- **双向 Markdown 安全沙箱（`@yanivjs/yaniv-editor/markdown`）**：强制 `allowDangerousHtml: false`（Markdown 内联原始 HTML 一律按纯文本保留，导出对普通文本与链接目的地编码/转义 `<`、`>` 防下游 Raw HTML XSS 与链接逃逸）；递归解析钳制深度上限 `32` 与表格跨度上限 `128` 防 DoS；未显式传入受权 `mentionResolver` 时绝不从 `@handle` 文本伪造 `Mention` 节点与用户 ID。
+- **AI 建议零外链防外带沙箱（`profile: "ai-strict"`）**：AI 流式预览与采纳全程物理剥离 `<img>` / `<video>` / `<iframe>` / `<svg>` / `Embed` 与 CSS `url(...)`，阻断通过提示词注入触发外链图片/媒体自动加载外带敏感正文；流式期间使用内存 `DecorationSet` 渲染，零临时 Mark 污染文档 AST。
+- **DOCX 导入导出安全防线**：`.docx` 导入在交给 `mammoth` 前执行纯 TS ZIP 预扫描（校验条目数 `<= 2000`、Central Directory / Local Header 交叉解压字节 `<= 64MB`、高压缩比炸弹及 `word/media/*` 嵌入图单图 `<= 25MP` / 整包 `<= 120MP` 像素头上限），嵌入图片走并发受控托管上传并经同构 `sanitizeHtmlToHast` 清洗；`.docx` 导出对媒体执行真实字节魔数校验（拒绝扩展名伪装），SVG 严格剥离 `<script>`、`on*`、`<foreignObject>` 与外部 `href`/`url(...)` 后附带真实 PNG fallback。
 
 集成方（宿主服务端与应用）必须负责的部分：
 

@@ -10,40 +10,31 @@ pnpm add docx file-saver  # 使用 .docx 导出时安装
 ```
 
 ```vue
-<YanivEditor preset="full" />
-<YanivEditor preset="full" appearance="word" />
+<YanivEditor preset="full" :upload-image="uploadImage" />
+<YanivEditor preset="full" appearance="word" :upload-image="uploadImage" />
 ```
 
-## 导入
+## 受限安全导入（`.docx`）
 
-- 格式：`.docx`
-- 实现：mammoth → HTML → `setContent`
-- 支持：Heading 1–6 样式映射、链接（sanitize + `target=_blank`）
+- **ZIP 与图片像素防炸弹预扫描（`docxZipGuard`）**：在进入 `mammoth` 解析前执行纯 TS 零依赖预扫描，拦截非 ZIP 文件、条目数爆炸（`> 2000`）、Central Directory / Local Header 交叉解压体积超限（`> 64MB`）、异常压缩比炸弹，以及 `word/media/*` 嵌入图片单图 `> 25MP` / 整包 `> 120MP` 像素头防 OOM。
+- **受控并发托管图片管线**：通过 `mammoth.images.imgElement` 按并发度 `3` 接入实例统一图片策略——配置 `:upload-image` 时上传至对象存储并经 `normalizeSafeMediaUrl` 校验；未配置时自动降级为可随实例卸载自动回收的会话级 `blob:` URL；SVG 与超限单图跳过并汇入 `warnings`，不阻断正文。
+- **同构安全清洗与单步可撤销**：`mammoth` 产出的 HTML 统一过同构 `sanitizeHtmlToHast` 安全清洗（支持 Heading 1–6、表格、列表与安全外链），写入走前后 `closeHistory` 封口的单笔可撤销替换事务（1 次 `Undo` 完整恢复导入前原文）。
+- **两级确认防误覆**：文档非空时先弹替换确认；异步解析/传图期间若用户继续编辑了文档，落盘前自动弹出**并发编辑冲突二次确认框**，严禁静默覆盖新输入。
 
-顶栏 Word 按钮 → 导入 modal，支持拖拽上传。
+## 高保真 Schema JSON 直出导出（`.docx`）
 
-::: warning 导入会替换整个文档
-用的是 `setContent`，当前内容会被文件内容整份换掉。**文档非空时会先弹确认**，
-确认后才执行；取消则什么也不做。空文档直接导入，不打断。
+导出核心 `exportDocJsonToWord(doc: JSONContent, options?)` 直接消费编辑器 `editor.getJSON()` 组装 OOXML（旧 `exportToWord(html)` 经同构 HAST 转 `JSONContent` 后委派至同一核心，返回 `{ blob, warnings }`）：
 
-图片 `src` 由 `image` 节点的 `parseHTML` 过媒体白名单（`mediaSrcPolicy`），
-不合格的直接不产生节点——这条路径实测已覆盖，不需要在导入侧另做清洗。
-:::
-
-## 导出
-
-- 输出：`.docx`（docx + file-saver）
-- 支持：H1–H6、段落对齐、粗斜体下划线删除线、上下标、链接、有序/无序列表（嵌套）、表格、代码块、blockquote、hr
-
-顶栏 Word 按钮 → 导出 modal，可指定文件名。
-
-::: warning 导出的覆盖边界
-导出流水线（`wordExport.ts`）按 `getHTML()` 的标签逐条映射，未显式覆盖的标签走「有子节点就递归、否则丢弃」：
-
-- **完全丢失**：图片、视频、数学公式、嵌入卡片 —— 它们渲染成没有文字内容的 `<img>` / `<video>` / 空 `<span>` / 空 `<div>`。
-- **保留文字、丢失结构**：Toggle / Callout / 分栏等 Notion 容器会被拆成普通段落；提及保留 `@名称` 文本，丢失胶囊样式。
-- **降级表达**：分割线导出为一行 `─` 字符，不是真正的 Word 分隔符；引用块用左缩进 + 左边框模拟。
-  :::
+- **A4 版面与严格单位换算**：显式输出 A4 Section（`11906 × 16838` twips）与标准页边距；仅对合法正数 `px` 按 96 DPI 执行 `twip = px × 15` 与 `halfPoint = px × 1.5` 换算，拒绝 `em` / `rem` / `%` 盲算。
+- **全组合 Marks 与高保真块级节点**：
+  - 文本样式：6 位 RGB 字体色、字体族、字号、`w:shd` 全 RGB 高亮底色、粗斜下划删除线、上下标、等宽行内代码、安全外链 `ExternalHyperlink`，静默无损忽略历史 `aiHighlight`；
+  - 表格与列表：跨行 `rowSpan`（`w:vMerge`）、跨列 `columnSpan`（`w:gridSpan`）、`colwidth` 缩放列宽、单元格背景色、表头行加粗重复、多级无序列表、独立重启与自定义 `start` 有序列表、任务列表 `☑ / ☐`；
+  - 富容器与媒体：Callout 底色左边框与图标前缀、代码块、行内/块级 Math LaTeX、Mention；Toggle 与分栏按阅读序展开并回报 `warnings`，Video / Embed 导出为带链接的卡片段落并回报 `warnings`。
+- **字节魔数媒体解析管线**：内置超时、单图/总字节上限与同 URL Promise 单飞去重，依据真实字节魔数识别格式（拒绝扩展名伪装）：
+  - PNG / JPG / GIF / BMP：按 A4 版心等比缩放直出 `ImageRun`；
+  - WebP / AVIF：浏览器端经 `createImageBitmap` / 离屏 Canvas 转码为真 PNG（纯 Node 无转码器时降级可读占位 + `warnings`）；
+  - SVG：严格剥离 `<script>`、`on*`、`<foreignObject>` 与外部 `href`/`url(...)`，并按 `docx@9.7.1` `SvgMediaOptions` 附带真实 PNG fallback；
+  - CORS / 404 / 超时 / 非法魔数：单图降级为 `[Image: ...]` 占位并记录 `warnings`，绝不中断整份 `.docx` 导出。
 
 ## 与 Office 粘贴的区别
 
@@ -56,3 +47,4 @@ pnpm add docx file-saver  # 使用 .docx 导出时安装
 ## 相关
 
 - [Office 粘贴](./office-paste.md)
+- [Markdown 双向引擎](./markdown.md)

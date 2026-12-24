@@ -28,7 +28,11 @@
 | 翻译   | TranslationExtension     | 15 种目标语言   |
 | 自定义 | CustomAiExtension        | 用户输入 prompt |
 
-交互 UX：**AiSuggestionPopover** 流式展示建议，可接受/拒绝；**AiHighlightMark** 高亮建议区域。
+交互与架构（v0.5.0 三层解耦）：
+
+- **实例级会话控制器（`AiSessionController`）**：每编辑器实例独立持有会话与在途流控制器，同页多实例并发流式生成互不干扰；开关 BubbleMenu 引发 Plugin View 重建时不断开在途流；
+- **不可变 `DecorationSet` 六态状态机（`AiSessionExtension` / `aiSessionPluginKey`）**：覆盖 `idle` / `prompting` / `streaming` / `ready` / `stashed`（支持点击锚点徽章或 `Cmd/Ctrl+Shift+A` 重开）/ `conflict`（原文被篡改自动锁定防止误覆盖）；流式期间零持久化临时 Mark 污染文档 AST；
+- **声明式浮层与防外带沙箱（`<YanivAiHost>`）**：`AiSuggestionPopover` / `CustomAiPopover` 挂载于实例级 `.yaniv-editor__overlay-portal`，预览与采纳全程运行在 `ai-strict` 零媒体沙箱中（0 意外图片/外链网络请求），接受建议以单笔 `closeHistory` 原子事务写入并支持 1 次 `Undo` 完整回退。
 
 ## 配置来源（优先级）
 
@@ -64,6 +68,10 @@ AI 模块从 `@yanivjs/yaniv-editor/ai` 导入，根包不 re-export：
 
 ```ts
 import {
+  AiSessionExtension,
+  AiSessionController,
+  getAiSessionController,
+  YanivAiHost,
   ContinueWritingExtension,
   PolishExtension,
   SummarizeExtension,

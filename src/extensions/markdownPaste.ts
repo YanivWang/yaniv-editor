@@ -100,6 +100,12 @@ export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
     };
   },
 
+  addStorage() {
+    return {
+      classifyClipboard: classifyClipboardForMarkdown,
+    };
+  },
+
   addCommands() {
     const extOptions = this.options;
     return {

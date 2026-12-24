@@ -28,7 +28,11 @@ After selecting text, trigger via the floating menu; with `full` preset and AI e
 | Translate        | TranslationExtension     | 14 target languages   |
 | Custom           | CustomAiExtension        | User-provided prompt  |
 
-UX: **AiSuggestionPopover** streams suggestions with accept/reject; **AiHighlightMark** highlights the suggestion region.
+Architecture & UX (v0.5.0 3-layer decoupled):
+
+- **Instance-scoped `AiSessionController`**: Each editor owns an isolated controller so concurrent multi-instance streams never interfere; toggling BubbleMenu / Plugin View rebuilds never aborts an in-flight stream;
+- **Immutable `DecorationSet` 6-state machine (`AiSessionExtension` / `aiSessionPluginKey`)**: `idle` / `prompting` / `streaming` / `ready` / `stashed` (reopen via anchor pin button or `Cmd/Ctrl+Shift+A`) / `conflict` (fingerprints original slice to block silent overwrite when the source range changes); zero temporary Marks ever pollute the document AST;
+- **Declarative `<YanivAiHost>` & zero-exfiltration sandbox**: `AiSuggestionPopover` and `CustomAiPopover` mount inside `.yaniv-editor__overlay-portal`; preview and acceptance enforce `ai-strict` media stripping (zero unintended image/external requests) and commit in a single `closeHistory`-bounded Undo step.
 
 ## Config Sources (Priority)
 
@@ -66,6 +70,10 @@ AI modules are imported from `@yanivjs/yaniv-editor/ai`; the root package does n
 
 ```ts
 import {
+  AiSessionExtension,
+  AiSessionController,
+  getAiSessionController,
+  YanivAiHost,
   ContinueWritingExtension,
   PolishExtension,
   SummarizeExtension,

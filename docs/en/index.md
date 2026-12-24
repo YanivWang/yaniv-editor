@@ -1,6 +1,6 @@
 # Yaniv Editor Docs
 
-Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor and isomorphic zero-kernel static display library (current **v0.4.0**).
+Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor and isomorphic zero-kernel static display library (current **v0.5.0**).
 
 Built on headless `reka-ui` primitives and single-file tree-shakeable SVG icons with **zero `ant-design-vue` dependency**, native `appearance="shadcn"` theme integration, and Node 22 / Nuxt isomorphic SSR content rendering (see [Getting Started](./guide/getting-started.md)).
 
@@ -14,6 +14,7 @@ Built on headless `reka-ui` primitives and single-file tree-shakeable SVG icons 
 | Look up props                        | [YanivEditor API](./api/yaniv-editor.md) · [YanivInlineEditor API](./api/yaniv-inline-editor.md)               |
 | Use Shadcn / custom themes           | [Appearance & Color](./guide/appearance.md)                                                                    |
 | Notion-style block editing           | [Block Editing](./features/block-editing.md)                                                                   |
+| Bidirectional Markdown               | [Markdown Engine](./features/markdown.md) + [Markdown API](./api/markdown.md)                                  |
 | Integrate AI                         | [AI Assistance](./features/ai.md) + [AI Config](./api/ai-config.md)                                            |
 | Overlays / z-index                   | [Z-Index & Overlays](./guide/z-index.md)                                                                       |
 | Understand code structure            | [Architecture](./contributing/architecture.md)                                                                 |
@@ -22,12 +23,13 @@ Built on headless `reka-ui` primitives and single-file tree-shakeable SVG icons 
 
 ## Component Shapes
 
-| Shape              | Import                          | Stylesheet                          | Use case                                       |
-| ------------------ | ------------------------------- | ----------------------------------- | ---------------------------------------------- |
-| Full Editor        | `@yanivjs/yaniv-editor`         | `@yanivjs/yaniv-editor/style.css`   | Documents, CMS, knowledge base, authoring      |
-| Inline Editor      | `@yanivjs/yaniv-editor/inline`  | `@yanivjs/yaniv-editor/inline.css`  | Comments, forum replies, compact forms         |
-| Static ContentView | `@yanivjs/yaniv-editor/content` | `@yanivjs/yaniv-editor/content.css` | Zero-kernel SSR/client article & comment feeds |
-| AI                 | `@yanivjs/yaniv-editor/ai`      | Included in `style.css`             | Optional AI writing extensions                 |
+| Shape              | Import                           | Stylesheet                          | Use case                                                 |
+| ------------------ | -------------------------------- | ----------------------------------- | -------------------------------------------------------- |
+| Full Editor        | `@yanivjs/yaniv-editor`          | `@yanivjs/yaniv-editor/style.css`   | Documents, CMS, knowledge base, authoring                |
+| Inline Editor      | `@yanivjs/yaniv-editor/inline`   | `@yanivjs/yaniv-editor/inline.css`  | Comments, forum replies, compact forms                   |
+| Static ContentView | `@yanivjs/yaniv-editor/content`  | `@yanivjs/yaniv-editor/content.css` | Zero-kernel SSR/client article & comment feeds           |
+| Markdown Engine    | `@yanivjs/yaniv-editor/markdown` | No CSS required                     | Zero-DOM isomorphic bidirectional MDAST & smart paste    |
+| AI                 | `@yanivjs/yaniv-editor/ai`       | Included in `style.css`             | Optional AI writing extensions (instance-scoped session) |
 
 ## Full Editor Four-Axis API
 

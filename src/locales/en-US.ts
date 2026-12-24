@@ -65,6 +65,7 @@ export const enUS: TiptapLocale = {
     wordImportSuccess: "Word file imported successfully",
     wordExportSuccess: "Word file exported successfully",
     wordImportFailed: "Word file import failed",
+    wordImportSecurityBlocked: "Word file was blocked by security or image pixel limits",
     wordExportFailed: "Word file export failed",
     optionalPeerMissing:
       'Optional dependency "{pkg}" is not installed. Please install it to use this feature.',
@@ -166,6 +167,10 @@ export const enUS: TiptapLocale = {
     importWordReplaceHint:
       "Importing a Word file replaces the current document with the file's content. Everything you have now will be lost. Continue?",
     importWordReplaceConfirm: "Replace",
+    importWordConflictTitle: "Document changed during import",
+    importWordConflictHint:
+      "The document was edited while the Word file was being parsed. Continuing will overwrite those edits (you can still undo in one step). Continue?",
+    importWordConflictConfirm: "Overwrite",
     importWord: "Import Word",
     exportWord: "Export Word",
     clickOrDragUploadWord: "Click or drag Word file to this area",
@@ -228,6 +233,8 @@ export const enUS: TiptapLocale = {
     officePasteImageBatchHint:
       "Merged {count} paste notifications containing local images in this session.",
     officePasteImagePlaceholder: "[Image will be carried in by the document HTML]",
+    largePasteProgress: "Parsing and pasting large document ({percent}%)...",
+    largePasteCancel: "Cancel",
     pasteAsMarkdown: "Paste as Markdown",
 
     enterValidLink: "Please enter a valid link URL",

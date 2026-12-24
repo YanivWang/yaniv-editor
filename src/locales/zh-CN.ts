@@ -65,6 +65,7 @@ export const zhCN: TiptapLocale = {
     wordImportSuccess: "Word 文件导入成功",
     wordExportSuccess: "Word 文件导出成功",
     wordImportFailed: "Word 文件导入失败",
+    wordImportSecurityBlocked: "Word 文件未通过安全结构或图片像素校验，已阻止导入",
     wordExportFailed: "Word 文件导出失败",
     optionalPeerMissing: "未安装可选依赖 {pkg}，请先安装后再使用此功能",
     imageUploadNotConfigured: "未配置图片上传接口，当前使用本地预览，生产环境请自行实现上传逻辑",
@@ -161,6 +162,10 @@ export const zhCN: TiptapLocale = {
     importWordReplaceTitle: "导入会替换整个文档",
     importWordReplaceHint: "导入 Word 会用文件内容替换当前文档，现有内容将全部丢失。确定继续吗？",
     importWordReplaceConfirm: "替换",
+    importWordConflictTitle: "文档在导入过程中已被修改",
+    importWordConflictHint:
+      "在解析 Word 文件期间，当前文档内容发生了新的修改。继续写入将覆盖这些修改（写入后仍可单步撤销），是否继续？",
+    importWordConflictConfirm: "覆盖写入",
     importWord: "导入 Word",
     exportWord: "导出 Word",
     clickOrDragUploadWord: "点击或拖拽 Word 文件到此区域",
@@ -221,6 +226,8 @@ export const zhCN: TiptapLocale = {
       "内联图片已替换为占位符，并尽可能保留 HTML 样式。若要嵌入原图，请通过「插入图片」上传，或粘贴图片更少的内容后再试。",
     officePasteImageBatchHint: "本次会话已合并 {count} 次含本地图片的粘贴提示。",
     officePasteImagePlaceholder: "[图片将由文档 HTML 带入]",
+    largePasteProgress: "正在解析并粘贴长文档（{percent}%）...",
+    largePasteCancel: "取消粘贴",
     pasteAsMarkdown: "粘贴为 Markdown",
 
     enterValidLink: "请输入有效的链接地址",

@@ -82,6 +82,7 @@ export interface TiptapLocale {
     wordImportSuccess: string;
     wordExportSuccess: string;
     wordImportFailed: string;
+    wordImportSecurityBlocked: string;
     wordExportFailed: string;
     optionalPeerMissing: string;
     imageUploadNotConfigured: string;
@@ -177,6 +178,9 @@ export interface TiptapLocale {
     importWordReplaceTitle: string;
     importWordReplaceHint: string;
     importWordReplaceConfirm: string;
+    importWordConflictTitle: string;
+    importWordConflictHint: string;
+    importWordConflictConfirm: string;
     importWord: string;
     exportWord: string;
     clickOrDragUploadWord: string;
@@ -239,6 +243,8 @@ export interface TiptapLocale {
     officePasteImageBatchHint: string;
     /** 写进文档正文的图片占位文案（会被转义后包进 `<span data-office-paste-image>`） */
     officePasteImagePlaceholder: string;
+    largePasteProgress: string;
+    largePasteCancel: string;
     pasteAsMarkdown: string;
 
     enterValidLink: string;

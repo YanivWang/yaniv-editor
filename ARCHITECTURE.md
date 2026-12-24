@@ -1,8 +1,8 @@
 # Yaniv Editor 架构设计
 
-Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
+Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.5.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **77 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **78 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1351,10 +1351,10 @@ src/shared/
 3. **Chrome** — 显隐只读 chromePolicy；单一 `v-if`，仅 session loading 骨架允许 `v-show`；`v-show` 内子组件必须能处理 `editor === null`。`outlinePanelExpanded` 不进 chromePolicy，由 `provideOutlinePanel` 直接持有。
 4. **Provide** — 核心 context 挂在 EditorShell 根，不沉入会被 preview 卸载的子树；`provideOutlinePanel` 与 `provideFindReplacePanel` 必须提升至 EditorShell 根（前者持有大纲展开态，后者让「面板 + Ctrl/Cmd+F」与顶栏按钮解耦）。
 5. **Appearance 实例隔离** — `customAppearances` Map 与相关状态禁止作为模块级单例，移入 `useEditorAppearance` 实例作用域；`watchSystemColorMode` 生命周期由 composable 内部 `onWatcherCleanup` 自动管理，Shell 无需手动 teardown。
-6. **ContentAdapter 原子性** — 所有**受控内容写入**（`initialContent` / `v-model:content` 回写、session 重建灌入）一律走 `ContentAdapter` 的 raw transaction + `BYPASS_GUARD_META`（字符串常量 `"yaniv:bypassGuard"`，见不变量 #36），`ContentAdapter` 内部禁止出现 `editor.commands.setContent`；phase 切换的清理命令在 `editable=true` 时刻执行（先 emit 再 setEditable）。用户主动触发、本就该进 undo 栈且本就该在 preview 下被守卫拦掉的写入不受此约束——目前仅 Word 导入（`wordImport.ts`）走 `chain().setContent()`。
+6. **ContentAdapter 原子性** — 所有**受控内容写入**（`initialContent` / `v-model:content` 回写、session 重建灌入）一律走 `ContentAdapter` 的 raw transaction + `BYPASS_GUARD_META`（字符串常量 `"yaniv:bypassGuard"`，见不变量 #36），`ContentAdapter` 内部禁止出现 `editor.commands.setContent`；phase 切换的清理命令在 `editable=true` 时刻执行（先 emit 再 setEditable）。用户主动触发、本就该进 undo 栈且本就该在 preview 下被守卫拦掉的整文档替换不受此约束——如 Word 导入（`wordImport.ts` 的 `commitImportedWordHtml`）通过前后 `closeHistory` 封口的单笔可撤销替换事务写入并校验 `committed` 真实提交回执，不走 `ContentAdapter` 的清栈受控同步通道。
 7. **Locale 实例隔离** — 扩展层 / Chrome 组件禁止 `import { t } from "@/locales"`；扩展走 `ctx.locale` 静态快照，Vue 组件走 `inject(EditorLocaleKey)`；全局 `t()` 仅作 SSR/非组件兜底。
    既拿不到 `ctx.locale` 也拿不到 inject 的模块（`config/useAiConfig.ts` 这类纯 composable / 纯函数）**只返回语言包 key**，由上层持有解析器的组件翻译；需要自己产出文案的模块（`features/ai/client.ts`）通过入参接收实例解析器（`createAiClient({ getLocaleText })`），并只在解析器缺席时退回英文兜底串。**禁止**在这类模块里写中文常量。
-   用**独立 `createApp`** 挂载的浮层（如 `aiSuggestionManager` 的 AI 弹层）继承不到 EditorShell 的 provide，必须把 `t` 作为**显式 prop** 传入，**禁止**自铺一份 `provide(editorLocaleKey)`——那样 `locale` / `messages` 只能填假值，读它们的组件会拿到与实例不符的语言。被这样挂载的组件同时保留 `useEditorT()` 回退，以兼容宿主在组件树内直接使用。
+   用**独立 `createApp`** 挂载的浮层（如 v0.4.x 历史版 `aiSuggestionManager` 的 AI 弹层；v0.5.0 起已重构为实例级声明式 `<YanivAiHost>` 见不变量 #77）继承不到 EditorShell 的 provide，必须把 `t` 作为**显式 prop** 传入，**禁止**自铺一份 `provide(editorLocaleKey)`——那样 `locale` / `messages` 只能填假值，读它们的组件会拿到与实例不符的语言。被这样挂载的组件同时保留 `useEditorT()` 回退，以兼容宿主在组件树内直接使用。
    **语言包是异步加载的，实例 locale 只有一个加载方**：`provideEditorLocale` 的 watch 里 `await` 的结果
    必须过陈旧守卫（`onCleanup` 置位后丢弃），否则快速切换 locale 时先发起的那次会「后发先至」覆盖新结果，
    界面语言与 `locale` 对不上且不会自愈。EditorShell **禁止**另起 watch 再加载一份语言包——
@@ -1370,8 +1370,8 @@ src/shared/
 12. **AI config 动态化** — AI 扩展的所有运行时配置（apiKey / model / endpoint / timeout）必须通过 `getXxx: () => ctx.aiConfig()?.xxx` getter 形式声明，**禁止**在 configure 阶段静态取值。
 13. **浮层与 z-index** — 全局浮层（bubble menu、BlockPicker、mention、AI popover、Ant Design Dropdown/Select/Popover/Modal/Tooltip、自建 Toast/Notice 等）必须挂载在 `EditorShell` 内的 `.yaniv-editor__overlay-portal`，**禁止** teleport / appendTo / `getPopupContainer` / `getContainer` 回退到 `document.body`（HTML5 drag preview 与隐藏 file input 除外）；**禁止** Ant Design 静态 `message` / `notification`（全局单例 + body）。`--ye-z-*` token 仅定义在 `.yaniv-editor`，`zIndexBase` prop 写入 `--ye-z-base`；JS 通过 `getYeZIndex(token, root)` 读取 portal token，**禁止** `:root` fallback。统一入口：`useOverlayMountTarget` / `useOverlayBubbleMenu`（`src/composables/useOverlayMount.ts`）、`useOverlayFeedback` / `showOverlayToast` / `showOverlayNotice`（`src/core/overlayFeedback.ts`）。
 14. **能力按 gate 代码分割** — `capabilities/registry.ts` 中**默认 preset（`basic`）关闭的能力一律 `await import()`**，只有 `basic` 已开启的（core / image）才允许静态 import。gate 必须同时决定「运行时是否注册」与「是否进入 bundle」；否则 `preset` / `features` 只是运行时开关，接入方仍要下载全部能力。同理，`ToolbarNav` / `EditorEditChrome` 中由 gate 控制显隐的组件必须用 `defineAsyncComponent`。CI 有产物断言守着（主 chunk 不得出现 `dragHandle` / `slashCommand` / `searchReplace` / AI 适配器的特征串）。
-15. **禁止模块级可变状态** — 库需支持同页多实例，`let x = ...` 形式的模块级配置会让实例互相覆盖。所有实例相关状态走 provide/inject 或 **owner 键控注册表**（每实例一个 `Symbol`）。历史事故：outline `scrollParent`、AI `hostConfig`（未传 `ai-config` 的实例会静默复用另一实例的密钥）、`aiSuggestionManager` 的构建期 `bindLocale`。无 owner 的查询在存在多个登记方时必须**显式返回 null 并告警**，不得任选其一——任选其一正是缺陷本身。**例外清单以静态护栏 `src/moduleLevelState.test.ts` 为准**：那里逐条登记了当前 12 处模块级可变状态（`locales/manager` 的语言包缓存与全局默认、`translateStore` 的翻译目标语言、`features/ai/config` 的用户 AI 配置）以及**它们为什么不该按实例隔离**；新增一处未登记的就会转红，清单里留下已删掉的条目同样转红。
-    确有跨 session 存活的单例（`aiSuggestionManager`）时，**清理必须由它自己订阅 `editor.on("destroy")` 触发，并持有显式反订阅句柄**（换实例时先摘旧监听）：Session 层只 destroy editor，不会通知功能层；而反过来让 Session 层去调功能层的 `destroy()` 会把门控能力拉回主 chunk，违反不变量 14。同理，凡触碰 editor 的方法都要经存活判断取用（`liveEditor()`），异步回调必须在**回调发生时**重取——销毁后 `editor.state` 仍可读，但凡走到 `editor.view` 的一律抛错。
+15. **禁止模块级可变状态** — 库需支持同页多实例，`let x = ...` 形式的模块级配置会让实例互相覆盖。所有实例相关状态走 provide/inject 或 **owner 键控注册表**（每实例一个 `Symbol`）。历史事故：outline `scrollParent`、AI `hostConfig`（未传 `ai-config` 的实例会静默复用另一实例的密钥）、已移除的历史单例 `aiSuggestionManager` 的构建期 `bindLocale`。无 owner 的查询在存在多个登记方时必须**显式返回 null 并告警**，不得任选其一——任选其一正是缺陷本身。**例外清单以静态护栏 `src/moduleLevelState.test.ts` 为准**：那里逐条登记了当前 22 处模块级可变状态（`locales/manager` 的语言包缓存与全局默认、`translateStore` 的翻译目标语言、`features/ai/config` 的用户 AI 配置等）以及**它们为什么不该按实例隔离**；新增一处未登记的就会转红，清单里留下已删掉的条目同样转红。
+    若历史或后续确有跨 session 存活的外部协调对象（如 v0.4.x 时代的 `aiSuggestionManager`，v0.5.0 已彻底去单例化并迁移至 `AiSessionExtension` 存储的实例级 `AiSessionController`），**清理必须由它自己订阅 `editor.on("destroy")` 触发，并持有显式反订阅句柄**（换实例时先摘旧监听）：Session 层只 destroy editor，不会通知功能层；而反过来让 Session 层去调功能层的 `destroy()` 会把门控能力拉回主 chunk，违反不变量 14。同理，凡触碰 editor 的方法都要经存活判断取用（`liveEditor()`），异步回调必须在**回调发生时**重取——销毁后 `editor.state` 仍可读，但凡走到 `editor.view` 的一律抛错。
 16. **HTML 入口惰性解析** — 传入的 HTML 字符串必须经 `DOMParser.parseFromString(..., "text/html")` 解析（惰性文档，无 browsing context）。**禁止** `element.innerHTML = html`：那样节点建在活动文档中，`<img onerror>` / `<svg onload>` 会立即执行、外链资源会真实请求。Inline 的 `v-model:content` 直接接收宿主 HTML，是 UGC 场景的存储型 XSS 面。
 17. **URL 白名单单一入口** — 链接走 `normalizeSafeUrl`、图片/视频走 `normalizeSafeMediaUrl`、iframe 走 `normalizeSafeFrameUrl`（比链接更严格：仅 http/https，且不做 `https://` 自动补全）。节点属性（如 `embed.provider`）**不构成安全边界**——它可由粘贴的 JSON 直接指定，域名判断只是选择渲染形态，真正的边界永远是白名单函数。iframe 必须带 `sandbox`，`allow` 按需最小化。
     **白名单必须落在「属性进入文档」处，而不只是 DOM 边界**：节点的 `parseHTML` / `renderHTML` 只覆盖「从 HTML 解析进来 / 渲染成 DOM 出去」，JSON 内容与 `setImage()` / `setVideo()` / `insertContent()` 这两条路径根本不经过 DOM——`renderHTML` 会把输出洗干净，于是危险值虽然进了 `attrs`，`getHTML()` 却看不出来，而 `getJSON()`（公开 API）会把它原样交给宿主。因此媒体 src 的强制点有三处，缺一不可：① 节点 `parseHTML` / `renderHTML`；② `adaptJsonToSchema`（所有 JSON 内容的唯一漏斗）逐节点调 `sanitizeMediaSrcAttrs`；③ `createMediaSrcGuardPlugin` 的 `appendTransaction` 事务级兜底。见 `src/utils/mediaSrcPolicy.ts` 与 `src/utils/mediaSrcPolicy.test.ts`（四条入口逐一断言）。
@@ -1746,12 +1746,12 @@ src/shared/
     别的实例正在用的那一份。实测 `.drag-handle__drag-image`（整个块的深拷贝）两种
     都中了。持引用后 `dragend` / 停止交互 / `destroy()` 三处收敛到同一个 `remove`。
 
-53. **共享单例里的句柄，结束时要按身份清，不能无条件置空** — `aiSuggestionManager`
-    只存一个 `AbortController`。换流的时序是：新流设句柄 → 旧流被 abort → 旧流的
-    fetch 以 `AbortError` 走 `onError` 并在那里清句柄，而此刻句柄已经是**新流**的。
-    无条件 `setAbortController(null)` 等于把新流的取消能力一起扔掉：用户点「取消」
-    毫无反应，新流继续消耗配额、继续往同一个单例写建议文本。
-    正确写法是 `clearAbortController(自己那个)`（`this.abortController === 传入的`
+53. **控制器里的异步句柄，结束时要按身份清，不能无条件置空** — v0.4.x 的历史单例
+    `aiSuggestionManager` 曾只存一个 `AbortController`（v0.5.0 已迁移至实例级
+    `AiSessionController`，同理适用于 `WordButton` 并发导入等异步控制器）。换流的时序是：
+    新流设句柄 → 旧流被 abort → 旧流的 fetch 以 `AbortError` 走 `onError` / `finally` 并在那里清句柄，
+    而此刻句柄已经是**新流**的。无条件置空等于把新流的取消能力或加载锁定一起扔掉。
+    正确写法是按身份匹配（`this.abortController === 传入的` / `activeImportController === controller`
     才清空）。已立护栏禁止 `setAbortController(null)` 出现在源码里。
 
 54. **持久化用户选择要存标识符，不要存界面文案** — 显示名随 locale 变，标识符不变。
@@ -1927,6 +1927,11 @@ src/shared/
     ① 实例级 `AiSessionController`（每 `Editor` 实例独占绑定，零模块级可变状态，支持同页多编辑器并发流式生成互不干扰；**严守不变量 #38：严禁在 ProseMirror Plugin `view.destroy()` 中 `abort()` 在途请求**，仅在编辑器真正 `destroy`、切入 `mode="preview"`、目标 `conflict` 或同实例主动取消/新开会话时中止；每个异步流回调严格校验 `(editor, generation, sessionId, requestId)` 四元组并按身份 `clearAbortController`）；
     ② 不可变插件状态 `aiSessionPluginKey` + `DecorationSet`：表达 `idle` / `prompting` / `streaming` / `ready` / `stashed`（保留 `data-ai-session-id` 装饰与无障碍可聚焦 `.ye-ai-stash-pin` 按钮，支持点击或 `Mod-Shift-a` 重开）/ `conflict` 六态，覆盖 `replace`、`continue`（`Decoration.widget` 幽灵续写预览）与 `custom` 双阶段交互；`apply(tr)` 同时执行逐笔 `StepMap` 区间触碰检测与 `doc.slice(from, to).eq(originalSlice)` 指纹核验，外部编辑平滑映射坐标，内部任何修改（含等长替换）立即转入 `conflict` 阻断覆盖；
     ③ 声明式 `<YanivAiHost>`（按需挂载于 `FullEditorShell` 编辑态 Chrome 子树，并支持外部自定义 Shell 独立挂载）：浮层预览与 `accept` 采纳强制启用 `ai-strict` 最严零媒体防外带沙箱（物理剥离一切 `<img>` / `<video>` / `<iframe>` / `<svg>` / `Embed` / CSS `url(...)`，实现渲染与采纳全程 **0 意外媒体或外链网络请求**）；`accept` 硬校验 `isEditable` 与父容器 `contentMatch` 结构化 Slice fitting，前后以 `closeHistory` 封口单事务提交；历史遗留 `span.ai-highlight` / `aiHighlight` 在 `ContentAdapter`、`/content`、`/markdown` 全链路静默无损解包（护栏：`src/features/ai/session/aiSessionArchitecture.test.ts`、`src/features/ai/shared/abortControllerHandoff.test.ts`、`e2e/ai-suggestion.spec.ts`）。
+
+78. **受限安全 DOCX 导入、Schema `JSONContent` 直出高保真 OOXML 导出与超长粘贴前置拦截原子提交契约** —
+    ① **DOCX 导入（`docxZipGuard.ts` / `wordImport.ts` / `WordButton.vue`）**：在进入 `mammoth` 前必须执行纯 TS 零依赖 ZIP 预扫描（校验 EOCD / Central Directory / Local File Header 交叉解压字节上限 `64MB`、条目数上限 `2000`、异常压缩比炸弹，以及 `word/media/*` 嵌入图片单图 `<= 25MP` / 整包 `<= 120MP` 真实像素头上限）；通过 `mammoth.images.imgElement` 按并发上限 `3` 接入实例统一上传管线（配置 `uploadImage` 则托管上传并经 `normalizeSafeMediaUrl` 校验，未配置则生成受控会话 `blob:` URL 并登记至 `registerSessionBlobUrl`，单图异常降级告警不阻断正文）；产出的 HTML 统一过同构 `sanitizeHtmlToHast` 清洗后再精准还原本次受信任会话 `blob:`；异步解析期间通过显式绑定的目标实例监听 `transaction.docChanged`，若用户并发编辑了正文必须弹 `YeDialog` 冲突二次确认框严禁静默覆盖，最终走前后 `closeHistory` 封口单步可撤销事务并校验真实 `committed` 回执。
+    ② **Schema `JSONContent` 直出高保真 OOXML 导出（`wordExport.ts`）**：确立 `exportDocJsonToWord(doc, options)` 为唯一 OOXML 组装核心，返回 `{ blob, warnings }`（兼容旧入口 `exportToWord(html)` 经同构 HAST `htmlToDocJson` 委派至此核心，零双套实现）；显式配置 A4 Section（`11906 × 16838` twips）与严格 `px -> twip / half-point` 单位换算（拒绝 `em`/`rem`/`%` 盲算）；支持全组合 Marks（6 位 RGB、高保真 `w:shd` 底色、`aiHighlight` 静默忽略）、跨行列合并/底色/列宽表格、独立重启与自定义 `start` 有序列表、任务项、Callout、Toggle/分栏/Video/Embed 降级告警与 Math；媒体 Resolver 执行同 URL Promise 单飞去重、超时/单图/累计字节上限与真实字节魔数校验（PNG/JPG/GIF/BMP 直出，WebP/AVIF 浏览器端安全转码 PNG，SVG 严格剥离脚本/外链并按 `docx@9.7.1` `SvgMediaOptions` 携带必填真 PNG fallback，单图失败降级可读占位绝不中断导出）。
+    ③ **超长粘贴前置拦截与单事务原子提交（`largePastePipeline.ts` / `officePaste.ts`）**：在 `OfficePaste`（`priority: 1000`）的 `handleDOMEvents.paste` 原生事件入口执行 O(1) 大文档阈值判定（默认 `64KB`），超阈值时同步快照剪贴板数据、捕获实时映射 `SelectionBookmark` 并 `preventDefault()` 毫秒级返回（绕开 `prosemirror-view` 同步 `parseFromClipboard` 长任务阻塞）；在实例 `.yaniv-editor__overlay-portal` 内以纯内联 `var(--ye-*)` 样式渲染可取消进度浮层（零全局 `style.css` 体积增量），后台按 `<= 12ms` 时间片编译不可拆分的顶层完整块（整张 `<table>` 与整棵 `<ul>/<ol>` 保持跨行合并与嵌套列表 100% 闭合），中途取消/切只读/销毁时立即丢弃内存 `Slice`（文档 0 脏数据、宿主 0 残缺 `update`）；完成后硬校验存活与 `isEditable`，以前后 `closeHistory` 封口的唯一事务原子提交，保证跨越 `newGroupDelay = 500ms` 后仍满足 1 次 `Undo` 完整撤回、1 次 `Redo` 完整重做；桌面 Word/WPS `HTML+RTF` 配对内嵌图恢复遵守样本边界守卫，待真机配对样本采集齐备后解锁（护栏：`src/components/editor/word/{wordImport.test.ts,wordExport.test.ts,WordButton.test.ts}`、`src/extensions/office-paste/largePaste.test.ts`、`e2e/large-paste-atomic.spec.ts`）。
 
 ---
 
@@ -2149,8 +2154,6 @@ test("onBeforeUnmount 后 buildExtensions resolve 被 discard", async () => {
 
 ## 不在范围
 
-- SSR / Shadow DOM 全面适配
+- SSR / Shadow DOM 全面适配（注：`@yanivjs/yaniv-editor/content` 与 `@yanivjs/yaniv-editor/markdown` 已 100% 支持无 DOM Node 22 同构 SSR）
 - 协同编辑 / Yjs
-- Playwright E2E 全量覆盖 —— 目前有 `e2e/smoke.spec.ts`、`notion-features.spec.ts`、
-  `drag-handle.spec.ts`、`overlay-z-index.spec.ts` 四个 spec（CI 有独立 job 跑 chromium），
-  覆盖的是"只有真实浏览器能验的"那部分（布局定位、拖拽、浮层层级）；其余仍以 vitest + demo 手验为主
+- Playwright E2E 全量覆盖 —— 目前有 `e2e/` 下 **14 个 Chromium E2E spec**（`smoke`、`notion-features`、`drag-handle`、`overlay-z-index`、`find-replace`、`resize-image`、`session-rebuild`、`css-coexistence`、`stage3-inline-and-controlled`、`stage4-enterprise-demos`、`zoom-and-handle-governance`、`markdown-engine`、`ai-suggestion`、`large-paste-atomic`，CI 独立 job 全量运行），覆盖真实浏览器布局几何、缩放、浮层层级、双实例并发 AI 防外带、Markdown 剪贴板路由与超长粘贴单步原子 Undo/Redo；其余纯逻辑仍以 Vitest 单测为主

@@ -2,14 +2,15 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor and isomorphic zero-kernel content display library (**v0.4.0**).
+Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor, isomorphic Markdown AST engine, and zero-kernel content display library (**v0.5.0**).
 
-| Shape               | Import                          | Stylesheet                          | Use case                                                             |
-| ------------------- | ------------------------------- | ----------------------------------- | -------------------------------------------------------------------- |
-| `YanivEditor`       | `@yanivjs/yaniv-editor`         | `@yanivjs/yaniv-editor/style.css`   | Documents, CMS, knowledge bases, e-commerce authoring                |
-| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline`  | `@yanivjs/yaniv-editor/inline.css`  | Comments, forum replies, compact form inputs                         |
-| `YanivContentView`  | `@yanivjs/yaniv-editor/content` | `@yanivjs/yaniv-editor/content.css` | **Zero-editor-kernel** isomorphic SSR/client display & portable HTML |
-| AI (optional)       | `@yanivjs/yaniv-editor/ai`      | Included in `style.css`             | Optional AI writing extensions & floating menus                      |
+| Shape               | Import                           | Stylesheet                          | Use case                                                             |
+| ------------------- | -------------------------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| `YanivEditor`       | `@yanivjs/yaniv-editor`          | `@yanivjs/yaniv-editor/style.css`   | Documents, CMS, knowledge bases, e-commerce authoring                |
+| `YanivInlineEditor` | `@yanivjs/yaniv-editor/inline`   | `@yanivjs/yaniv-editor/inline.css`  | Comments, forum replies, compact form inputs (zero Full shell code)  |
+| `YanivContentView`  | `@yanivjs/yaniv-editor/content`  | `@yanivjs/yaniv-editor/content.css` | **Zero-editor-kernel** isomorphic SSR/client display & portable HTML |
+| Markdown AST        | `@yanivjs/yaniv-editor/markdown` | —                                   | Isomorphic DOM-free bidirectional Markdown compiler & paste routing  |
+| AI (optional)       | `@yanivjs/yaniv-editor/ai`       | Included in `style.css`             | Instance-scoped AI session controller, `YanivAiHost` & extensions    |
 
 Full API reference and guides live in [`docs/`](./docs/index.md) ([live docs](https://yanivwang.github.io/yaniv-editor/) · `pnpm docs:dev` locally). [Live demo](https://yanivwang.github.io/yaniv-editor/examples/). Breaking changes & migration guide: [`CHANGELOG.md`](./CHANGELOG.md). Architecture spec: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
@@ -42,8 +43,22 @@ import "@yanivjs/yaniv-editor/inline.css";
 import { YanivContentView, sanitizeYanivHtml, toPortableHtml } from "@yanivjs/yaniv-editor/content";
 import "@yanivjs/yaniv-editor/content.css";
 
-// 4. AI (optional)
-import { ContinueWritingExtension, AiMenuButton, useAiConfig } from "@yanivjs/yaniv-editor/ai";
+// 4. Bidirectional DOM-free Markdown AST compiler & clipboard routing
+import {
+  parseMarkdownToDoc,
+  serializeDocToMarkdown,
+  MarkdownPaste,
+} from "@yanivjs/yaniv-editor/markdown";
+
+// 5. AI (optional — instance-scoped controller, DecorationSet plugin & declarative YanivAiHost)
+import {
+  AiSessionExtension,
+  AiSessionController,
+  YanivAiHost,
+  ContinueWritingExtension,
+  AiMenuButton,
+  useAiConfig,
+} from "@yanivjs/yaniv-editor/ai";
 ```
 
 ## Quick Start
@@ -61,7 +76,7 @@ import type { JSONContent } from "@tiptap/core";
 
 const doc = ref<JSONContent>({
   type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text: "Hello Yaniv v0.4.0" }] }],
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Hello Yaniv v0.5.0" }] }],
 });
 </script>
 
@@ -160,6 +175,7 @@ const { html: wechatHtml, warnings } = toPortableHtml(articleHtml, { target: "we
 | `editorProps`            | `SafeHostEditorProps`                                     | —                              | Safe ProseMirror `EditorProps` subset (rebuild-free dynamic delegation)  |
 | `locale`                 | `string`                                                  | `"zh-CN"`                      | Locale code (`zh-CN` \| `en-US`)                                         |
 | `defaultOutlineExpanded` | `boolean`                                                 | `false`                        | Initial outline panel state when `outline` gate is enabled               |
+| `markdownPaste`          | `boolean \| MarkdownPasteConfig`                          | `true`                         | Auto-detect Markdown clipboard paste & optional `mentionResolver`        |
 | `aiConfig`               | `YanivEditorAiConfig`                                     | —                              | Host-managed AI config                                                   |
 
 **Events**:

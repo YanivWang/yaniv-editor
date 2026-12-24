@@ -48,6 +48,7 @@ const featuresSidebar = (prefix: string, en: boolean) => [
       { text: en ? "Find & Replace" : "查找替换", link: `${prefix}/features/find-replace` },
       { text: en ? "Format Painter" : "格式刷", link: `${prefix}/features/format-painter` },
       { text: en ? "Office Paste" : "Office 粘贴", link: `${prefix}/features/office-paste` },
+      { text: "Markdown", link: `${prefix}/features/markdown` },
       { text: en ? "Block Editing" : "块编辑", link: `${prefix}/features/block-editing` },
       { text: en ? "Contextual UI" : "上下文 UI", link: `${prefix}/features/contextual-ui` },
       {
@@ -70,6 +71,7 @@ const apiSidebar = (prefix: string, en: boolean) => [
       { text: "YanivEditor", link: `${prefix}/api/yaniv-editor` },
       { text: "YanivInlineEditor", link: `${prefix}/api/yaniv-inline-editor` },
       { text: "YanivContentView", link: `${prefix}/api/yaniv-content-view` },
+      { text: "Markdown", link: `${prefix}/api/markdown` },
       { text: en ? "FeatureConfig" : "功能配置", link: `${prefix}/api/features-config` },
       { text: en ? "AI Config" : "AI 配置", link: `${prefix}/api/ai-config` },
       { text: "Composables", link: `${prefix}/api/composables` },

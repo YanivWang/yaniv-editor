@@ -1,6 +1,6 @@
 # 架构设计
 
-本文档是 [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md)（共 74 条强约束架构不变量）的**阅读导读**。完整 normative 规范见仓库根目录原文。
+本文档是 [`ARCHITECTURE.md`](https://github.com/YanivWang/yaniv-editor/blob/main/ARCHITECTURE.md)（共 78 条强约束架构不变量）的**阅读导读**。完整 normative 规范见仓库根目录原文。
 
 ## 分层总览
 
@@ -57,7 +57,7 @@ flowchart TB
 ## Session、确定性 `sessionKey` 与两阶段恢复
 
 - **触发 rebuild**：启用的 capability ID 集合（单一真源 `resolveEnabledCapabilities`）、`locale`、`extraExtensions` 稳定签名（结构化确定性 JSON 序列化防分隔符碰撞）。
-- **不触发 rebuild**：`mode`、`appearance`、`shadcnColorFormat`、`colorMode`、`placeholder`、`maxLength`、`editorProps`、`mentionItems`、`uploadImage`/`uploadVideo`、`galleryImages`、`aiConfig`、`defaultOutlineExpanded`、`zIndexBase`。
+- **不触发 rebuild**：`mode`、`appearance`、`shadcnColorFormat`、`colorMode`、`placeholder`、`maxLength`、`editorProps`、`mentionItems`、`uploadImage`/`uploadVideo`、`galleryImages`、`aiConfig`、`markdownPaste`、`defaultOutlineExpanded`、`zIndexBase`。
 - **两阶段 `lastGoodSnapshot` 提交**：仅在候选 `Editor` 构造、内容适配（含关闭 gate 时无子原子节点防静默蒸发校验）与初始 phase 全部成功且 `generation` 有效后才推进 `lastGoodSnapshot`；任何失败分支强制 `destroy()` 半成品实例并通过 `@session-error` 暴露分类诊断。
 
 ## Phase 切换 {#phase-切换}

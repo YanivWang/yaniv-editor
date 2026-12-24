@@ -14,8 +14,22 @@ Controlled by `features.officePaste`, enhances content pasted from Word / Excel 
 | Source            | Behavior                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------- |
 | Word / WPS HTML   | Transform pipeline for lists, bookmarks, MSO style classes, line numbers, image placeholders, etc. |
-| Excel             | Table structure transform                                                                          |
-| Paste with images | Can trigger `onPasteFromOfficeWithImages` host callback for user prompts                           |
+| Excel             | Table structure transform with cell background, alignment, and text colors                         |
+| Large document    | `handleDOMEvents.paste` O(1) interception + sliced background parsing + single-step atomic Undo    |
+| Paste with images | Triggers `onPasteFromOfficeWithImages` host callback with safe placeholder fallback                |
+
+## Large-Document Paste Interception (v0.5.0)
+
+When pasted HTML or plain text exceeds the threshold (default `64KB`, configurable via `OfficePasteOptions.largePasteThresholdChars`):
+
+1. Intercepts synchronously at **`handleDOMEvents.paste`** in O(1), snapshots clipboard data, and calls `preventDefault()` so the main thread never stalls inside synchronous `parseFromClipboard`;
+2. Mounts a lightweight cancellable progress overlay inside `.yaniv-editor__overlay-portal` (pure inline `var(--ye-*)` styling) while parsing atomic top-level blocks in `<= 12ms` time slices — keeping merged `rowspan`/`colspan` tables and nested lists intact;
+3. Clicking Cancel, switching to `mode="preview"`, or destroying the editor immediately discards the in-memory `Slice` with zero partial writes and zero partial `update` events;
+4. Commits the completed `Slice` at the mapped `SelectionBookmark` in a **single `closeHistory`-bounded transaction**, guaranteeing 1-step full `Undo` and `Redo` even when parsing spans beyond `500ms`.
+
+::: info Desktop Word/WPS Embedded RTF Image Recovery Scope
+Safe placeholder fallback (`editor.officePasteImagePlaceholder` + `onPasteFromOfficeWithImages`) remains active in `v0.5.0`. Deterministic VML-to-RTF image recovery is intentionally gated until verified real desktop Word/WPS `HTML+RTF` paired clipboard fixtures are captured.
+:::
 
 ## Usage
 

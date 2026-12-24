@@ -102,7 +102,11 @@
           :aria-label="t('editor.toolbarSectionDocument')"
         >
           <div v-if="config.word || config.template || config.gallery" class="tool-row">
-            <WordButton v-if="config.word" />
+            <WordButton
+              v-if="config.word"
+              :upload-image="uploadImage"
+              :max-image-size-bytes="maxImageSizeBytes"
+            />
             <TemplateButton v-if="config.template" :custom-templates="customTemplates" />
             <GalleryButton v-if="config.gallery" :images="galleryImages" />
           </div>

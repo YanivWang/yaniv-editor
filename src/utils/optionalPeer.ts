@@ -39,11 +39,27 @@ export interface KatexPeerApi {
   ) => string;
 }
 
+export interface MammothImageElementInput {
+  contentType?: string;
+  altText?: string;
+  read: (encoding?: "base64") => Promise<string | ArrayBuffer | Uint8Array>;
+  readAsArrayBuffer?: () => Promise<ArrayBuffer>;
+  readAsBase64String?: () => Promise<string>;
+}
+
 export interface MammothPeerApi {
   convertToHtml: (
     input: { arrayBuffer: ArrayBuffer },
-    options?: { styleMap?: string[] },
+    options?: {
+      styleMap?: string[];
+      convertImage?: unknown;
+    },
   ) => Promise<{ value: string; messages: Array<{ message: string }> }>;
+  images?: {
+    imgElement: (
+      handler: (image: MammothImageElementInput) => Promise<Record<string, string>>,
+    ) => unknown;
+  };
 }
 
 export type FileSaverSaveAs = (data: Blob, filename?: string) => void;
@@ -146,10 +162,31 @@ export async function loadMammothPeer(): Promise<MammothPeerApi> {
   return candidate as MammothPeerApi;
 }
 
+export type DocxConstructor<T = unknown> = new (...args: unknown[]) => T;
+
+export interface DocxPeerApi {
+  Document: DocxConstructor;
+  Paragraph: DocxConstructor;
+  TextRun: DocxConstructor;
+  ImageRun?: DocxConstructor;
+  Table: DocxConstructor;
+  TableRow: DocxConstructor;
+  TableCell: DocxConstructor;
+  ExternalHyperlink: DocxConstructor;
+  HeadingLevel: Record<string, unknown>;
+  AlignmentType: Record<string, unknown>;
+  WidthType: Record<string, unknown>;
+  BorderStyle: Record<string, unknown>;
+  ShadingType?: Record<string, unknown>;
+  Packer: {
+    toBlob: (doc: unknown) => Promise<Blob>;
+  };
+}
+
 /**
  * 动态加载并校验 `docx` 可选依赖（不向公开声明泄漏 `docx` 类型）。
  */
-export async function loadDocxPeer(): Promise<Record<string, any>> {
+export async function loadDocxPeer(): Promise<DocxPeerApi> {
   let mod: unknown;
   try {
     mod = await import("docx");
@@ -157,10 +194,10 @@ export async function loadDocxPeer(): Promise<Record<string, any>> {
     throw new OptionalPeerMissingError("docx");
   }
 
-  let resolved: Record<string, any>;
+  let resolved: Partial<DocxPeerApi>;
   try {
-    const candidate = (mod ?? {}) as Record<string, any>;
-    const def = safeReadDefault(mod) as Record<string, any> | undefined;
+    const candidate = (mod ?? {}) as Partial<DocxPeerApi>;
+    const def = safeReadDefault(mod) as Partial<DocxPeerApi> | undefined;
     resolved = typeof candidate.Document === "function" ? candidate : (def ?? {});
 
     if (
@@ -176,7 +213,7 @@ export async function loadDocxPeer(): Promise<Record<string, any>> {
     throw new OptionalPeerMissingError("docx", "invalid module exports / empty shim");
   }
 
-  return resolved;
+  return resolved as DocxPeerApi;
 }
 
 /**

@@ -172,7 +172,8 @@ flowchart LR
 #### 4.1 Word 剪贴板逻辑图片身份归并与保守恢复（闭环 B7）
 
 - **推翻简单下标 1:1 匹配**：桌面 Word HTML 对同一张逻辑图片常输出互斥条件注释双写（`<!--[if gte vml 1]><v:shape><v:imagedata src=".../image001.png"/></v:shape><![endif]--><![if !vml]><img src="file:///.../image001.png"><![endif]>`），直接数标签会把 1 张图算成 2 个槽位；同时 RTF 内可能混有主图与 fallback、`nonshppict`、列表符号 `listpicture`、页眉页脚或未嵌入二进制的外链对象。
-- **确定性关联流水线**：
+- **样本边界守卫与确定性关联流水线（待真机配对样本入仓后解锁）**：
+  - **v0.5.0 样本边界守卫**：仓内尚未采集真实桌面版 Microsoft Word / WPS 剪贴板 `HTML + RTF` 配对抓包样本；为严防臆造 RTF 样本硬写映射引发图文错位，本版保留既有安全占位降级与 `onPasteFromOfficeWithImages` 提示，待真机样本齐备后按以下确定性关联流水线解锁：
   1. 在原生 `paste` 事件同步快照 `text/html`、`text/plain`、`text/rtf`（及 `application/rtf`）与 `files/items`；
   2. 在执行破坏性 HTML 清洗（[`./src/extensions/office-paste/pipeline.ts`](./src/extensions/office-paste/pipeline.ts) 第 43–55 行及 [`./src/extensions/office-paste/utils.ts`](./src/extensions/office-paste/utils.ts) 第 119–136 行）**之前**，先将互斥 VML / `!vml` 条件块归并为单一**逻辑图片槽位**（提取 `v:shape` ID、`o:gfxdata`、文件名引用、原始宽高属性；已是合法 `http(s):` 安全地址的图片直接保留）；
   3. 使用带深度、括号平衡与总字节上限的受限 RTF 分组解析器扫描正文目的组（排除页眉页脚/脚注/`listpicture`，成对消解 `shppict` 与紧邻的 `nonshppict` 同一逻辑图副本），校验 PNG/JPEG 真实文件头魔数与图像尺寸；
@@ -248,4 +249,4 @@ flowchart TD
 - [x] **改进域一**：Full/Inline 拆分后根 DOM、Portal 挂载顺序、`loading` `v-show`、根级 provide 与 `designTokenWriteScope.test.ts` 全部绿灯；干净 `.tgz` 产物图断言 `/inline` 静态启动闭包零引用 Full 专属模块；`ResizeObserver` 覆盖 4 套外观 padding 切换、`display: none` 保护、缩放与异步大图撑高重算。
 - [x] **改进域二**：开关 BubbleMenu 触发 Plugin View 重建时**不断开**在途 AI 流（验证不变量 #38）；同页双实例并发流式互不干扰；完整保留 `replace`/`continue`（零提前插空格）/`custom` 及 `cancel` 后点击或键盘重新唤起；旧 `aiHighlight` JSON/HTML 自动净化且 `Undo` 不复活临时标记；等长篡改触发 `conflict` 保护；`preview` 态硬拦截写入；真实浏览器网络监听断言 AI 输出 **0 自动媒体/外链请求**。
 - [x] **改进域三**：产出 Tiptap 内置协议 vs MDAST 对比选型记录；`MathExtension` 顶层 `$$...$$` 正确包入段落 inline 节点；`Mention` 不从普通 `@文本` 伪造身份；无损子集通过 `doc.eq` 往返，有损子集逐项校验 `warnings`；采集 VS Code / ChatGPT / Claude / DeepSeek / DeerFlow / GitHub 真实复制 MIME 样本验证剪贴板路由与显式「粘贴为 Markdown」命令；通过 `.tgz` ESM/CJS/SSR 消费测试。
-- [ ] **改进域四**：DOCX 导入具备 ZIP/像素/内存限额、托管上传与编辑冲突二次确认；JSON→DOCX 覆盖 WebP→PNG 转码、SVG+PNG fallback、CORS 单图降级、A4 与 `px→twip/half-point` 精确换算，并通过 OOXML 解包与桌面 Word/WPS 实测；大文档粘贴在原生 `paste` 事件前置拦截（验证首次同步耗时），采用「异步分片构建完整 Slice + 单次原子提交」通过 >500ms 间隔下的**单次 `Undo` 完整撤回**与复杂跨行表格/嵌套列表测试；真实 Word/WPS HTML+RTF 配对样本齐备后再解锁 VML 归并与 RTF 保守恢复。
+- [x] **改进域四（v0.5.0 核心闭环；桌面 Word/WPS 真机 `HTML+RTF` 配对样本待采集解锁）**：DOCX 导入具备纯 TS ZIP/像素/内存限额预扫描、受控并发托管上传、同构清洗与编辑冲突二次确认；`exportDocJsonToWord` 直出覆盖 A4 与 `px→twip/half-point` 精确换算、全组合 Marks/跨行列底色表格/自定义 `start` 列表、字节魔数校验、WebP→PNG 转码、SVG 清洗+PNG fallback 与 CORS/故障单图降级，并通过真实 `Packer` OOXML ZIP 解包断言；大文档粘贴在原生 `handleDOMEvents.paste` 前置拦截（验证首次同步耗时毫秒级），采用「后台时间片构完整闭合 Slice + 前台唯一 `closeHistory` 事务原子提交」通过 `>550ms` 间隔下**单次 `Undo` 完整撤回 / `Redo` 重做**与跨行合并表格/嵌套列表单测及 Chromium E2E；桌面版 Word/WPS 真实 `HTML+RTF` 配对样本待真机采集后解锁 VML 归并与 RTF 保守恢复。

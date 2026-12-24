@@ -10,32 +10,31 @@ pnpm add docx file-saver  # required for .docx export
 ```
 
 ```vue
-<YanivEditor preset="full" />
-<YanivEditor preset="full" appearance="word" />
+<YanivEditor preset="full" :upload-image="uploadImage" />
+<YanivEditor preset="full" appearance="word" :upload-image="uploadImage" />
 ```
 
-## Import
+## Safe Bounded Import (`.docx`)
 
-- Format: `.docx`
-- Implementation: mammoth → HTML → `setContent`
-- Supports: Heading 1–6 style mapping, links (sanitize + `target=_blank`)
+- **ZIP & Image Pixel Bomb Pre-Scan (`docxZipGuard`)**: Pure TypeScript zero-dependency pre-scanner runs before `mammoth` — blocks invalid ZIPs, entry count bombs (`> 2000`), cross-checked Central Directory / Local Header uncompressed byte explosions (`> 64MB`), suspicious compression ratios, and embedded `word/media/*` pixel bombs (`> 25MP` single / `> 120MP` total).
+- **Bounded-Concurrency Managed Images**: Hooks `mammoth.images.imgElement` with concurrency `3` into the editor's image strategy — calls `:upload-image` (validated via `normalizeSafeMediaUrl`) when configured, or falls back to lifecycle-managed session `blob:` URLs registered with `EditorShell`; SVG and oversized images degrade gracefully into `warnings`.
+- **Isomorphic Sanitization & Single-Step Undo**: `mammoth` output passes through `sanitizeHtmlToHast` and commits via a `closeHistory`-bounded atomic replacement transaction so a single `Undo` restores the previous document.
+- **Two-Stage Overwrite Protection**: Prompts before replacing a non-empty document, and prompts again with a **concurrent edit conflict dialog** if the user edited the document while async parsing/uploading was running.
 
-Header Word button → import modal with drag-and-drop upload.
+## High-Fidelity Schema JSON Export (`.docx`)
 
-## Export
+The single export core `exportDocJsonToWord(doc: JSONContent, options?)` compiles `editor.getJSON()` directly into OOXML (legacy `exportToWord(html)` delegates through isomorphic HAST conversion `htmlToDocJson` to the exact same core and returns `{ blob, warnings }`):
 
-- Output: `.docx` (docx + file-saver)
-- Supports: H1–H6, paragraph alignment, bold/italic/underline/strikethrough, superscript/subscript, links, ordered/unordered lists (nested), tables, code blocks, blockquote, hr
-
-Header Word button → export modal with optional filename.
-
-::: warning What export covers
-The export pipeline (`wordExport.ts`) maps the tags of `getHTML()` one by one; anything it does not handle explicitly falls back to "recurse if it has children, drop otherwise":
-
-- **Lost entirely**: images, video, math formulas and embed cards — they render as `<img>` / `<video>` / empty `<span>` / empty `<div>` with no text content.
-- **Text kept, structure lost**: toggle / callout / column containers are flattened into plain paragraphs; a mention keeps its `@name` text but loses the pill styling.
-- **Downgraded**: a horizontal rule becomes a row of `─` characters rather than a real Word separator; blockquotes are emulated with a left indent plus a left border.
-  :::
+- **A4 Page & Strict Unit Conversion**: Explicit A4 section (`11906 × 16838` twips) and margins; converts strictly positive `px` values (`twip = px × 15`, `halfPoint = px × 1.5`) and refuses blind `em`/`rem`/`%` math.
+- **Full Marks & Rich Blocks**:
+  - Inline marks: 6-digit RGB text color, font family, font size, `w:shd` full-RGB highlight shading, bold/italic/underline/strike, sub/superscript, monospace inline code, safe `ExternalHyperlink`, and silent unwrapping of legacy `aiHighlight`;
+  - Tables & lists: `rowSpan` (`w:vMerge`), `columnSpan` (`w:gridSpan`), scaled `colwidth`, cell shading, repeating header rows, nested bullet lists, independent ordered lists with custom `start`, and `☑ / ☐` task lists;
+  - Containers & media: styled Callout boxes with icons, code blocks, inline/block Math LaTeX, Mentions; linear reading-order expansion for Toggle / Columns and link cards for Video / Embed with structured `warnings`.
+- **Magic-Byte Media Pipeline**: Single-flight URL deduplication, timeout and per-image/total byte limits, and strict header magic-byte verification:
+  - PNG / JPG / GIF / BMP: scaled to A4 content width directly into `ImageRun`;
+  - WebP / AVIF: transcoded to PNG in browser via `createImageBitmap` / OffscreenCanvas (graceful text placeholder + `warnings` in headless Node);
+  - SVG: strips `<script>`, `on*`, `<foreignObject>`, and external `href`/`url(...)`, paired with a real PNG fallback matching `docx@9.7.1` `SvgMediaOptions`;
+  - CORS / 404 / timeout / invalid magic: degrades the failed image to `[Image: ...]` + `warnings` without aborting the `.docx` export.
 
 ## vs Office Paste
 
@@ -48,3 +47,4 @@ The export pipeline (`wordExport.ts`) maps the tags of `getHTML()` one by one; a
 ## Related
 
 - [Office Paste](./office-paste.md)
+- [Bidirectional Markdown Engine](./markdown.md)
