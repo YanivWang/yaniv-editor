@@ -318,7 +318,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
       };
       const {
-        AiHighlightMark,
+        AiSessionExtension,
         CustomAiExtension,
         ContinueWritingExtension,
         PolishExtension,
@@ -327,7 +327,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
       } = await import("@/features/ai");
 
       return [
-        AiHighlightMark,
+        AiSessionExtension.configure({ getLocaleText: aiOpts.getLocaleText }),
         CustomAiExtension.configure(aiOpts),
         ContinueWritingExtension.configure(aiOpts),
         PolishExtension.configure(aiOpts),

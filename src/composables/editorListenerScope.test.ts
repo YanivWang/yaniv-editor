@@ -104,7 +104,7 @@ export function findUnscopedDetach(text: string): string[] {
  * 编辑器并不重建——实测 edit↔preview 每来回一次，监听数 4 → 6 → 8 单调增长，
  * 每个残留的 `updateCounts` 还在跟着每次按键跑。
  *
- * 只判 `.vue`：节点视图与 manager（`resizableImage` / `aiSuggestionManager`）
+ * 只判 `.vue`：节点视图与控制器（`resizableImage` / `AiSessionController`）
  * 的生命周期由 ProseMirror / 调用方的 `destroy()` 负责，不走 Vue 钩子。
  */
 const EDITOR_EVENT_ON = /\.on\(\s*["'](?:update|selectionUpdate|transaction|create|destroy)["']/;

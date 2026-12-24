@@ -26,7 +26,8 @@ export const SummarizeExtension = Extension.create<SummarizeOptions>({
     return {
       summarize:
         () =>
-        ({ state, editor, tr }) => {
+        ({ state, editor, tr, dispatch }) => {
+          if (!editor.isEditable) return false;
           const { selection } = state;
           const { from, to } = selection;
           let selectedText = state.doc.textBetween(from, to, " ");
@@ -36,6 +37,10 @@ export const SummarizeExtension = Extension.create<SummarizeOptions>({
             const docSize = state.doc.content.size;
             selectedText = state.doc.textBetween(0, docSize, " ").trim();
             summaryRange = { from: 0, to: docSize };
+          }
+
+          if (!dispatch) {
+            return Boolean(selectedText.trim());
           }
 
           if (!selectedText.trim()) {

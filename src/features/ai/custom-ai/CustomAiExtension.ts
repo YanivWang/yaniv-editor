@@ -1,7 +1,7 @@
 import { Extension } from "@tiptap/core";
 
 import { showEditorNotice } from "@/core/overlayFeedback";
-import { aiSuggestionManager } from "@/features/ai/shared/aiSuggestionManager";
+import { getAiSessionController } from "@/features/ai/session/AiSessionController";
 import {
   createConfiguredAiClient,
   localeText,
@@ -26,10 +26,15 @@ export const CustomAiExtension = Extension.create<CustomAiOptions>({
     return {
       customAi:
         () =>
-        ({ state, editor, tr }) => {
+        ({ state, editor, tr, dispatch }) => {
+          if (!editor.isEditable) return false;
           const { selection } = state;
           const { from, to } = selection;
           const selectedText = state.doc.textBetween(from, to, " ");
+
+          if (!dispatch) {
+            return Boolean(selectedText.trim());
+          }
 
           if (!selectedText.trim()) {
             showEditorNotice(editor, {
@@ -42,13 +47,15 @@ export const CustomAiExtension = Extension.create<CustomAiOptions>({
           }
 
           preventCommandAutoDispatch(tr);
-          aiSuggestionManager.bindLocale(this.options.getLocaleText);
-          aiSuggestionManager.showCustom(
-            editor,
+          const controller = getAiSessionController(editor);
+          controller.startCustomSession(
             selectedText,
             { from, to },
             createConfiguredAiClient(this.options),
-            this.options.getDocumentContextLimit?.(),
+            {
+              documentContextLimit: this.options.getDocumentContextLimit?.(),
+              getLocaleText: this.options.getLocaleText,
+            },
           );
           return true;
         },

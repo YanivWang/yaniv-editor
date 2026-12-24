@@ -38,7 +38,7 @@ export interface ResolvedPortalTargetState {
 
 /**
  * 双模式安全 Portal 挂载解析器（闭环 H1 & H13）：
- * 1. 若显式传入 `explicitTarget`（如 `aiSuggestionManager` 独立 `createApp` 传入实例 `overlayPortal`）：
+ * 1. 若显式传入 `explicitTarget`（如 `<YanivAiHost :portal-target="portal" />` 显式传入实例 `overlayPortal`）：
  *    严格校验 `el.isConnected === true`，未连接时返回 `null`，绝不回退 `document.body`。
  * 2. 若在 `EditorShell` 内（注入了 `overlayPortal` Ref）：
  *    首帧 `null` 或未连接时返回 `null`，连接后返回该实例的 `.yaniv-editor__overlay-portal`。

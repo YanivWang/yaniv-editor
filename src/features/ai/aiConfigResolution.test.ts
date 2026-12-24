@@ -116,7 +116,7 @@ describe("registry 的 AI capability getter", () => {
     } as never;
 
     const extensions = await aiCapability!.extensions(ctx);
-    // AiHighlightMark 无 AI options，取第一个带 getProvider 的扩展
+    // AiSessionExtension 无 AI provider options，取第一个带 getProvider 的扩展
     const withGetters = extensions.find(
       (ext) => typeof (ext.options as { getProvider?: unknown })?.getProvider === "function",
     );

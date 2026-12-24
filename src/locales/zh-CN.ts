@@ -284,6 +284,9 @@ export const zhCN: TiptapLocale = {
     cancel: "取消",
     reject: "拒绝",
     accept: "接受",
+    aiConflictWarning: "目标原文已被修改，为防止误覆盖已禁用接受，请拒绝后重新发起。",
+    aiReopenStashed: "重新打开暂存的 AI 建议",
+    aiRegenerate: "修改指令",
 
     lang: {
       "zh-CN": "简体中文",

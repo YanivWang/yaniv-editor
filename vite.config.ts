@@ -223,7 +223,7 @@ function removeCssEntryDeclarationsPlugin(): Plugin {
  * 先复制再排序会让两者不一致。
  */
 const AI_DECLARE_MODULE_MARKER_RE =
-  /\b(?:aiHighlight|continueWriting|customAi|polish|summarize|translation)\s*:/;
+  /\b(?:aiSession|continueWriting|customAi|polish|summarize|translation)\s*:/;
 const MARKDOWN_DECLARE_MODULE_MARKER_RE = /\bmarkdownPaste\s*:/;
 
 function sortAmbientModuleBlocksPlugin(): Plugin {

@@ -309,6 +309,9 @@ export interface TiptapLocale {
     cancel: string;
     reject: string;
     accept: string;
+    aiConflictWarning: string;
+    aiReopenStashed: string;
+    aiRegenerate: string;
 
     lang: {
       "zh-CN": string;

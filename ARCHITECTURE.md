@@ -2,7 +2,7 @@
 
 Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.4.0）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **75 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **77 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1921,6 +1921,12 @@ src/shared/
     公开子入口 `@yanivjs/yaniv-editor/markdown`（`src/markdown/`）提供零 DOM 依赖、ESM/CJS 同构双向转换管线（`parseMarkdownToDoc` / `parseMarkdownToSlice` / `serializeDocToMarkdown`）与多源剪贴板路由（`classifyClipboardForMarkdown` / `MarkdownPaste`）。
     安全与 Schema 硬约束：① 强制 `allowDangerousHtml: false`，原始 HTML 标签一律按纯文本保留，写出严禁回退吐出原始 HTML；② 顶层块级公式 `$$...$$` 必须包裹进 `paragraph` 生成 `math({ latex, block: true })`，严禁将 `inline: true` 的 `MathExtension` 直接作为 `doc` 顶层块节点插入；③ 图片与媒体 URL 统一经静态安全白名单 `normalizeSafeMediaUrl(..., { surface: "static" })` 校验（拒绝 `blob:`、`javascript:`、`data:image/svg+xml`），`profile: "ai-strict"` 下强制剥离一切自动加载媒体；④ 未注入受权 `mentionResolver` 时严禁从普通 `@handle` 文本伪造 `Mention` 节点与用户 ID；⑤ 所有不可逆样式/结构展平（合并带底色表格、Toggle、分栏、Video/Embed、纯视觉 Marks）必须返回结构化 `warnings` 诊断。
     剪贴板优先级与历史封口：`MarkdownPaste`（`priority: 90`）必须严格礼让 `data-pm-slice`、媒体文件、`OfficePaste`（`1000`）、`PasteImage`（`100`）、`codeBlock`/行内 `code` 上下文、`Cmd/Ctrl+Shift+V` 纯文本粘贴以及真实网页渲染语义富文本 HTML（仅在纯 `text/plain` 或代码编辑器语法高亮包装壳命中高置信度 Markdown 评分时自动转换，支持 `markdownPaste` prop 免重建动态开关与显式 `insertMarkdown` / `pasteAsMarkdown` 命令）；所有 Markdown 插入必须硬校验 `isEditable` 并前后以 `closeHistory` 封口单事务提交，保证 1 次 `Undo` 完整回退（护栏：`src/markdown/markdownEngine.test.ts`、`src/markdown/clipboardRouting.test.ts`、`scripts/check-dist-entries.mjs`、`e2e/markdown-engine.spec.ts`）。
+
+77. **AI 子系统三层实例级解耦、`DecorationSet` 六态状态机、Plugin View 重建不断流与零外链防外带沙箱契约** —
+    AI 子系统彻底物理废除模块级单例 `aiSuggestionManager`、独立 `createApp` 挂载与持久化 Schema `AiHighlightMark`（流式过程严禁向文档 AST 写入任何临时 Mark 或提前插入空格占位，杜绝污染宿主 `update` JSON 与 `Undo` 复活临时标记），正交拆分为三层：
+    ① 实例级 `AiSessionController`（每 `Editor` 实例独占绑定，零模块级可变状态，支持同页多编辑器并发流式生成互不干扰；**严守不变量 #38：严禁在 ProseMirror Plugin `view.destroy()` 中 `abort()` 在途请求**，仅在编辑器真正 `destroy`、切入 `mode="preview"`、目标 `conflict` 或同实例主动取消/新开会话时中止；每个异步流回调严格校验 `(editor, generation, sessionId, requestId)` 四元组并按身份 `clearAbortController`）；
+    ② 不可变插件状态 `aiSessionPluginKey` + `DecorationSet`：表达 `idle` / `prompting` / `streaming` / `ready` / `stashed`（保留 `data-ai-session-id` 装饰与无障碍可聚焦 `.ye-ai-stash-pin` 按钮，支持点击或 `Mod-Shift-a` 重开）/ `conflict` 六态，覆盖 `replace`、`continue`（`Decoration.widget` 幽灵续写预览）与 `custom` 双阶段交互；`apply(tr)` 同时执行逐笔 `StepMap` 区间触碰检测与 `doc.slice(from, to).eq(originalSlice)` 指纹核验，外部编辑平滑映射坐标，内部任何修改（含等长替换）立即转入 `conflict` 阻断覆盖；
+    ③ 声明式 `<YanivAiHost>`（按需挂载于 `FullEditorShell` 编辑态 Chrome 子树，并支持外部自定义 Shell 独立挂载）：浮层预览与 `accept` 采纳强制启用 `ai-strict` 最严零媒体防外带沙箱（物理剥离一切 `<img>` / `<video>` / `<iframe>` / `<svg>` / `Embed` / CSS `url(...)`，实现渲染与采纳全程 **0 意外媒体或外链网络请求**）；`accept` 硬校验 `isEditable` 与父容器 `contentMatch` 结构化 Slice fitting，前后以 `closeHistory` 封口单事务提交；历史遗留 `span.ai-highlight` / `aiHighlight` 在 `ContentAdapter`、`/content`、`/markdown` 全链路静默无损解包（护栏：`src/features/ai/session/aiSessionArchitecture.test.ts`、`src/features/ai/shared/abortControllerHandoff.test.ts`、`e2e/ai-suggestion.spec.ts`）。
 
 ---
 

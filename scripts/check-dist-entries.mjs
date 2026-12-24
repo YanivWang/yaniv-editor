@@ -48,7 +48,7 @@ const FORBIDDEN_IN_CONTENT_RE = new RegExp(
 );
 
 const AI_AUGMENTATION_IN_NON_AI_RE =
-  /\b(?:setAiHighlight|unsetAiHighlight|aiContinueWriting|aiCustomCommand|aiPolish|aiSummarize|aiTranslate)\s*:/;
+  /\b(?:acceptAiSuggestion|rejectAiSuggestion|stashAiSuggestion|reopenAiSuggestion|continueWriting|customAi|polish|summarize|translate)\s*:/;
 
 const failures = [];
 const fail = (msg) => {

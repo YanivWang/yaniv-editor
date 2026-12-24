@@ -26,7 +26,8 @@ export const ContinueWritingExtension = Extension.create<ContinueWritingOptions>
     return {
       continueWriting:
         () =>
-        ({ state, editor, tr }) => {
+        ({ state, editor, tr, dispatch }) => {
+          if (!editor.isEditable) return false;
           const { selection } = state;
           const { from, to } = selection;
 
@@ -39,6 +40,10 @@ export const ContinueWritingExtension = Extension.create<ContinueWritingOptions>
             selectedText = state.doc.textBetween(blockStart, from, " ").trim();
             contextRange = { from: blockStart, to: from };
             insertPosition = from;
+          }
+
+          if (!dispatch) {
+            return Boolean(selectedText.trim());
           }
 
           if (!selectedText.trim()) {

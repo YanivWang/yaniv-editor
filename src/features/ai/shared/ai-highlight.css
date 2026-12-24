@@ -1,87 +1,170 @@
 /**
- * AI Highlight — 正在被 AI 处理的文本标记（AiHighlightMark）
- *
- * 颜色全部走 --ye-ai-highlight-* token（见 styles/variables.css 的浅色与深色两段）：
- * 高亮里的文字用的是继承来的 --ye-text，所以底色必须跟着主题走。浅色那套
- * `#fff7e6` 直接搬到深色下，实测对比度只有 1.18:1（浅色下是 14.8:1），
- * 整段 AI 建议文字几乎看不见。keyframes 也一并用 token，否则淡入的终帧会把
- * 深色底再刷回浅色。
- *
- * 这里曾有一组 `.ai-highlight:hover::after` 的 CSS tooltip（连同
- * `@keyframes tooltip-fade-in` 与一条 `[contenteditable="false"]` 的禁用规则），
- * 但**全仓没有任何地方给它设 `content`**——没有 `content` 的伪元素根本不生成，
- * 浏览器实测 `getComputedStyle(el, "::after").content` 在明暗两态都是 `none`。
- * AiHighlightMark 也只渲染 data-original-text / data-suggested-text /
- * data-is-streaming，没有可供 `attr()` 取用的提示文案，真正的建议 UI 是
- * AiSuggestionPopover.vue。整组已删除。
+ * AI Session Decorations & Popover Diff Blocks（零持久化 Schema Mark，全部基于 ProseMirror DecorationSet）
  */
 
-.ai-highlight {
-  position: relative;
+.ye-ai-deco {
   padding: 2px 0;
-  cursor: pointer;
   background-color: var(--ye-ai-highlight-bg);
   border-bottom: 2px solid var(--ye-ai-highlight-border);
   border-radius: 2px;
-  transition: all 0.2s ease;
-  animation: ai-highlight-fade-in 0.3s ease;
 }
 
-.ai-highlight:hover {
+.ye-ai-deco--stashed {
+  cursor: pointer;
+  border-bottom-style: dashed;
+}
+
+.ye-ai-deco--stashed:hover {
   background-color: var(--ye-ai-highlight-bg-hover);
   border-bottom-color: var(--ye-ai-highlight-border-hover);
 }
 
-/* 预览 / 只读模式：不显示 AI 高亮的编辑态视觉 */
-.ProseMirror[contenteditable="false"] .ai-highlight {
-  padding: 0;
-  cursor: default;
-  background-color: transparent;
-  border-bottom: none;
+.ye-ai-deco--conflict {
+  background-color: rgb(239 68 68 / 12%);
+  border-bottom-color: #ef4444;
 }
 
-@keyframes ai-highlight-fade-in {
-  0% {
-    background-color: transparent;
-    border-bottom-color: transparent;
-  }
-
-  100% {
-    background-color: var(--ye-ai-highlight-bg);
-    border-bottom-color: var(--ye-ai-highlight-border);
-  }
+.ye-ai-ghost {
+  font-style: italic;
+  color: var(--ye-text-secondary);
+  pointer-events: auto;
+  user-select: none;
+  opacity: 0.78;
 }
 
-/* AI 建议与自定义指令浮层共用原文/新文对比块样式 */
-:is(.ai-suggestion-content, .custom-ai-content) .ai-loading-icon {
+.ye-ai-ghost--stashed {
+  text-decoration: underline dashed var(--ye-ai-highlight-border);
+  cursor: pointer;
+}
+
+.ye-ai-stash-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+  color: var(--ye-primary);
+  cursor: pointer;
+  background: var(--ye-ai-highlight-bg);
+  border: 1px solid var(--ye-ai-highlight-border);
+  border-radius: 9px;
+}
+
+.ye-ai-stash-pin:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
+}
+
+.ProseMirror[contenteditable="false"] :is(.ye-ai-deco, .ye-ai-ghost, .ye-ai-stash-pin) {
+  display: none;
+}
+
+.ye-ai-panel {
+  min-width: 300px;
+  max-width: 500px;
+}
+
+.custom-ai-content {
+  min-width: 320px;
+}
+
+:is(.custom-ai-input-stage, .custom-ai-result-stage, .ai-suggestion-body) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-suggestion-body {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+:is(.ai-suggestion-header, .custom-ai-header) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ye-border);
+}
+
+.ai-suggestion-header {
+  margin-bottom: 12px;
+}
+
+:is(.ai-suggestion-title, .custom-ai-title) {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ye-primary);
+}
+
+.custom-ai-prompt-input {
+  width: 100%;
+}
+
+:is(.ai-suggestion-footer, .custom-ai-footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--ye-border);
+}
+
+.custom-ai-footer:not(:has(.footer-right)) {
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.ye-ai-conflict-banner {
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 4px;
+}
+
+[data-color-mode="dark"] .ye-ai-conflict-banner {
+  color: #fca5a5;
+  background-color: rgb(239 68 68 / 14%);
+  border-color: rgb(239 68 68 / 35%);
+}
+
+.ye-ai-panel .ai-loading-icon {
   font-size: 14px;
   color: var(--ye-primary);
 }
 
-:is(.ai-suggestion-content, .custom-ai-content)
-  :is(.custom-ai-selected-text, .original-text, .suggested-text) {
+.ye-ai-panel :is(.custom-ai-selected-text, .original-text, .suggested-text) {
   padding: 8px;
   border-radius: 4px;
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) :is(.custom-ai-selected-text, .original-text) {
+.ye-ai-panel :is(.custom-ai-selected-text, .original-text) {
   background-color: #fff2e8;
   border: 1px solid #ffbb96;
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) .suggested-text {
+.ye-ai-panel .suggested-text {
   background-color: #e6f7ff;
   border: 1px solid #91d5ff;
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) .text-label {
+.ye-ai-panel .text-label {
   margin-bottom: 4px;
   font-size: 12px;
   font-weight: 500;
   color: var(--ye-text-secondary);
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) .text-content {
+.ye-ai-panel .text-content {
+  max-height: 260px;
+  overflow-y: auto;
   font-size: 13px;
   line-height: 1.6;
   color: var(--ye-text);
@@ -89,26 +172,36 @@
   white-space: pre-wrap;
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) .arrow-icon {
+.ye-ai-panel .ye-ai-rich-preview {
+  white-space: normal;
+}
+
+.ye-ai-panel .ye-ai-rich-preview :is(p, ul, ol, pre, table, blockquote) {
+  margin: 0 0 6px;
+}
+
+.ye-ai-panel .ye-ai-rich-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.ye-ai-panel .arrow-icon {
   align-self: center;
   margin: 4px 0;
   font-size: 16px;
   color: var(--ye-primary);
 }
 
-:is(.ai-suggestion-content, .custom-ai-content) .footer-right {
+.ye-ai-panel .footer-right {
   display: flex;
   gap: 8px;
 }
 
-[data-color-mode="dark"]
-  :is(.ai-suggestion-content, .custom-ai-content)
-  :is(.custom-ai-selected-text, .original-text) {
+[data-color-mode="dark"] .ye-ai-panel :is(.custom-ai-selected-text, .original-text) {
   background-color: rgb(250 173 20 / 15%);
   border-color: rgb(250 173 20 / 30%);
 }
 
-[data-color-mode="dark"] :is(.ai-suggestion-content, .custom-ai-content) .suggested-text {
+[data-color-mode="dark"] .ye-ai-panel .suggested-text {
   background-color: rgb(24 144 255 / 15%);
   border-color: rgb(24 144 255 / 30%);
 }

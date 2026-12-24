@@ -45,10 +45,31 @@ function attachHistoryReset(state: EditorState, tr: Transaction): void {
 }
 
 /**
- * 用惰性文档（inert document）解析 HTML 字符串，防止 `innerHTML` 在活动文档中触发存储型 XSS。
+ * 用惰性文档（inert document）解析 HTML 字符串，防止 `innerHTML` 在活动文档中触发存储型 XSS；
+ * 同时静默无损解包历史遗留的临时 `span.ai-highlight` 节点与建议元数据属性（闭环 B3 历史落库数据净化）。
  */
 function htmlToElement(html: string): HTMLElement {
-  return new window.DOMParser().parseFromString(`<body>${html}</body>`, "text/html").body;
+  const body = new window.DOMParser().parseFromString(`<body>${html}</body>`, "text/html").body;
+  const legacyHighlights = body.querySelectorAll(
+    "span.ai-highlight, span[data-original-text], span[data-suggested-text], span[data-is-streaming]",
+  );
+  legacyHighlights.forEach((span) => {
+    span.classList.remove("ai-highlight");
+    span.removeAttribute("data-original-text");
+    span.removeAttribute("data-suggested-text");
+    span.removeAttribute("data-is-streaming");
+    if (span.classList.length === 0) {
+      span.removeAttribute("class");
+    }
+    if (span.attributes.length === 0 && span.parentNode) {
+      const parent = span.parentNode;
+      while (span.firstChild) {
+        parent.insertBefore(span.firstChild, span);
+      }
+      parent.removeChild(span);
+    }
+  });
+  return body;
 }
 
 export function emptyDocNode(schema: Schema): ProseMirrorNode {

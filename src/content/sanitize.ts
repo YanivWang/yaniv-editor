@@ -296,12 +296,20 @@ function normalizeHastPropKeys(node: Root | Element, keepHeadingAnchors: boolean
         : typeof rawClassVal === "string"
           ? rawClassVal.split(/\s+/)
           : [];
+      const hasLegacyAiAttr =
+        nextProps["data-original-text"] !== undefined ||
+        nextProps["data-suggested-text"] !== undefined ||
+        nextProps["data-is-streaming"] !== undefined;
       if (
-        rawCls.length > 0 &&
-        rawCls.every(
-          (c: string) =>
-            c === "ai-highlight" || c === "hljs" || c.startsWith("hljs-") || c.startsWith("katex"),
-        )
+        hasLegacyAiAttr ||
+        (rawCls.length > 0 &&
+          rawCls.every(
+            (c: string) =>
+              c === "ai-highlight" ||
+              c === "hljs" ||
+              c.startsWith("hljs-") ||
+              c.startsWith("katex"),
+          ))
       ) {
         nextProps.dataAiUnwrap = "true";
       }

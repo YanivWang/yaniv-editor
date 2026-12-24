@@ -106,9 +106,8 @@ export function resolveOverlayPortalFromEditor(editor: Editor): HTMLElement {
  * 销毁后 `editor.state` 仍可读，但 `editor.view` 一碰就抛
  * `[tiptap error]: The editor view is not available`（实测），而这些调用**无人捕获**。
  *
- * 触发路径不止「销毁与失败恰好同时」这一种竞态：`aiSuggestionManager.setAbortController()`
- * 是直接覆盖而不 abort 旧的，连续两次 AI 操作就会让第一个流变成再也 abort 不了的孤儿，
- * 它失败时拿的正是闭包里那个已销毁的 editor。
+ * 历史上曾因旧单例直接覆盖 AbortController 而不 abort 旧流触发孤儿回调；如今已由实例级
+ * `AiSessionController.setAbortController()` 先中止旧流，但销毁与异步失败并发竞态仍需此处兜底保护。
  *
  * 只对「编辑器已销毁」降级：缺 `.yaniv-editor` 祖先或缺 portal 是**结构错误**，
  * 那是开发期的 bug，照常抛出，不能一起吞掉。

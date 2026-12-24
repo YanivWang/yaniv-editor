@@ -291,6 +291,10 @@ export const enUS: TiptapLocale = {
     cancel: "Cancel",
     reject: "Reject",
     accept: "Accept",
+    aiConflictWarning:
+      "The target text was modified. Accept is disabled to prevent overwriting; please reject and retry.",
+    aiReopenStashed: "Reopen stashed AI suggestion",
+    aiRegenerate: "Edit Prompt",
 
     lang: {
       "zh-CN": "Simplified Chinese",

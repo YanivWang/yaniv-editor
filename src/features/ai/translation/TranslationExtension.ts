@@ -43,10 +43,15 @@ export const TranslationExtension = Extension.create<TranslationOptions>({
     return {
       translate:
         (targetLang?: string) =>
-        ({ state, editor, tr }) => {
+        ({ state, editor, tr, dispatch }) => {
+          if (!editor.isEditable) return false;
           const { selection } = state;
           const { from, to } = selection;
           const selectedText = state.doc.textBetween(from, to, " ");
+
+          if (!dispatch) {
+            return Boolean(selectedText.trim());
+          }
 
           if (!selectedText.trim()) {
             showEditorNotice(editor, {

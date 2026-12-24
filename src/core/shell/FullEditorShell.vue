@@ -8,6 +8,7 @@
       <!-- `editor` 必须参与判定：避免 editor===null 时搬进 portal 的浮层在已摘除容器上抛 insertBefore（不变量 #45） -->
       <template v-if="chrome.showEditChrome && editor">
         <slot name="edit-chrome" :chrome="chrome" :session-key="sessionKey" />
+        <AsyncYanivAiHost v-if="profile.gates.ai" :editor="editor" />
       </template>
 
       <slot
@@ -84,6 +85,7 @@ import { useFullEditorRuntime } from "@/core/runtime/useEditorRuntime";
 import type { ContentSyncDiagnostic, EditorSessionErrorDiagnostic } from "@/core/session/types";
 import { useEditorPagination } from "@/core/useEditorPagination";
 import type { MaxLengthExceedPayload } from "@/extensions/maxLengthGuard";
+import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
 
 import { provideBlockMenuHost } from "./useBlockMenuHost";
 import { useEditorKernel } from "./useEditorKernel";
@@ -92,6 +94,10 @@ import type { EditorWorkspaceExpose } from "./exposeTypes";
 import type { JSONContent } from "@tiptap/core";
 
 const AsyncYeDialog = defineAsyncComponent(() => import("@/components/primitives/YeDialog.vue"));
+const AsyncYanivAiHost = defineGatedAsyncComponent(
+  "YanivAiHost",
+  () => import("@/features/ai/components/YanivAiHost.vue"),
+);
 
 const props = defineProps<{
   fullProps: YanivEditorProps;

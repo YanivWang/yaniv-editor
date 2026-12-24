@@ -21,14 +21,22 @@
         <header class="demo-multi__label">编辑器 A</header>
         <div ref="hostARef" class="demo-multi__host yaniv-editor-host">
           <YanivEditor
-            preset="basic"
+            preset="full"
             mode="edit"
             :locale="localeA"
             :appearance="appearanceA"
             :color-mode="colorModeA"
             :custom-appearance-vars="customVarsA"
             :initial-content="contentA"
-            :features="{ table: false, video: false, ai: false }"
+            :features="{
+              table: false,
+              video: false,
+              math: false,
+              formatPainter: false,
+              outline: false,
+              searchReplace: false,
+              ai: true,
+            }"
           />
         </div>
       </section>
@@ -37,14 +45,22 @@
         <header class="demo-multi__label">编辑器 B</header>
         <div ref="hostBRef" class="demo-multi__host yaniv-editor-host">
           <YanivEditor
-            preset="basic"
+            preset="full"
             mode="edit"
             :locale="localeB"
             :appearance="appearanceB"
             :color-mode="colorModeB"
             :custom-appearance-vars="customVarsB"
             :initial-content="contentB"
-            :features="{ table: false, video: false, ai: false }"
+            :features="{
+              table: false,
+              video: false,
+              math: false,
+              formatPainter: false,
+              outline: false,
+              searchReplace: false,
+              ai: true,
+            }"
           />
         </div>
       </section>
