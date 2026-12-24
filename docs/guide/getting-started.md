@@ -8,6 +8,10 @@
 pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
 ```
 
+::: tip 从 v0.3.x 增量升级提示
+若宿主项目从 `v0.3.x` 直接升级至 `v0.5.x`，建议在安装后执行一次 `pnpm dedupe`，将锁文件中的 `prosemirror-model` 收敛至单一版本，避免运行时触发多实例 `RangeError`。
+:::
+
 可选功能 peer 依赖（仅在使用对应特性时按需安装，不安装也不会影响宿主 Vite 构建）：
 
 - **数学公式（KaTeX）**：`pnpm add katex`（并在宿主入口引入 `import "katex/dist/katex.min.css"`）

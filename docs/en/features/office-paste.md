@@ -37,6 +37,8 @@ When pasting rich documents with embedded images from desktop Microsoft Word or 
 3. **Conservative binding & deduplicated uploads**: Only unique `o:spid === \shplid` matches or unambiguous equal-length anonymous topologies are uploaded through the host's `uploadImage` handler (falling back to session-revoked `blob:` URLs), deduplicated by content hash and committed atomically via the single `closeHistory` transaction pipeline;
 4. **Never guess on ambiguity**: Count mismatches, duplicate keys, EMF/WMF vectors (`\emfblip`/`\wmetafile`), or single-image upload errors render explicit placeholders in place with structured `warnings` and invoke `onPasteFromOfficeWithImages`.
 
+> **Desktop WPS on macOS (v0.5.2)**: When copying documents with images from WPS Office on macOS into browsers, the clipboard provides `text/html` with local `ksohtml` file paths and no `text/rtf`. The pipeline recognizes WPS markup, strips local `file://` paths into explicit placeholders with `onPasteFromOfficeWithImages`, and preserves tables and `class=15` lists cleanly (covered by 3 real sanitized WPS fixtures and Chromium E2E tests).
+
 ## Usage
 
 No extra setup: copy from an Office app and **Ctrl/Cmd+V** in the editor. When the gate is off, browser default paste is used.

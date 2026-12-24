@@ -8,6 +8,10 @@ Install the library along with its 5 required core peer dependencies (`vue` `^3.
 pnpm add @yanivjs/yaniv-editor vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm
 ```
 
+::: tip Upgrading from v0.3.x
+When upgrading incrementally from `v0.3.x` to `v0.5.x`, run `pnpm dedupe` right after installation to consolidate `prosemirror-model` into a single instance and avoid runtime duplicate-version `RangeError`.
+:::
+
 On-demand optional peer dependencies (install only when your application uses them; omitting them will never break Vite builds):
 
 - **Math formulas (KaTeX)**: `pnpm add katex` (and import `"katex/dist/katex.min.css"` in your host app)

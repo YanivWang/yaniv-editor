@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-25
+
+完成双真实业务宿主项目（Nuxt 4 + Ant Design Vue 4 与 Vite 5 + Element Plus）全链路接入联调回流修复、补采 3 份真机桌面 WPS macOS 剪贴板脱敏样本闭环兼容验证，并落地 `G6` 长文档增量性能优化与 ReDoS 防护，全量通过独立红队 8 项安全与契约审计清零。
+
+### Added
+
+- **真机桌面 WPS macOS 剪贴板样本库与兼容适配**：
+  - 采集并脱敏入仓 3 份真实桌面 WPS macOS 剪贴板回归 fixture（`src/extensions/office-paste/__fixtures__/wps-macos-{multi-images,table-and-duplicate,header-list-vector}.json`，零个人路径与用户名残留），完整验证无 RTF 本地 `ksohtml` 槽位剥离、温和提示、4 位小数 `pt` 字号与颜色保真、表格结构、`class=15` + `<![if !supportLists]>` 列表无圆点残留还原以及单步撤销（新增单测与 Chromium E2E 回归）。
+  - `isOfficeHtml` 增补 `[/\\]ksohtml\d*[/\\]` 特征识别，同时覆盖 macOS 正斜杠与 Windows 反斜杠精简 WPS HTML 碎片。
+- **`G6` 长文档增量性能优化与静态 ReDoS 熔断**：
+  - 新增 `src/utils/changedRanges.ts`（`collectChangedRanges` / `forEachChangedNode` / `collectTopLevelBlockRanges`）：将 `mediaSrcPolicy`、`linkHrefPolicy`、`styleValuePolicy` 三大 `appendTransaction` 安全守卫改为按 `StepMap` 映射变更区间精确扫描（仅放行显式校验 `stepType` 的内置步，未知自定义 `Step` 或大范围修改 Fail-Closed 回退全树）；50 页文档 41 键连续输入 `appendTransaction` 总耗时由 `49.20ms` 降至 `7.30ms`（**-85.2%**）。
+  - `YanivPlaceholder` 升级为 `Plugin<PlaceholderState>` 顶层块级增量装饰维护，引入 O(1) `isDocEmptyFast` 与 `init` 阶段可编辑缓存初始化，并将其纳入 `registry.ts` 核心扩展并行异步加载；50 页文档占位装饰 41 键总耗时由 `12.00ms` 降至 `0.10ms`（**-99.2%**），打字延迟 P95 由 `10.10ms` 降至 `7.00ms`（**-30.7%**）。
+  - `SearchReplace` 新增严格遵循 ECMAScript 词法的静态 ReDoS 检测 `isSafeSearchRegexPattern`（拦截超长模式、超大有界量词、任意可变宽量词嵌套重复、重复组内零宽断言/空分支、大小写折叠与 `\x`/`\u` 解码后前缀重叠交替组、多位数反向引用量词及有界/无界可变宽重复链），将 `(a+)+$` 对 24 字符的 `1,023.2ms` 主线程冻结压至 `0.3ms`；运行期增加时间/迭代/命中数熔断，并在 `FindReplaceDialog` 展示本地化状态提示（新增 `editor.findReplaceRegexRejected` 与 `editor.findReplaceTruncated` 文案）。
+  - `useControlledContent` 升级为按监听惰性序列化：未绑定 `@update`/`@updateOnce` 且非 JSON 受控态时连续输入 **0 次** 调用 `getJSON()`（说明：若宿主或单测依赖 `@update` 回调，请显式绑定 `@update` / `onUpdate` 监听器）。
+
+### Fixed
+
+- **双真实宿主项目联调回流修复**：
+  - **Toast 浮层避让（`overlay-portal.css`）**：`.ye-overlay-toast-host` 由 `top: 24px` 调整为 `bottom: 64px`，彻底避免与 Ant Design Vue `message`（`top: 8px`）及 Element Plus `ElMessage`（`top: 16px`）在页面顶部重叠碰撞。
+  - **窄屏底栏单行不折行（`zoom-toolbar.css`）**：为 `.page-info, .char-count` 增补 `flex-shrink: 0; white-space: nowrap;`、为 `.shortcut-hints` 增补 `min-width: 0;`，根治 768px/1024px 带侧栏场景底栏折行。
+  - **移动端自适应正文留白（`variables.css`、`appearance/styles/{default,shadcn,word}.css`）**：`--ye-doc-padding-inline` 改用响应式 `clamp()`（1280px+ 桌面保持精确 `72px`/`64px`/`92px`，375px 窄屏自动收窄至 `20px`–`30px`），并清理 `default.css` 冗余基线覆盖。
+  - **消除下游 `pnpm@10+` 安装警告（`package.json`、`scripts/check-dist-entries.mjs`）**：将 `"prepare": "husky"` 迁为 `"setup:hooks": "husky"` 并新增构建门禁禁止随包发布安装期生命周期脚本。
+  - **`transformLists` 非贪婪条件注释修复（`office-paste/transform/lists.ts`）**：将 `((.|\n)*)` 收紧为 `[\s\S]*?`，防止列表项内存在多个条件注释时吞掉后续正文。
+
+### Upgrade Notes
+
+- **从 `v0.3.x` 增量升级至 `v0.5.x`**：由于旧版 `pnpm-lock.yaml` 可能同时锁定旧版 `prosemirror-model` 与新版 `@tiptap/pm` 依赖导致运行时 `RangeError: multiple versions of prosemirror-model`，升级依赖后请务必在宿主项目执行一次 `pnpm dedupe` 收敛单版本。
+
 ## [0.5.1] — 2026-12-24
 
 基于 5 份真机脱敏桌面 Microsoft Word `HTML + RTF` 配对剪贴板样本，正式解锁路线图 4.1 节**逻辑图片身份归并与 RTF 保守恢复管线**，并与 4.2 节超长粘贴单事务原子提交深度融合，全量通过 18 项独立红队安全审计清零。

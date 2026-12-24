@@ -1,8 +1,8 @@
 # Yaniv Editor 架构设计
 
-Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.5.0）。
+Vue 3 + Tiptap 3 富文本编辑器库的分层架构（对应 v0.5.2）。
 
-> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **78 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
+> **状态（已完成）**：本文档描述的分层架构自 v0.1.0（2026-05-22）落地并随版本持续演进。「架构不变量」现共 **80 条**（v0.3.2 基线为 58 条，v0.4.0 起按新增结构性契约自第 59 条递增登记），每一条均具备强约束力并与静态架构护栏及单测一一对应。各版本的增量变更见 `CHANGELOG.md`。
 >
 > **阅读约定**：文中标注 **Normative** 的代码块与 `src/` 逐字对齐，改实现必须同步改这里；未标注的块是**意图示意**，可能含伪代码。文档与 `src/` 冲突时以 `src/` 为准，并立即回改本文。
 >
@@ -1939,6 +1939,12 @@ src/shared/
     ② **受限迭代栈 RTF 图像解析器（`rtfImageParser.ts`）**：强制总字节/最大分组深度/括号平衡/`\binN` 负值越界熔断/单图与累计解码字节及像素头上限（共享 `src/utils/imageBytesProbe.ts` 真实字节魔数与像素头 Fail-Closed 校验）；排除一切未知 `{\*\...}` 目的组（如 `mmathPict`/`background`）、页眉页脚/脚注/`listpicture`/`nonshppict`/`shprslt`/`fIsBullet=1`/`fillBlip` 与 `{\upr}` 旧分支；支持 `shppict`、裸 `\pict` 及浮动 `\shpinst` `pib` 继承正整数 `\shplid`，遇到 `\emfblip`/`\wmetafile`/`\macpict` 保留 `vector` 拓扑槽位防后续错位；
     ③ **保守恢复与随机 `nonce` 防伪造（`officeImageRecovery.ts`）**：仅当全局无重复的 `o:spid === \shplid` 精确命中或严格无歧义等长匿名拓扑时才经实例统一上传管线（支持内容哈希去重、并发上限 3、单图/总字节限额与 `AbortSignal` 竞速取消回收 `blob:`）写入安全 URL；凡数量失配、重复主键、矢量图或单图上传异常一律就地占位并返回结构化 `warnings`，严禁顺延猜绑；占位物化强制校验本轮随机 `nonce` 阻断外部剪贴板手写伪造 `data-ye-office-*`（护栏：`src/extensions/office-paste/__fixtures__/*.json`、`src/extensions/office-paste/rtfImageRecovery.test.ts`、`e2e/office-rtf-paste.spec.ts`）。
 
+80. **长文档 `StepMap` 增量安全守卫、顶层块增量占位、静态 ReDoS 拦截与惰性序列化契约（`v0.5.2` · `G6`）** —
+    ① **增量安全守卫 Fail-Closed（`src/utils/changedRanges.ts`）**：媒体 `src`、链接 `href` 与样式/属性三套 `appendTransaction` 补偿守卫必须通过 `forEachChangedNode` 仅扫描经全步 `tr.mapping` 映射且外扩 1 格边界的变更区间（按 `pos` 去重）；非 `StepMap` 步仅放行显式校验 `stepType` 的内置步（`addMark`/`removeMark` 取 `from..to`、`attr`/`addNodeMark`/`removeNodeMark` 取 `pos..pos+1`、`docAttr` 跳过），严禁按裸属性 duck-typing 推断，任何未知自定义 `Step` 或覆盖率 ≥75% 的大范围变更一律 Fail-Closed 回退全树 `doc.descendants`，在保证长文档局部打字 O(1) 复杂度的同时 100% 维持不变量 #17/#61 零安全漏扫；
+    ② **顶层块增量占位（`src/extensions/yanivPlaceholder.ts`）**：通过 `Plugin<PlaceholderState>` 维护 `DecorationSet`，按 `isDocEmptyFast` O(1) 判空、`init` 期依据 `editor.options.editable` 避免冷缓存穿透、`prev.deco.map(tr.mapping, next.doc)` 映射并经 `collectTopLevelBlockRanges` 仅重算受变更/焦点影响的完整 depth-1 顶层块（严格按 `d.from >= b.from && d.to <= b.to` 清理旧装饰防误删相邻块）；
+    ③ **可选正则静态 ReDoS 防护与运行期熔断（`src/extensions/search-replace/searchReplace.ts`）**：严格按 ECMAScript 词法（`[]`/`[^]` 立即闭合）拒绝超长模式、超大有界量词、任意可变宽量词嵌套重复（含 `?`/`{m,n}`）、重复组内零宽断言/空分支、大小写折叠与转义解码（`\xHH`/`\uHHHH`/`\u{...}`）后前缀重叠的重复交替组、带量词反向引用（含多位数 `\10`）及有界/无界可变宽重复链；运行期按正则 `16ms` / 字面量 `200ms` 预算与动态迭代/命中上限熔断并通过 `FindReplaceDialog` 展示本地化提示（遵守不变量 #55）；
+    ④ **按监听惰性序列化（`useControlledContent.ts`）**：未监听 `@update`/`@updateOnce` 且非 JSON 受控态时零 `getJSON()` 调用；严禁对可变 `JSONContent` 对象做引用 `===` 短路（防原地突变漏更新/绕过清洗），仅对不可变原始 HTML 字符串保留专属 `lastEmittedHtmlDoc` 快路径并在未产出 HTML 或切回非受控态时显式失效缓存；`package.json#scripts` 禁止随包发布 `preinstall`/`install`/`postinstall`/`prepare` 钩子以消除下游 `pnpm@10+` `Ignored build scripts` 警告（护栏：`src/utils/changedRanges.test.ts`、`src/extensions/yanivPlaceholder.test.ts`、`src/extensions/search-replace/searchReplace.test.ts`、`src/core/session/stage3ControlledAndSession.test.ts`、`scripts/check-dist-entries.mjs`）。
+
 ---
 
 ## CSS 分层
@@ -2162,4 +2168,4 @@ test("onBeforeUnmount 后 buildExtensions resolve 被 discard", async () => {
 
 - SSR / Shadow DOM 全面适配（注：`@yanivjs/yaniv-editor/content` 与 `@yanivjs/yaniv-editor/markdown` 已 100% 支持无 DOM Node 22 同构 SSR）
 - 协同编辑 / Yjs
-- Playwright E2E 全量覆盖 —— 目前有 `e2e/` 下 **14 个 Chromium E2E spec**（`smoke`、`notion-features`、`drag-handle`、`overlay-z-index`、`find-replace`、`resize-image`、`session-rebuild`、`css-coexistence`、`stage3-inline-and-controlled`、`stage4-enterprise-demos`、`zoom-and-handle-governance`、`markdown-engine`、`ai-suggestion`、`large-paste-atomic`，CI 独立 job 全量运行），覆盖真实浏览器布局几何、缩放、浮层层级、双实例并发 AI 防外带、Markdown 剪贴板路由与超长粘贴单步原子 Undo/Redo；其余纯逻辑仍以 Vitest 单测为主
+- Playwright E2E 全量覆盖 —— 目前有 `e2e/` 下 **15 个 Chromium E2E spec**（`smoke`、`notion-features`、`drag-handle`、`overlay-z-index`、`find-replace`、`resize-image`、`session-rebuild`、`css-coexistence`、`stage3-inline-and-controlled`、`stage4-enterprise-demos`、`zoom-and-handle-governance`、`markdown-engine`、`ai-suggestion`、`large-paste-atomic`、`office-rtf-paste`，共 57 条用例，CI 独立 job 全量运行），覆盖真实浏览器布局几何、缩放、浮层层级、双实例并发 AI 防外带、Markdown 剪贴板路由、超长粘贴与桌面 Word/WPS 样本原子 Undo/Redo；其余纯逻辑仍以 Vitest 单测为主

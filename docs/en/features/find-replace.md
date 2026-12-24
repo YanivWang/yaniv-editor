@@ -20,6 +20,10 @@ Both the panel (`FindReplaceDialog`) and the **Ctrl/Cmd+F shortcut** depend only
 
 Features include: case sensitivity, match highlighting, previous/next navigation, replace current, and replace all.
 
+## Performance & ReDoS Protection (v0.5.2)
+
+Literal matching is enabled by default (`disableRegex: true`). When regex mode is enabled (`disableRegex: false`), `SearchReplace` runs a static ECMAScript-aware ReDoS validator before compiling patterns (blocking nested variable quantifiers, overlapping repeated alternations, excessive quantifier bounds, quantified backreferences, and polynomial backtracking chains). Runtime execution is additionally bounded by time and result-count limits (`maxSearchResults: 2000` by default) with localized status feedback in `FindReplaceDialog`.
+
 ## Preview Transition
 
 Switching to `mode="preview"` unmounts the whole edit chrome (`showEditChrome=false`), which unbinds the panel and the shortcut.

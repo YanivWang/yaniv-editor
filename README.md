@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor, isomorphic Markdown AST engine, and zero-kernel content display library (**v0.5.1**).
+Enterprise-grade headless Vue 3.5+ & Tiptap 3 rich-text editor, isomorphic Markdown AST engine, and zero-kernel content display library (**v0.5.2**).
 
 | Shape               | Import                           | Stylesheet                          | Use case                                                             |
 | ------------------- | -------------------------------- | ----------------------------------- | -------------------------------------------------------------------- |

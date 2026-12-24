@@ -37,6 +37,8 @@
 3. **保守恢复与去重托管上传**：仅当 `o:spid === \shplid` 唯一命中或无歧义等长匿名拓扑时，才经实例 `uploadImage`（未配置时降级为可回收会话级 `blob:` URL）完成同图内容哈希去重上传，并由 4.2 节统一单事务管线原子提交（1 次 `Undo` 全量撤回）；
 4. **绝不猜测顺延**：凡遇数量失配、重复主键歧义、EMF/WMF 矢量图（`\emfblip`/`\wmetafile`）或单图上传异常，一律就地渲染占位提示并返回结构化 `warnings`，同时触发 `onPasteFromOfficeWithImages` 宿主温和提示。
 
+> **WPS macOS 真机行为说明（v0.5.2）**：桌面 WPS macOS 复制含图文档到浏览器时剪贴板仅提供 `text/html`（本地 `ksohtml` 临时路径，不含 `text/rtf`）；流水线会自动识别 WPS HTML、剥离本机 `file://` 路径并就地渲染占位提示、完整保留表格与 `class=15` 列表结构（已纳入 3 份真机脱敏回归样本与 Chromium E2E）。
+
 ## 使用
 
 无需额外操作：从 Office 应用复制后在编辑器内 **Ctrl/Cmd+V** 即可。gate 关闭时走浏览器默认粘贴。
