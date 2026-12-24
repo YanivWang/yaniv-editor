@@ -2,15 +2,21 @@
 /**
  * 4.1 节桌面 Word / WPS 剪贴板逻辑图片身份归并与保守恢复测试套件（基于真实脱敏桌面 Word fixture）。
  */
+import fs from "node:fs";
+import path from "node:path";
+
 import Image from "@tiptap/extension-image";
 import { Table } from "@tiptap/extension-table";
 import { TableHeader } from "@tiptap/extension-table-header";
 import { TableRow } from "@tiptap/extension-table-row";
+import { TextStyle } from "@tiptap/extension-text-style";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Editor } from "@tiptap/vue-3";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { FontSize } from "@/extensions/fontSize";
+import { SafeColor, SafeFontFamily } from "@/extensions/safeStyleExtensions";
 import { TableCellWithBackground } from "@/extensions/table/TableCellWithBackground";
 import { installBrowserStubs, installLayoutStubs } from "@/testing/mountEditor";
 import { detectImageFormatFromBytes } from "@/utils/imageBytesProbe";
@@ -20,6 +26,9 @@ import headerAndTableFixture from "./__fixtures__/word-macos-header-and-table.js
 import listpictureFixture from "./__fixtures__/word-macos-listpicture-and-body.json";
 import multiImagesFixture from "./__fixtures__/word-macos-multi-images.json";
 import pngAndWmfFixture from "./__fixtures__/word-macos-png-and-wmf-vector.json";
+import wpsHeaderListVectorFixture from "./__fixtures__/wps-macos-header-list-vector.json";
+import wpsMultiImagesFixture from "./__fixtures__/wps-macos-multi-images.json";
+import wpsTableDuplicateFixture from "./__fixtures__/wps-macos-table-and-duplicate.json";
 import {
   bindOfficeSlotsToRtfImages,
   materializeOfficeImageMarkers,
@@ -28,6 +37,7 @@ import {
 import { extractAndNormalizeOfficeImageSlots } from "./officeImageSlots";
 import { OfficePaste, type OfficePasteOptions } from "./officePaste";
 import { parseRtfBodyImages } from "./rtfImageParser";
+import { isOfficeHtml } from "./utils";
 
 import type { LargePasteOutcome } from "./largePastePipeline";
 
@@ -893,5 +903,221 @@ describe("独立红队审计 18 项清零回归测试（原装攻击载荷实测
       ...new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
     ]);
     expect(detectImageFormatFromBytes(svgWithBom)).toBe("svg");
+  });
+});
+
+describe("真实桌面 WPS macOS 剪贴板样本回归（无 RTF 本地 ksohtml 槽位、表格、列表与脱敏边界）", () => {
+  function runTransformPastedHTML(editor: Editor, html: string): string {
+    let current = html;
+    editor.view.someProp("transformPastedHTML", (fn) => {
+      current = fn(current, editor.view);
+      return false;
+    });
+    return current;
+  }
+
+  function createStyledEditorHost(options: Partial<OfficePasteOptions> = {}) {
+    const root = document.createElement("div");
+    root.className = "yaniv-editor";
+    const portal = document.createElement("div");
+    portal.className = "yaniv-editor__overlay-portal";
+    const mountEl = document.createElement("div");
+    root.append(portal, mountEl);
+    document.body.append(root);
+
+    const editor = new Editor({
+      element: mountEl,
+      extensions: [
+        StarterKit,
+        TextStyle,
+        FontSize,
+        SafeColor,
+        SafeFontFamily,
+        Image.configure({ allowBase64: false }),
+        Table.configure({ resizable: false }),
+        TableRow,
+        TableHeader,
+        TableCellWithBackground,
+        OfficePaste.configure({
+          imagePlaceholderHtml: PLACEHOLDER_HTML,
+          ...options,
+        }),
+      ],
+      content: "<p>WPS前置段落</p>",
+    });
+    editor.commands.focus("end");
+    return { editor, root, portal };
+  }
+
+  it("3 份脱敏 WPS 真机 fixture 均无本机路径或真实用户名残留，且全部命中 isOfficeHtml", () => {
+    const fixtureNames = [
+      "wps-macos-multi-images.json",
+      "wps-macos-table-and-duplicate.json",
+      "wps-macos-header-list-vector.json",
+    ];
+    for (const name of fixtureNames) {
+      const filePath = path.resolve(
+        process.cwd(),
+        "src/extensions/office-paste/__fixtures__",
+        name,
+      );
+      const raw = fs.readFileSync(filePath, "utf8");
+      // 严守脱敏边界：所有 /Users/<name> 仅允许脱敏后的 sample-user
+      const userMatches = raw.match(/\/Users\/([^/\\"'?\s]+)/g) ?? [];
+      expect(userMatches.length).toBeGreaterThan(0);
+      for (const m of userMatches) {
+        expect(m).toBe("/Users/sample-user");
+      }
+      const parsed = JSON.parse(raw) as WordFixture;
+      expect(isOfficeHtml(parsed.html)).toBe(true);
+      expect(parsed.rtf).toBe("");
+    }
+    // Windows / macOS 仅含 ksohtml 路径（正斜杠与反斜杠）的精简 WPS 碎片均命中 isOfficeHtml
+    expect(isOfficeHtml('<p><img src="file:///C:/Temp/ksohtml1234/wps1.png"></p>')).toBe(true);
+    expect(isOfficeHtml('<p><img src="file:///C:\\Temp\\ksohtml1234\\wps1.png"></p>')).toBe(true);
+  });
+
+  it("WPS 样本 1（多图混排）：抽出 2 处本地 ksohtml 槽位、保留 4 位小数 pt 字号/颜色、0 file:// 泄漏并触发温和提示", () => {
+    const fixture = wpsMultiImagesFixture as WordFixture;
+    const extracted = extractAndNormalizeOfficeImageSlots(fixture.html);
+    expect(extracted.slots).toHaveLength(2);
+    expect(extracted.slots.map((s) => s.fileNameHint)).toEqual(["wps1.jpg", "wps2.jpg"]);
+    expect(extracted.slots.map((s) => [s.width, s.height])).toEqual([
+      [180, 120],
+      [150, 150],
+    ]);
+
+    const noticeSpy = vi.fn();
+    const host = createStyledEditorHost({ onPasteFromOfficeWithImages: noticeSpy });
+    cleanupRoots.push(host);
+
+    // 同步粘贴路径：transformPastedHTML 剥离 file:// 槽位并落位占位，handlePaste 触发温和提示
+    const transformed = runTransformPastedHTML(host.editor, fixture.html);
+    expect(transformed).toBeTruthy();
+    expect(transformed).not.toContain("file://");
+    expect(transformed).not.toContain("ksohtml");
+    expect(transformed.match(/data-office-paste-warning="RTF_MISSING"/g)).toHaveLength(2);
+
+    // 注入 Full 样式扩展后解析：保留标题、4 位小数 pt 字号与主题蓝色，不产生坏 img
+    host.editor.commands.setContent(transformed);
+    const html = host.editor.getHTML();
+    expect(html).toContain("多图混排测试样本");
+    expect(html).toContain("[图片未能导入]");
+    expect(html).not.toContain("file://");
+    expect(host.editor.view.dom.querySelectorAll("img")).toHaveLength(0);
+    expect(html).toMatch(/font-size:\s*16(?:\.0000)?pt/i);
+    expect(html).toMatch(/rgb\(46,\s*116,\s*181\)/i);
+
+    // 派发真实 paste 事件验证 onPasteFromOfficeWithImages 回调触发
+    dispatchOfficeClipboardPaste(host.editor, fixture);
+    expect(noticeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("WPS 样本 2（表格内图片 + 同图重复）：完整保留表格结构与单元格内占位、剥离 mso-border 与 file://", () => {
+    const fixture = wpsTableDuplicateFixture as WordFixture;
+    const extracted = extractAndNormalizeOfficeImageSlots(fixture.html);
+    expect(extracted.slots).toHaveLength(2);
+    expect(extracted.slots.map((s) => s.fileNameHint)).toEqual(["wps3.jpg", "wps4.jpg"]);
+
+    const host = createStyledEditorHost();
+    cleanupRoots.push(host);
+
+    const transformed = runTransformPastedHTML(host.editor, fixture.html);
+    expect(transformed).toBeTruthy();
+    expect(transformed).not.toContain("file://");
+    expect(transformed).not.toContain("mso-border");
+
+    host.editor.commands.setContent(transformed);
+    expect(host.editor.view.dom.querySelectorAll("table")).toHaveLength(1);
+    expect(host.editor.view.dom.querySelectorAll("table tr")).toHaveLength(2);
+    expect(host.editor.view.dom.querySelector("table")?.textContent).toContain(
+      "表格左列：同图重复",
+    );
+    expect(host.editor.view.dom.querySelector("table")?.textContent).toContain("[图片未能导入]");
+  });
+
+  it("WPS 样本 3（class=15 列表 + <![if !supportLists]> + 栅格矢量图）：无序列表精准转 ul/li 且无圆点残留", () => {
+    const fixture = wpsHeaderListVectorFixture as WordFixture;
+    const extracted = extractAndNormalizeOfficeImageSlots(fixture.html);
+    expect(extracted.slots).toHaveLength(2);
+    expect(extracted.slots.map((s) => s.fileNameHint)).toEqual(["wps5.jpg", "wps6.jpg"]);
+
+    const host = createStyledEditorHost();
+    cleanupRoots.push(host);
+
+    const transformed = runTransformPastedHTML(host.editor, fixture.html);
+    expect(transformed).toBeTruthy();
+    expect(transformed).not.toContain("file://");
+    const bodyHtml = transformed.slice(transformed.indexOf("<body"));
+    expect(bodyHtml).not.toContain("&#9679;");
+    expect(bodyHtml).not.toContain("●");
+
+    host.editor.commands.setContent(transformed);
+    const items = Array.from(host.editor.view.dom.querySelectorAll("ul li")).map((li) =>
+      li.textContent?.trim(),
+    );
+    expect(items).toEqual(["无序列表项一", "无序列表项二"]);
+    expect(host.editor.getText()).toContain("正文矢量图");
+    expect(host.editor.getText()).not.toContain("●");
+  });
+
+  it("WPS 裸 <img>（无 VML/o:spid）搭配合法 RTF 或超长异步阈值时：匿名等长拓扑精确恢复 + 单步 Undo/Redo", async () => {
+    const fixture = wpsMultiImagesFixture as WordFixture;
+    const png1 = makeSyntheticPngHex(180, 120);
+    const png2 = makeSyntheticPngHex(150, 150);
+    const syntheticRtf = `{\\rtf1\\ansi{\\pict\\pngblip ${png1}}{\\pict\\pngblip ${png2}}}`;
+
+    let uploadSeq = 0;
+    let settled: LargePasteOutcome | null = null;
+    let resolveDone!: () => void;
+    const donePromise = new Promise<void>((r) => {
+      resolveDone = r;
+    });
+
+    const host = createStyledEditorHost({
+      // 同时覆盖超长粘贴分片管线
+      largePasteThresholdChars: 1024,
+      getUploadImage: () => async () => `https://cdn.example.com/wps-rtf/${++uploadSeq}.png`,
+      onLargePasteSettled: (o) => {
+        settled = o;
+        resolveDone();
+      },
+    });
+    cleanupRoots.push(host);
+
+    const prevented = dispatchOfficeClipboardPaste(host.editor, {
+      html: fixture.html,
+      rtf: syntheticRtf,
+      plainText: fixture.plainText,
+    });
+    expect(prevented).toBe(true);
+    await donePromise;
+
+    expect(settled!.status).toBe("committed");
+    expect(settled!.recoveredImages).toBe(2);
+    expect(settled!.placeholderImages).toBe(0);
+    expect(settled!.uniqueUploads).toBe(2);
+    expect(host.editor.view.dom.querySelectorAll("img")).toHaveLength(2);
+    expect(host.editor.getHTML()).not.toContain("file://");
+
+    // 单步原子 Undo / Redo
+    expect(host.editor.commands.undo()).toBe(true);
+    expect(host.editor.view.dom.querySelectorAll("img")).toHaveLength(0);
+    expect(host.editor.getText()).toContain("WPS前置段落");
+    expect(host.editor.commands.redo()).toBe(true);
+    expect(host.editor.view.dom.querySelectorAll("img")).toHaveLength(2);
+  });
+
+  it("WPS 列表项内含多段条件注释时，transformLists 非贪婪匹配绝不吞掉后续正文", () => {
+    const host = createStyledEditorHost();
+    cleanupRoots.push(host);
+    const multiCondHtml =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>' +
+      '<p class=15 style="mso-list:l0 level1 lfo1;"><![if !supportLists]><span>&#9679;&nbsp;</span><![endif]>保留正文前半段<!--[if gte vml 1]><![endif]-->保留正文后半段</p>' +
+      "</body></html>";
+    const transformed = runTransformPastedHTML(host.editor, multiCondHtml);
+    host.editor.commands.setContent(transformed);
+    const liText = host.editor.view.dom.querySelector("ul li")?.textContent?.trim();
+    expect(liText).toBe("保留正文前半段保留正文后半段");
   });
 });

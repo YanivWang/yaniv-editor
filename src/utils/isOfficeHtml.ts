@@ -12,48 +12,40 @@ export function extractHtmlMarkupTokens(html: string): string[] {
       i = end + 3;
       continue;
     }
-    const nextCh = html[open + 1];
-    if (!nextCh || !/[a-zA-Z/!?]/.test(nextCh)) {
+    const c = html[open + 1];
+    if (!c || !/[a-zA-Z/!?]/.test(c)) {
       i = open + 1;
       continue;
     }
     let j = open + 1;
-    let quote = "";
+    let q = "";
     for (; j < len; j += 1) {
       const ch = html[j];
-      if (quote) {
-        if (ch === quote) quote = "";
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === ">") {
-        break;
-      }
+      if (q) {
+        if (ch === q) q = "";
+      } else if (ch === '"' || ch === "'") q = ch;
+      else if (ch === ">") break;
     }
     if (j >= len) break;
     const tag = html.slice(open, j + 1);
     parts.push(tag);
     i = j + 1;
     if (/^<\s*style\b/i.test(tag) && !tag.endsWith("/>")) {
-      const closeRel = html.slice(i).toLowerCase().indexOf("</style");
-      if (closeRel !== -1) {
-        parts.push(html.slice(i, i + closeRel));
-        i += closeRel;
+      const end = html.slice(i).toLowerCase().indexOf("</style");
+      if (end !== -1) {
+        parts.push(html.slice(i, i + end));
+        i += end;
       }
     }
   }
   return parts;
 }
 
-export function extractHtmlMarkupOnly(html: string): string {
-  return extractHtmlMarkupTokens(html).join(" ");
-}
-
-const OFFICE_MARKUP_RE =
-  /urn:schemas-microsoft-com:office|class=["']?mso|mso-|w:worddocument|wps office|kingsoft|xmlns:wps|name="generator" content="wps/;
+const OFFICE_RE =
+  /urn:schemas-microsoft-com:office|class=["']?mso|mso-|w:worddocument|wps office|kingsoft|xmlns:wps|name="generator" content="wps|[/\\]ksohtml\d*[/\\]/;
 
 export function isOfficeHtml(html: string): boolean {
   if (!html) return false;
-  const n = extractHtmlMarkupOnly(html).toLowerCase();
-  if (!n) return false;
-  return OFFICE_MARKUP_RE.test(n) || (n.includes("microsoft-com") && n.includes("office"));
+  const n = extractHtmlMarkupTokens(html).join(" ").toLowerCase();
+  return Boolean(n) && (OFFICE_RE.test(n) || (n.includes("microsoft-com") && n.includes("office")));
 }

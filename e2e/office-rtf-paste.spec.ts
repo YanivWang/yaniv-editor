@@ -186,4 +186,84 @@ test.describe("4.1 节桌面 Word HTML+RTF 保守图片恢复与单步原子撤�
 
     assertNoRuntimeErrors(diag);
   });
+
+  test("真实桌面 WPS macOS 三份无 RTF 样本：安全剥离 ksohtml 本地路径、精准还原表格与列表、温和提示与单步撤回", async ({
+    page,
+  }) => {
+    const diag = attachPageDiagnostics(page);
+    const wpsMulti = loadWordFixture("wps-macos-multi-images");
+    const wpsTable = loadWordFixture("wps-macos-table-and-duplicate");
+    const wpsList = loadWordFixture("wps-macos-header-list-vector");
+
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+
+    const proseMirror = page.locator(".ProseMirror").first();
+    await proseMirror.locator("h1").first().click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("WPS粘贴前置基准");
+    await page.keyboard.press("Enter");
+    // 跨越 ProseMirror 默认 newGroupDelay (500ms)，确保 WPS 同步粘贴形成独立撤销分组
+    await page.waitForTimeout(550);
+
+    const pasteWps = async (fixture: WordFixture) => {
+      await page.evaluate((payload) => {
+        const pm = document.querySelector(".ProseMirror")!;
+        const dt = new DataTransfer();
+        dt.setData("text/html", payload.html);
+        dt.setData("text/plain", payload.plainText);
+        pm.dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+        );
+      }, fixture);
+    };
+
+    const dismissNoticeIfVisible = async () => {
+      const dialog = page.locator(".ye-dialog-positioner");
+      await expect(dialog).toBeVisible();
+      await dialog.locator("button", { hasText: "确定" }).click();
+      await expect(dialog).toHaveCount(0);
+    };
+
+    // 1) WPS 多图混排样本：2 处本地图安全降级占位、0 file:// 泄漏、弹窗提示 + 单步 Undo 撤回
+    await pasteWps(wpsMulti);
+    await expect(proseMirror).toContainText("多图混排测试样本");
+    await expect(proseMirror.locator("img:not(.ProseMirror-separator)")).toHaveCount(0);
+    await expect(proseMirror).toContainText("[图片将由文档 HTML 带入]");
+    expect(await proseMirror.innerHTML()).not.toContain("file://");
+    await dismissNoticeIfVisible();
+
+    await proseMirror.click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(proseMirror).not.toContainText("多图混排测试样本");
+    await expect(proseMirror).toContainText("WPS粘贴前置基准");
+
+    // 2) WPS 表格内图片样本：表格 2 行结构与单元格占位完整保留
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await pasteWps(wpsTable);
+    await expect(proseMirror.locator("table")).toHaveCount(1);
+    await expect(proseMirror.locator("table tr")).toHaveCount(2);
+    await expect(proseMirror.locator("table")).toContainText("表格左列：同图重复");
+    await expect(proseMirror.locator("table")).toContainText("[图片将由文档 HTML 带入]");
+    expect(await proseMirror.innerHTML()).not.toContain("file://");
+    await dismissNoticeIfVisible();
+
+    // 3) WPS 页眉+列表+矢量图样本：class=15 + <![if !supportLists]> 还原为 2 项 ul/li 且无圆点残留
+    await proseMirror.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await pasteWps(wpsList);
+    const listItems = proseMirror.locator("ul li");
+    await expect(listItems).toHaveCount(2);
+    await expect(listItems.nth(0)).toHaveText("无序列表项一");
+    await expect(listItems.nth(1)).toHaveText("无序列表项二");
+    await expect(proseMirror).toContainText("正文矢量图");
+    expect(await proseMirror.innerText()).not.toContain("●");
+    expect(await proseMirror.innerHTML()).not.toContain("file://");
+    await dismissNoticeIfVisible();
+
+    assertNoRuntimeErrors(diag);
+  });
 });
