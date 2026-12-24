@@ -79,10 +79,9 @@ import DemoSidebar from "../components/DemoSidebar.vue";
 import DemoSubnav from "../components/DemoSubnav.vue";
 import { getDemoEntry } from "../config/demoCatalog";
 import {
+  getMultiInstanceCustomVars,
   MULTI_INSTANCE_CONTENT_EN,
   MULTI_INSTANCE_CONTENT_ZH,
-  MULTI_INSTANCE_CUSTOM_VARS_A,
-  MULTI_INSTANCE_CUSTOM_VARS_B,
 } from "../config/demoMultiInstance";
 
 import type { MultiInstanceProbe } from "../components/DemoMultiInstancePanel.vue";
@@ -104,10 +103,10 @@ const contentA = MULTI_INSTANCE_CONTENT_ZH;
 const contentB = MULTI_INSTANCE_CONTENT_EN;
 
 const customVarsA = computed(() =>
-  appearanceA.value === "custom" ? MULTI_INSTANCE_CUSTOM_VARS_A : undefined,
+  appearanceA.value === "custom" ? getMultiInstanceCustomVars("a", colorModeA.value) : undefined,
 );
 const customVarsB = computed(() =>
-  appearanceB.value === "custom" ? MULTI_INSTANCE_CUSTOM_VARS_B : undefined,
+  appearanceB.value === "custom" ? getMultiInstanceCustomVars("b", colorModeB.value) : undefined,
 );
 
 const probeA = ref<MultiInstanceProbe>({ colorMode: null, primary: null });
@@ -128,19 +127,45 @@ function refreshProbes(): void {
   probeB.value = readProbe(hostBRef.value);
 }
 
-let probeTimer: ReturnType<typeof setInterval> | undefined;
+let probeObserver: MutationObserver | null = null;
+let probeRafId = 0;
+
+function scheduleRefreshProbes(): void {
+  if (probeRafId) cancelAnimationFrame(probeRafId);
+  probeRafId = requestAnimationFrame(() => {
+    probeRafId = 0;
+    refreshProbes();
+  });
+}
 
 onMounted(() => {
   refreshProbes();
-  probeTimer = setInterval(refreshProbes, 400);
+  scheduleRefreshProbes();
+  if (typeof MutationObserver !== "undefined") {
+    probeObserver = new MutationObserver(scheduleRefreshProbes);
+    for (const host of [hostARef.value, hostBRef.value]) {
+      if (host) {
+        probeObserver.observe(host, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-color-mode", "style", "class"],
+        });
+      }
+    }
+  }
 });
 
 onUnmounted(() => {
-  if (probeTimer) clearInterval(probeTimer);
+  probeObserver?.disconnect();
+  probeObserver = null;
+  if (probeRafId) {
+    cancelAnimationFrame(probeRafId);
+    probeRafId = 0;
+  }
 });
 
 watch([localeA, localeB, appearanceA, appearanceB, colorModeA, colorModeB], () => {
-  requestAnimationFrame(refreshProbes);
+  scheduleRefreshProbes();
 });
 </script>
 

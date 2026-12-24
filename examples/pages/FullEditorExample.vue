@@ -57,7 +57,10 @@ import DemoFeatureOverrides from "../components/DemoFeatureOverrides.vue";
 import DemoIntegrationPanel from "../components/DemoIntegrationPanel.vue";
 import DemoSidebar from "../components/DemoSidebar.vue";
 import DemoSubnav from "../components/DemoSubnav.vue";
-import { DEMO_CUSTOM_APPEARANCE_VARS } from "../config/demoAdvanced";
+import {
+  DEMO_CUSTOM_APPEARANCE_VARS,
+  DEMO_CUSTOM_APPEARANCE_VARS_DARK,
+} from "../config/demoAdvanced";
 import { getDemoEntry } from "../config/demoCatalog";
 import { buildFeatureConfig, createDefaultOverrideState } from "../config/demoFeatureOverrides";
 import { getSampleContent } from "../config/demoFullEditor";
@@ -158,9 +161,16 @@ const shadcnHostDemoVars = computed<Record<string, string> | undefined>(() => {
 
 const initialContent = computed(() => getSampleContent(preset.value));
 const featuresProp = computed(() => buildFeatureConfig(featureOverrides.value));
-const customAppearanceVarsProp = computed(() =>
-  appearance.value === "custom" ? DEMO_CUSTOM_APPEARANCE_VARS : undefined,
-);
+const customAppearanceVarsProp = computed(() => {
+  if (appearance.value !== "custom") return undefined;
+  const isDark =
+    colorMode.value === "dark" ||
+    (colorMode.value === "auto" &&
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  return isDark ? DEMO_CUSTOM_APPEARANCE_VARS_DARK : DEMO_CUSTOM_APPEARANCE_VARS;
+});
 const activePropsSnippet = computed(() => buildActivePropsSnippet(integration.value));
 
 const uploadImageHandler = computed<MediaUploadHandler | undefined>(() =>

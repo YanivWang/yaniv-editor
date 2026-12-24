@@ -30,6 +30,10 @@
   - **DOCX 导出（`wordExport.ts`）**：确立 `exportDocJsonToWord(doc, options)` 为唯一 OOXML 组装核心（旧 `exportToWord(html)` 经同构 HAST `htmlToDocJson` 委派至同一核心），支持 A4 Section 纸型与严格 `px -> twip / half-point` 单位换算、全组合 Marks（6 位 RGB 与 `w:shd` 高亮底色）、跨行列合并/底色/列宽表格、独立重启与自定义 `start` 有序列表、任务项、Callout、Toggle/分栏/Video/Embed 外链卡片及 Math；内置单飞去重字节魔数媒体解析器（PNG/JPG/GIF/BMP 直出、WebP/AVIF 浏览器安全转 PNG、SVG 清洗 + `docx@9.7.1` 必填真 PNG fallback、故障单图优雅降级占位 + `warnings`）。
   - **超长粘贴前置拦截（`largePastePipeline.ts` / `officePaste.ts`）**：在 `handleDOMEvents.paste` 原生事件入口以 O(1) `64KB` 阈值同步快照拦截并 `preventDefault()`，在 `.yaniv-editor__overlay-portal` 内以纯内联 `var(--ye-*)` 样式呈现可取消进度浮层（零 `style.css` 体积增重），后台按 `<= 12ms` 时间片编译不可拆分的完整顶层块（保真跨行合并表格与嵌套列表），完成后通过前后 `closeHistory` 封口唯一事务原子提交，保证跨越 `500ms` 后仍可 1 次 `Undo` 完整撤回 / 1 次 `Redo` 完整重做；中途取消/切只读/销毁零脏写、零残缺 `update`。
 
+### Fixed
+
+- **斜杠命令撤回误弹菜单治理（`SlashCommandExtension`）**：过滤 `history$` 事务，防止执行 `/md` 等斜杠命令后按 `Cmd/Ctrl+Z` 单步撤回还原出 `/xxx` 文本时误重新唤起斜杠菜单与全屏透明遮罩 `.block-picker-backdrop`。
+
 ### Security
 
 - Markdown 引擎补齐 32 层嵌套深度钳制、表格跨度 `128` 钳制、普通文本/标签/链接目的地 `<`/`>` 转义编码防下游 Raw HTML XSS 与链接逃逸，以及 32KB 线性剪贴板置信度扫描防 O(N²)/ReDoS。

@@ -5,6 +5,15 @@ export const DEMO_CUSTOM_APPEARANCE_VARS: Record<string, string> = {
   "--ye-text": "#0f172a",
 };
 
+export const DEMO_CUSTOM_APPEARANCE_VARS_DARK: Record<string, string> = {
+  "--ye-primary": "#818cf8",
+  "--ye-bg": "#1e1b4b",
+  "--ye-bg-secondary": "#17153b",
+  "--ye-text": "#f1f5f9",
+  "--ye-text-secondary": "#cbd5e1",
+  "--ye-border": "#4338ca",
+};
+
 export const SNIPPET_BUILD_EDITOR_EXTENSIONS = `import { ref } from "vue";
 import { Editor } from "@tiptap/vue-3";
 import { buildExtensions, resolveEditorProfile } from "@yanivjs/yaniv-editor";

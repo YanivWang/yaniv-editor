@@ -82,6 +82,14 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               return { active: false, range: null, query: "", decorationPosition: null };
             }
 
+            // 历史撤回 / 重做（Undo / Redo）还原出 `/xxx` 文本时不得被动弹出斜杠菜单与全屏遮罩
+            if (tr.getMeta("history$")) {
+              if (prev.active) {
+                return { active: false, range: null, query: "", decorationPosition: null };
+              }
+              return prev;
+            }
+
             // 没有文档变化且选区未变，保持当前状态
             if (!tr.docChanged && !tr.selectionSet) {
               return prev;

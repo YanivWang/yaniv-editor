@@ -20,6 +20,7 @@
  * 扩展的 `onDestroy` 只在 `editor.destroy()` 时触发一次——实测 `registerPlugin` /
  * `unregisterPlugin` / `setEditable` / `setOptions` 都不触发，正是这里要的语义。
  */
+import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Editor } from "@tiptap/vue-3";
@@ -27,7 +28,11 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { installBrowserStubs, installLayoutStubs } from "@/testing/mountEditor";
 
-import { SlashCommandExtension } from "./SlashCommandExtension";
+import {
+  slashCommandKey,
+  SlashCommandExtension,
+  type SlashCommandState,
+} from "./SlashCommandExtension";
 
 beforeAll(() => {
   installBrowserStubs();
@@ -125,5 +130,54 @@ describe("SlashCommandExtension 的菜单通知", () => {
 
     expect(activated).toBeGreaterThan(0);
     expect(queries.at(-1)).toBe("h1");
+  });
+
+  it("执行斜杠命令后单步 Undo 恢复出 /md 文本时，严禁重新弹出斜杠菜单与全屏遮罩", () => {
+    let activated = 0;
+    const editor = createEditor({
+      onActivate: () => (activated += 1),
+    });
+
+    // 1) 输入 /md 激活斜杠菜单
+    editor.commands.insertContent("/md");
+    const stateBeforeCmd = slashCommandKey.getState(editor.state) as SlashCommandState;
+    expect(stateBeforeCmd.active).toBe(true);
+    expect(stateBeforeCmd.range).not.toBeNull();
+
+    // 2) 模拟点击「粘贴为 Markdown」：先显式关闭斜杠菜单并封口历史分组，再删除 /md 并插入标题
+    editor.view.dispatch(
+      closeHistory(editor.state.tr).setMeta(slashCommandKey, { deactivate: true }),
+    );
+    editor.chain().deleteRange(stateBeforeCmd.range!).insertContent("<h3>粘贴标题</h3>").run();
+
+    expect((slashCommandKey.getState(editor.state) as SlashCommandState).active).toBe(false);
+    const activatedBeforeUndo = activated;
+
+    // 3) 单步 Undo 撤回：正文恢复 `/md`，但 history$ 事务绝不可被动重开斜杠菜单
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getText()).toContain("/md");
+    expect((slashCommandKey.getState(editor.state) as SlashCommandState).active).toBe(false);
+    expect(activated).toBe(activatedBeforeUndo);
+
+    // 4) Undo 之后用户主动键入新字符，仍应正常触发斜杠菜单
+    editor.commands.insertContent("x");
+    const stateAfterTyping = slashCommandKey.getState(editor.state) as SlashCommandState;
+    expect(stateAfterTyping.active).toBe(true);
+    expect(stateAfterTyping.query).toBe("mdx");
+  });
+
+  it("斜杠菜单已激活期间执行 Undo，应安全关闭菜单而非滞留", () => {
+    let deactivated = 0;
+    const editor = createEditor({
+      onDeactivate: () => (deactivated += 1),
+    });
+
+    editor.commands.insertContent("/h1");
+    expect((slashCommandKey.getState(editor.state) as SlashCommandState).active).toBe(true);
+    const before = deactivated;
+
+    expect(editor.commands.undo()).toBe(true);
+    expect((slashCommandKey.getState(editor.state) as SlashCommandState).active).toBe(false);
+    expect(deactivated).toBeGreaterThan(before);
   });
 });
