@@ -249,4 +249,59 @@ test.describe("Overlay portal & z-index", () => {
 
     assertNoRuntimeErrors(errors, "YeSelect inside YeDialog z-index order");
   });
+
+  test("host coexistence: toast avoids top global bar, footer stays single-line at 768px, and 375px adapts doc padding", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+
+    // 1) 桌面 1280px 下正文水平内边距保持 72px，且 toast host 位于视口下半区避开宿主顶部全局 Toast
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const desktopMetrics = await page.evaluate(() => {
+      const pm = document.querySelector(".yaniv-editor .ProseMirror");
+      const portal = document.querySelector(".yaniv-editor__overlay-portal");
+      const host = document.createElement("div");
+      host.className = "ye-overlay-toast-host";
+      const toast = document.createElement("div");
+      toast.className = "ye-overlay-toast ye-overlay-toast--error";
+      toast.textContent = "测试提示";
+      host.appendChild(toast);
+      portal?.appendChild(host);
+      const rect = host.getBoundingClientRect();
+      host.remove();
+      return {
+        paddingLeft: pm ? parseFloat(getComputedStyle(pm).paddingLeft) : 0,
+        toastTop: rect.top,
+        viewportHeight: window.innerHeight,
+      };
+    });
+    expect(desktopMetrics.paddingLeft).toBe(72);
+    expect(desktopMetrics.toastTop).toBeGreaterThan(desktopMetrics.viewportHeight / 2);
+
+    // 2) 768px 平板窄屏下底栏页数与字数保持单行不折行
+    await page.setViewportSize({ width: 768, height: 900 });
+    const footerHeights = await page.evaluate(() => {
+      const pageInfo = document.querySelector(".yaniv-editor .page-info");
+      const charCount = document.querySelector(".yaniv-editor .char-count");
+      return {
+        pageInfoHeight: pageInfo ? pageInfo.getBoundingClientRect().height : 0,
+        charCountHeight: charCount ? charCount.getBoundingClientRect().height : 0,
+      };
+    });
+    expect(footerHeights.pageInfoHeight).toBeGreaterThan(0);
+    expect(footerHeights.pageInfoHeight).toBeLessThanOrEqual(26);
+    expect(footerHeights.charCountHeight).toBeGreaterThan(0);
+    expect(footerHeights.charCountHeight).toBeLessThanOrEqual(26);
+
+    // 3) 375px 手机窄屏下正文左右内边距自动收敛（避免 72px*2 挤占近半屏幕）
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobilePaddingLeft = await page.evaluate(() => {
+      const pm = document.querySelector(".yaniv-editor .ProseMirror");
+      return pm ? parseFloat(getComputedStyle(pm).paddingLeft) : 0;
+    });
+    expect(mobilePaddingLeft).toBeGreaterThanOrEqual(16);
+    expect(mobilePaddingLeft).toBeLessThanOrEqual(32);
+
+    assertNoRuntimeErrors(errors, "host coexistence responsive & toast");
+  });
 });

@@ -13,15 +13,6 @@
    */
   --ye-primary-light: rgb(51 112 255 / 8%);
   --ye-outline-title-color: #3370ff;
-  --ye-doc-page-width: 900px;
-  --ye-doc-page-min-height: 480px;
-  --ye-doc-padding-top: 48px;
-  --ye-doc-padding-bottom: 80px;
-  --ye-doc-padding-inline: 72px;
-  --ye-doc-container-padding-y: 0;
-  --ye-font-size: 15px;
-  --ye-line-height: 1.7;
-  --ye-outline-width: 200px;
 }
 
 .yaniv-editor.appearance-default.document-layout {

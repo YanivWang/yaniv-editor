@@ -52,7 +52,7 @@
   --ye-doc-page-min-height: 480px;
   --ye-doc-padding-top: 48px;
   --ye-doc-padding-bottom: 80px;
-  --ye-doc-padding-inline: 64px;
+  --ye-doc-padding-inline: clamp(16px, 5.5vw, 64px);
   --ye-doc-container-padding-y: 0;
 }
 

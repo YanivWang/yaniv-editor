@@ -1,6 +1,9 @@
 /**
  * 浮层反馈的无障碍语义与挂载位置。
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import StarterKit from "@tiptap/starter-kit";
 import { Editor } from "@tiptap/vue-3";
 import { describe, expect, it } from "vitest";
@@ -92,5 +95,21 @@ describe("编辑器已销毁时的降级", () => {
     // 没有 .yaniv-editor 祖先
     expect(() => showEditorNotice(editor, { message: "x" })).toThrow(/yaniv-editor/);
     editor.destroy();
+  });
+});
+
+describe("宿主共存样式契约（任务 1 真实业务联调回归）", () => {
+  it("toast 容器定位在底栏上方安全区，避开 Antd / Element Plus 顶部全局消息条", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles/overlay-portal.css"), "utf8");
+    const toastBlock = css.match(/\.ye-overlay-toast-host\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(toastBlock).toContain("bottom:");
+    expect(toastBlock).not.toMatch(/\btop\s*:/);
+  });
+
+  it("底栏页数与字数声明禁止折行，且正文水平内边距支持窄屏响应式 clamp", () => {
+    const zoomCss = readFileSync(resolve(process.cwd(), "src/styles/zoom-toolbar.css"), "utf8");
+    expect(zoomCss).toMatch(/\.page-info,\s*\.char-count\s*\{[^}]*white-space:\s*nowrap/s);
+    const varsCss = readFileSync(resolve(process.cwd(), "src/styles/variables.css"), "utf8");
+    expect(varsCss).toMatch(/--ye-doc-padding-inline:\s*clamp\(/);
   });
 });

@@ -23,7 +23,7 @@
   --ye-doc-page-min-height: 939px;
   --ye-doc-padding-top: 96px;
   --ye-doc-padding-bottom: 96px;
-  --ye-doc-padding-inline: 92px;
+  --ye-doc-padding-inline: clamp(16px, 8vw, 92px);
   --ye-doc-page-padding: 0;
   --ye-doc-container-padding-y: 20px;
   --ye-bg: #ffffff;

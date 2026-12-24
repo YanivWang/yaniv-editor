@@ -20,24 +20,24 @@
   text-align: center;
 }
 
-/* 页数信息 */
-.page-info {
+/* 页数与字数信息：中窄屏下禁止折行 */
+.page-info,
+.char-count {
+  flex-shrink: 0;
   margin-left: 8px;
   font-size: 13px;
   color: var(--ye-footer-text);
+  white-space: nowrap;
 }
 
-/* 字数统计 */
 .char-count {
   padding-left: 12px;
-  margin-left: 8px;
-  font-size: 13px;
-  color: var(--ye-footer-text);
   border-left: var(--ye-border-width) solid var(--ye-footer-divider);
 }
 
 /* 快捷键摘要（底部状态栏） */
 .shortcut-hints {
+  min-width: 0;
   max-width: min(520px, 45vw);
   padding-left: 10px;
   margin-left: 10px;

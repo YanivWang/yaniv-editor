@@ -768,6 +768,17 @@ async function main() {
       : fail(`${field} 指向不存在的文件 ${value}`);
   }
 
+  const forbiddenInstallScripts = ["preinstall", "install", "postinstall", "prepare"].filter(
+    (name) => typeof pkg.scripts?.[name] === "string" && pkg.scripts[name].trim().length > 0,
+  );
+  if (forbiddenInstallScripts.length > 0) {
+    fail(
+      `package.json#scripts 含随包安装的生命周期钩子 [${forbiddenInstallScripts.join(", ")}]，会导致 pnpm@10+ 消费端触发 Ignored build scripts 警告`,
+    );
+  } else {
+    pass("package.json#scripts 零随包安装生命周期钩子（pnpm@10+ 零 Ignored build scripts 警告）");
+  }
+
   await verifyContentIsomorphicZeroKernel();
   await verifyMarkdownIsomorphic();
   verifyStaticStartupClosureAndCodeSplit();
