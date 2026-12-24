@@ -22,6 +22,7 @@ import {
   normalizeSafeTextAlign,
   sanitizeInlineStyleAttribute,
 } from "@/content/security/stylePolicy";
+import { forEachChangedNode } from "@/utils/changedRanges";
 import { normalizeSafeMediaUrl, normalizeSafeUrl } from "@/utils/safeUrl";
 
 export {
@@ -44,33 +45,26 @@ type AttrSanitizer = (value: unknown) => unknown;
 
 const MAX_EMBED_TEXT_LENGTH = 1000;
 
-function sanitizeEmbedText(value: unknown): string {
-  if (typeof value !== "string") return "";
-  return value.length > MAX_EMBED_TEXT_LENGTH ? value.slice(0, MAX_EMBED_TEXT_LENGTH) : value;
-}
+const opt =
+  <T>(fn: (raw: unknown) => T | null): AttrSanitizer =>
+  (v) =>
+    v == null || v === "" ? null : fn(v);
 
-function sanitizeEmbedProvider(value: unknown): "bookmark" | "iframe" {
-  return value === "iframe" ? "iframe" : "bookmark";
-}
+const safeLink = (v: unknown): string | null =>
+  typeof v === "string" && v ? normalizeSafeUrl(v) : null;
 
-function sanitizeSafeLinkAttr(value: unknown): string | null {
-  if (value == null || value === "") return null;
-  if (typeof value !== "string") return null;
-  return normalizeSafeUrl(value);
-}
+const safeEmbedImg = (v: unknown): string | null =>
+  typeof v === "string" && v ? normalizeSafeMediaUrl(v, "image") : null;
 
-function sanitizeEmbedImageAttr(value: unknown): string | null {
-  if (value == null || value === "") return null;
-  if (typeof value !== "string") return null;
-  return normalizeSafeMediaUrl(value, "image");
-}
+const safeEmbedText = (v: unknown): string =>
+  typeof v !== "string"
+    ? ""
+    : v.length > MAX_EMBED_TEXT_LENGTH
+      ? v.slice(0, MAX_EMBED_TEXT_LENGTH)
+      : v;
 
-function sanitizeOptionalAttr<T>(value: unknown, validator: (raw: unknown) => T | null): T | null {
-  if (value == null || value === "") return null;
-  return validator(value);
-}
-
-function areArraysEqual(a: unknown, b: unknown): boolean {
+function eqVal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] !== b[i]) return false;
@@ -78,88 +72,85 @@ function areArraysEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-function areValuesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  return areArraysEqual(a, b);
-}
+const TEXT_BLOCK_RULES: Record<string, AttrSanitizer> = {
+  lineHeight: opt(normalizeSafeLineHeight),
+  textAlign: opt(normalizeSafeTextAlign),
+};
 
-const TABLE_CELL_SANITIZERS: Record<string, AttrSanitizer> = {
-  backgroundColor: (v) => sanitizeOptionalAttr(v, normalizeSafeCssColor),
-  textAlign: (v) => sanitizeOptionalAttr(v, normalizeSafeTextAlign),
-  align: (v) => sanitizeOptionalAttr(v, normalizeSafeTextAlign),
+const TABLE_CELL_RULES: Record<string, AttrSanitizer> = {
+  backgroundColor: opt(normalizeSafeCssColor),
+  textAlign: opt(normalizeSafeTextAlign),
+  align: opt(normalizeSafeTextAlign),
   colwidth: (v) => (v == null ? null : normalizeSafeColwidthArray(v, 4096)),
 };
 
+const MEDIA_RULES: Record<string, AttrSanitizer> = {
+  width: opt(normalizeSafePixelDimension),
+  height: opt(normalizeSafePixelDimension),
+  align: opt(normalizeSafeMediaAlign),
+};
+
 const NODE_ATTR_SANITIZERS: Record<string, Record<string, AttrSanitizer>> = {
-  paragraph: {
-    lineHeight: (v) => sanitizeOptionalAttr(v, normalizeSafeLineHeight),
-    textAlign: (v) => sanitizeOptionalAttr(v, normalizeSafeTextAlign),
-  },
-  heading: {
-    lineHeight: (v) => sanitizeOptionalAttr(v, normalizeSafeLineHeight),
-    textAlign: (v) => sanitizeOptionalAttr(v, normalizeSafeTextAlign),
-  },
-  tableCell: TABLE_CELL_SANITIZERS,
-  tableHeader: TABLE_CELL_SANITIZERS,
-  image: {
-    width: (v) => sanitizeOptionalAttr(v, normalizeSafePixelDimension),
-    height: (v) => sanitizeOptionalAttr(v, normalizeSafePixelDimension),
-    align: (v) => sanitizeOptionalAttr(v, normalizeSafeMediaAlign),
-  },
-  video: {
-    width: (v) => sanitizeOptionalAttr(v, normalizeSafePixelDimension),
-    height: (v) => sanitizeOptionalAttr(v, normalizeSafePixelDimension),
-    align: (v) => sanitizeOptionalAttr(v, normalizeSafeMediaAlign),
-  },
+  paragraph: TEXT_BLOCK_RULES,
+  heading: TEXT_BLOCK_RULES,
+  tableCell: TABLE_CELL_RULES,
+  tableHeader: TABLE_CELL_RULES,
+  image: MEDIA_RULES,
+  video: MEDIA_RULES,
   embed: {
-    url: sanitizeSafeLinkAttr,
-    image: sanitizeEmbedImageAttr,
-    provider: sanitizeEmbedProvider,
-    title: (v) => (v === undefined ? undefined : sanitizeEmbedText(v)),
-    description: (v) => (v === undefined ? undefined : sanitizeEmbedText(v)),
+    url: safeLink,
+    image: safeEmbedImg,
+    provider: (v) => (v === "iframe" ? "iframe" : "bookmark"),
+    title: (v) => (v === undefined ? undefined : safeEmbedText(v)),
+    description: (v) => (v === undefined ? undefined : safeEmbedText(v)),
   },
   mention: {
-    href: sanitizeSafeLinkAttr,
+    href: safeLink,
     mentionType: (v) => (v === "user" ? "user" : "page"),
   },
 };
 
 const MARK_ATTR_SANITIZERS: Record<string, Record<string, AttrSanitizer>> = {
   textStyle: {
-    fontSize: (v) => sanitizeOptionalAttr(v, normalizeSafeFontSize),
-    color: (v) => sanitizeOptionalAttr(v, normalizeSafeCssColor),
-    backgroundColor: (v) => sanitizeOptionalAttr(v, normalizeSafeCssColor),
-    fontFamily: (v) => sanitizeOptionalAttr(v, normalizeSafeFontFamily),
-    lineHeight: (v) => sanitizeOptionalAttr(v, normalizeSafeLineHeight),
+    fontSize: opt(normalizeSafeFontSize),
+    color: opt(normalizeSafeCssColor),
+    backgroundColor: opt(normalizeSafeCssColor),
+    fontFamily: opt(normalizeSafeFontFamily),
+    lineHeight: opt(normalizeSafeLineHeight),
   },
   highlight: {
-    color: (v) => sanitizeOptionalAttr(v, normalizeSafeCssColor),
+    color: opt(normalizeSafeCssColor),
   },
 };
 
-/**
- * 清洗 JSON 节点的样式与 Embed / Mention 属性。若全部属性原本合法，返回原引用。
- */
+function patchAttrs(
+  attrs: Record<string, unknown>,
+  rules: Record<string, AttrSanitizer>,
+): Record<string, unknown> | null {
+  let next: Record<string, unknown> | null = null;
+  for (const [k, fn] of Object.entries(rules)) {
+    if (!Object.hasOwn(attrs, k)) continue;
+    const cur = attrs[k];
+    if (cur == null) continue;
+    const safe = fn(cur);
+    if (!eqVal(safe, cur)) {
+      next ??= { ...attrs };
+      next[k] = safe;
+    }
+  }
+  return next;
+}
+
+const hasTextStyleValue = (attrs: Record<string, unknown>): boolean =>
+  Object.values(attrs).some((v) => v != null && v !== "");
+
+/** 清洗 JSON 节点的样式与 Embed / Mention 属性。若全部属性原本合法，返回原引用。 */
 export function sanitizeNodeStyleAndEmbedAttrs(
   type: string | undefined,
   attrs: JSONContent["attrs"],
 ): JSONContent["attrs"] {
   if (!type || !attrs || !Object.hasOwn(NODE_ATTR_SANITIZERS, type)) return attrs;
-  const rules = NODE_ATTR_SANITIZERS[type];
-
-  let next: Record<string, unknown> | null = null;
-  for (const [attrName, sanitizeFn] of Object.entries(rules)) {
-    if (!Object.hasOwn(attrs, attrName)) continue;
-    const currentVal = attrs[attrName];
-    if (currentVal === null || currentVal === undefined) continue;
-    const safeVal = sanitizeFn(currentVal);
-    if (!areValuesEqual(safeVal, currentVal)) {
-      next ??= { ...attrs };
-      next[attrName] = safeVal;
-    }
-  }
-
-  return next ?? attrs;
+  return patchAttrs(attrs, NODE_ATTR_SANITIZERS[type]) ?? attrs;
 }
 
 /**
@@ -175,36 +166,20 @@ export function sanitizeStyleMarks(
   const nextMarks: NonNullable<JSONContent["marks"]> = [];
 
   for (const mark of marks) {
-    if (typeof mark === "string") {
+    if (
+      typeof mark === "string" ||
+      !Object.hasOwn(MARK_ATTR_SANITIZERS, mark.type) ||
+      !mark.attrs
+    ) {
       nextMarks.push(mark);
       continue;
     }
 
-    if (!Object.hasOwn(MARK_ATTR_SANITIZERS, mark.type) || !mark.attrs) {
-      nextMarks.push(mark);
+    const nextAttrs = patchAttrs(mark.attrs, MARK_ATTR_SANITIZERS[mark.type]);
+    const effective = nextAttrs ?? mark.attrs;
+    if (mark.type === "textStyle" && !hasTextStyleValue(effective)) {
+      changed = true;
       continue;
-    }
-
-    const rules = MARK_ATTR_SANITIZERS[mark.type];
-    let nextAttrs: Record<string, unknown> | null = null;
-    for (const [attrName, sanitizeFn] of Object.entries(rules)) {
-      if (!Object.hasOwn(mark.attrs, attrName)) continue;
-      const currentVal = mark.attrs[attrName];
-      if (currentVal === null || currentVal === undefined) continue;
-      const safeVal = sanitizeFn(currentVal);
-      if (!areValuesEqual(safeVal, currentVal)) {
-        nextAttrs ??= { ...mark.attrs };
-        nextAttrs[attrName] = safeVal;
-      }
-    }
-
-    const effectiveAttrs = nextAttrs ?? mark.attrs;
-    if (mark.type === "textStyle") {
-      const hasAnyValue = Object.values(effectiveAttrs).some((v) => v != null && v !== "");
-      if (!hasAnyValue) {
-        changed = true;
-        continue;
-      }
     }
 
     if (nextAttrs) {
@@ -236,25 +211,21 @@ export function createStyleAndAttrGuardPlugin(scope?: StyleGuardScope): Plugin {
 
   return new Plugin({
     appendTransaction(transactions, _oldState, newState) {
-      if (!transactions.some((transaction) => transaction.docChanged)) return null;
+      if (!transactions.some((t) => t.docChanged)) return null;
 
       let tr = null;
 
-      newState.doc.descendants((node, pos) => {
+      forEachChangedNode(transactions, newState.doc, (node, pos) => {
         if (
           checkNodes &&
           (!allowedNodes || allowedNodes.has(node.type.name)) &&
           Object.hasOwn(NODE_ATTR_SANITIZERS, node.type.name)
         ) {
-          const nodeRules = NODE_ATTR_SANITIZERS[node.type.name];
-          for (const [attrName, sanitizeFn] of Object.entries(nodeRules)) {
-            if (!Object.hasOwn(node.attrs, attrName)) continue;
-            const currentVal = node.attrs[attrName];
-            if (currentVal === null || currentVal === undefined) continue;
-            const safeVal = sanitizeFn(currentVal);
-            if (!areValuesEqual(safeVal, currentVal)) {
-              tr ??= newState.tr.setMeta("addToHistory", false);
-              tr.setNodeAttribute(pos, attrName, safeVal);
+          const patched = patchAttrs(node.attrs, NODE_ATTR_SANITIZERS[node.type.name]);
+          if (patched) {
+            tr ??= newState.tr.setMeta("addToHistory", false);
+            for (const [k, v] of Object.entries(patched)) {
+              if (!eqVal(v, node.attrs[k])) tr.setNodeAttribute(pos, k, v);
             }
           }
         }
@@ -263,32 +234,14 @@ export function createStyleAndAttrGuardPlugin(scope?: StyleGuardScope): Plugin {
           for (const mark of node.marks) {
             if (allowedMarks && !allowedMarks.has(mark.type.name)) continue;
             if (!Object.hasOwn(MARK_ATTR_SANITIZERS, mark.type.name)) continue;
-            const markRules = MARK_ATTR_SANITIZERS[mark.type.name];
+            const patched = patchAttrs(mark.attrs, MARK_ATTR_SANITIZERS[mark.type.name]);
+            if (!patched) continue;
 
-            let patchedAttrs: Record<string, unknown> | null = null;
-            for (const [attrName, sanitizeFn] of Object.entries(markRules)) {
-              if (!Object.hasOwn(mark.attrs, attrName)) continue;
-              const currentVal = mark.attrs[attrName];
-              if (currentVal === null || currentVal === undefined) continue;
-              const safeVal = sanitizeFn(currentVal);
-              if (!areValuesEqual(safeVal, currentVal)) {
-                patchedAttrs ??= { ...mark.attrs };
-                patchedAttrs[attrName] = safeVal;
-              }
-            }
-
-            if (patchedAttrs) {
-              tr ??= newState.tr.setMeta("addToHistory", false);
-              const from = pos;
-              const to = pos + node.nodeSize;
-              tr.removeMark(from, to, mark.type);
-
-              const hasRemainingAttr =
-                mark.type.name !== "textStyle" ||
-                Object.values(patchedAttrs).some((v) => v != null && v !== "");
-              if (hasRemainingAttr) {
-                tr.addMark(from, to, mark.type.create(patchedAttrs));
-              }
+            tr ??= newState.tr.setMeta("addToHistory", false);
+            const to = pos + node.nodeSize;
+            tr.removeMark(pos, to, mark.type);
+            if (mark.type.name !== "textStyle" || hasTextStyleValue(patched)) {
+              tr.addMark(pos, to, mark.type.create(patched));
             }
           }
         }

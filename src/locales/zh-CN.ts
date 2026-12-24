@@ -193,6 +193,8 @@ export const zhCN: TiptapLocale = {
     replaceOnce: "替换",
     replaceAll: "全部替换",
     findReplaceMatchCase: "区分大小写",
+    findReplaceRegexRejected: "当前正则表达式存在回溯风险，已出于性能保护暂停匹配",
+    findReplaceTruncated: "匹配数量或耗时达到上限，仅展示并替换前 {count} 处结果",
 
     outlineToggle: "文档大纲",
     outlineTitle: "大纲",

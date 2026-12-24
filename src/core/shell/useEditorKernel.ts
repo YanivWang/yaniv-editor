@@ -67,6 +67,7 @@ export interface UseEditorKernelOptions<TChrome extends ResolvedChromePolicy> {
   content: ComputedRef<JSONContent | string | undefined>;
   contentFormat: ComputedRef<ContentFormat | undefined>;
   lockedContentFormat: ContentFormat;
+  shouldEmitUpdate?: () => boolean;
   shouldEmitHtml?: () => boolean;
   createRuntime: (locale: Ref<LocaleCode>) => KernelRuntimeBinding<TChrome>;
   buildHostExtensionsCtx: (
@@ -221,6 +222,7 @@ export function useEditorKernel<TChrome extends ResolvedChromePolicy>(
     contentFormat: options.contentFormat,
     sessionReady,
     getSessionGeneration: getGeneration,
+    shouldEmitUpdate: options.shouldEmitUpdate,
     shouldEmitHtml: options.shouldEmitHtml,
     onUpdate: options.onUpdate,
     onUpdateContent: options.onUpdateContent,

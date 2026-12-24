@@ -22,7 +22,6 @@ import {
   SafeHighlight,
   SafeTextAlign,
 } from "@/extensions/safeStyleExtensions";
-import { YanivPlaceholder } from "@/extensions/yanivPlaceholder";
 import { resolveMessage } from "@/locales/resolveMessage";
 import { escapeHtml } from "@/utils/escapeHtml";
 import { AttributeStyleGuard } from "@/utils/styleValuePolicy";
@@ -101,6 +100,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         { Superscript },
         { LineHeight },
         { ListShortcuts },
+        { YanivPlaceholder },
       ] = await Promise.all([
         import("@/extensions/codeBlockLowlight"),
         import("@tiptap/extension-character-count"),
@@ -108,6 +108,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         import("@tiptap/extension-superscript"),
         import("@/extensions/lineHeight"),
         import("@/extensions/listShortcuts"),
+        import("@/extensions/yanivPlaceholder"),
       ]);
       return [
         StarterKit.configure({
@@ -432,8 +433,9 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     order: 0,
     inlineAlways: true,
     inlineToolbarSlugs: ["undoRedo", "heading", "clearFormat"],
-    extensions: (ctx) => {
+    extensions: async (ctx) => {
       const g = ctx.gates;
+      const { YanivPlaceholder } = await import("@/extensions/yanivPlaceholder");
       return [
         StarterKit.configure({
           heading: g.heading ? { levels: [1, 2, 3, 4, 5, 6] } : false,

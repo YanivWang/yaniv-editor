@@ -26,6 +26,13 @@
           allow-clear
         />
         <YeCheckbox v-model="caseSens">{{ t("editor.findReplaceMatchCase") }}</YeCheckbox>
+        <p
+          v-if="statusNotice"
+          role="status"
+          style="margin: 0; font-size: 12px; color: var(--ye-text-secondary)"
+        >
+          {{ statusNotice }}
+        </p>
       </div>
       <div class="find-replace-form__actions">
         <YeButton variant="primary" size="sm" @click="handleFindPrev">{{
@@ -70,6 +77,31 @@ const termInputRef = ref<{ focus: () => void } | null>(null);
 const term = ref("");
 const replaceWith = ref("");
 const caseSens = ref(false);
+const regexRejected = ref(false);
+const searchTruncated = ref(false);
+const matchCount = ref(0);
+
+const statusNotice = computed(() => {
+  if (regexRejected.value) return t("editor.findReplaceRegexRejected");
+  if (searchTruncated.value) return t("editor.findReplaceTruncated", { count: matchCount.value });
+  return "";
+});
+
+function syncStatusFromStorage() {
+  const e = editor.value;
+  if (!e) return;
+  const raw = e.storage as unknown as {
+    searchReplace?: {
+      results?: Array<{ from: number; to: number }>;
+      regexRejected?: boolean;
+      searchTruncated?: boolean;
+    };
+  };
+  const s = raw.searchReplace;
+  regexRejected.value = Boolean(s?.regexRejected);
+  searchTruncated.value = Boolean(s?.searchTruncated);
+  matchCount.value = s?.results?.length ?? 0;
+}
 
 function syncStorageToVue() {
   const e = editor.value;
@@ -82,6 +114,7 @@ function syncStorageToVue() {
   term.value = s.searchTerm;
   replaceWith.value = s.replaceTerm;
   caseSens.value = s.caseSensitive;
+  syncStatusFromStorage();
 }
 
 watch(term, (v) => {
@@ -89,6 +122,7 @@ watch(term, (v) => {
   if (!e?.commands?.setSearchReplaceTerm) return;
   e.commands.setSearchReplaceTerm(v);
   e.commands.resetSearchReplaceIndex();
+  syncStatusFromStorage();
 });
 
 watch(replaceWith, (v) => {
@@ -102,6 +136,7 @@ watch(caseSens, (v) => {
   if (!e?.commands?.setSearchReplaceCaseSensitive) return;
   e.commands.setSearchReplaceCaseSensitive(v);
   e.commands.resetSearchReplaceIndex();
+  syncStatusFromStorage();
 });
 
 watch(visible, (opened) => {
@@ -145,11 +180,13 @@ function handleReplace() {
   if (!e) return;
   e.commands.searchReplaceReplaceCurrent();
   revealHit();
+  syncStatusFromStorage();
 }
 
 function handleReplaceAll() {
   editor.value?.commands.searchReplaceReplaceAll();
   revealHit();
+  syncStatusFromStorage();
 }
 </script>
 

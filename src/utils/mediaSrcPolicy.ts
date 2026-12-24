@@ -1,5 +1,6 @@
 import { Plugin } from "@tiptap/pm/state";
 
+import { forEachChangedNode } from "@/utils/changedRanges";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
 
 import type { JSONContent } from "@tiptap/core";
@@ -75,7 +76,7 @@ export function createMediaSrcGuardPlugin(nodeName: MediaSrcNodeName): Plugin {
       if (!transactions.some((transaction) => transaction.docChanged)) return null;
 
       let tr = null;
-      newState.doc.descendants((node, pos) => {
+      forEachChangedNode(transactions, newState.doc, (node, pos) => {
         if (node.type.name !== nodeName) return;
 
         const raw = node.attrs.src;

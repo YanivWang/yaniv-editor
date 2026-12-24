@@ -208,6 +208,8 @@ export interface TiptapLocale {
     replaceOnce: string;
     replaceAll: string;
     findReplaceMatchCase: string;
+    findReplaceRegexRejected: string;
+    findReplaceTruncated: string;
 
     outlineToggle: string;
     outlineTitle: string;

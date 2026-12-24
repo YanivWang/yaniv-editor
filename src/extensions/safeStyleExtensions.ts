@@ -18,25 +18,31 @@ import {
   normalizeSafeTextAlign,
 } from "@/utils/styleValuePolicy";
 
+function safeStyleGlobalAttr(
+  attr: string,
+  cssProp: string,
+  domProp: "color" | "fontFamily",
+  norm: (raw: unknown) => string | null,
+) {
+  return {
+    [attr]: {
+      default: null,
+      parseHTML: (el: HTMLElement) =>
+        norm(getStyleProperty(el, cssProp) || el.style[domProp] || null),
+      renderHTML: (attrs: Record<string, unknown>) => {
+        const safe = norm(attrs[attr]);
+        return safe ? { style: `${cssProp}: ${safe}` } : {};
+      },
+    },
+  };
+}
+
 export const SafeColor = Color.extend({
   addGlobalAttributes() {
     return [
       {
         types: this.options.types,
-        attributes: {
-          color: {
-            default: null,
-            parseHTML: (element: HTMLElement) =>
-              normalizeSafeCssColor(
-                getStyleProperty(element, "color") || element.style.color || null,
-              ),
-            renderHTML: (attributes: Record<string, unknown>) => {
-              const safe = normalizeSafeCssColor(attributes.color);
-              if (!safe) return {};
-              return { style: `color: ${safe}` };
-            },
-          },
-        },
+        attributes: safeStyleGlobalAttr("color", "color", "color", normalizeSafeCssColor),
       },
     ];
   },
@@ -47,20 +53,12 @@ export const SafeFontFamily = FontFamily.extend({
     return [
       {
         types: this.options.types,
-        attributes: {
-          fontFamily: {
-            default: null,
-            parseHTML: (element: HTMLElement) =>
-              normalizeSafeFontFamily(
-                getStyleProperty(element, "font-family") || element.style.fontFamily || null,
-              ),
-            renderHTML: (attributes: Record<string, unknown>) => {
-              const safe = normalizeSafeFontFamily(attributes.fontFamily);
-              if (!safe) return {};
-              return { style: `font-family: ${safe}` };
-            },
-          },
-        },
+        attributes: safeStyleGlobalAttr(
+          "fontFamily",
+          "font-family",
+          "fontFamily",
+          normalizeSafeFontFamily,
+        ),
       },
     ];
   },
@@ -68,26 +66,22 @@ export const SafeFontFamily = FontFamily.extend({
 
 export const SafeHighlight = Highlight.extend({
   addAttributes() {
-    if (!this.options.multicolor) {
-      return {};
-    }
+    if (!this.options.multicolor) return {};
     return {
       color: {
         default: null,
-        parseHTML: (element) =>
+        parseHTML: (el) =>
           normalizeSafeCssColor(
-            element.getAttribute("data-color") ||
-              getStyleProperty(element, "background-color") ||
-              element.style.backgroundColor ||
+            el.getAttribute("data-color") ||
+              getStyleProperty(el, "background-color") ||
+              el.style.backgroundColor ||
               null,
           ),
-        renderHTML: (attributes) => {
-          const safe = normalizeSafeCssColor(attributes.color);
-          if (!safe) return {};
-          return {
-            "data-color": safe,
-            style: `background-color: ${safe}; color: inherit`,
-          };
+        renderHTML: (attrs) => {
+          const safe = normalizeSafeCssColor(attrs.color);
+          return safe
+            ? { "data-color": safe, style: `background-color: ${safe}; color: inherit` }
+            : {};
         },
       },
     };
@@ -102,16 +96,17 @@ export const SafeTextAlign = TextAlign.extend({
         attributes: {
           textAlign: {
             default: this.options.defaultAlignment,
-            parseHTML: (element: HTMLElement) => {
-              const safe = normalizeSafeTextAlign(element.style.textAlign);
+            parseHTML: (el: HTMLElement) => {
+              const safe = normalizeSafeTextAlign(el.style.textAlign);
               return safe && this.options.alignments.includes(safe)
                 ? safe
                 : this.options.defaultAlignment;
             },
-            renderHTML: (attributes: Record<string, unknown>) => {
-              const safe = normalizeSafeTextAlign(attributes.textAlign);
-              if (!safe || !this.options.alignments.includes(safe)) return {};
-              return { style: `text-align: ${safe}` };
+            renderHTML: (attrs: Record<string, unknown>) => {
+              const safe = normalizeSafeTextAlign(attrs.textAlign);
+              return safe && this.options.alignments.includes(safe)
+                ? { style: `text-align: ${safe}` }
+                : {};
             },
           },
         },

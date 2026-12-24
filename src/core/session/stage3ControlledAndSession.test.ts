@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Extension, type AnyExtension } from "@tiptap/core";
+import { Extension, type AnyExtension, type JSONContent } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -722,5 +722,154 @@ describe("阶段 3 核心工程闭环：受控同步(B5)、两阶段恢复与子
     expect(exceedEvents.length).toBeGreaterThanOrEqual(1);
     expect(exceedEvents[0].maxLength).toBe(4);
     await flushPromises();
+  });
+
+  it("G6 惰性序列化：非受控且未监听 @update/@update-html 时高频输入 0 次调用 getJSON()/getHTML()；受控 JSON 同引用回传 O(1) 短路", async () => {
+    // 1) 非受控且未绑定 @update / @update-html：连续输入零序列化开销
+    const idleWrapper = await mountEditor(YanivEditor, {
+      preset: "basic",
+      initialContent: "<p>基线段落</p>",
+    });
+    const idleEd = (
+      idleWrapper.vm as unknown as {
+        getEditor: () => NonNullable<ReturnType<InstanceType<typeof YanivEditor>["getEditor"]>>;
+      }
+    ).getEditor();
+
+    const jsonSpy = vi.spyOn(idleEd, "getJSON");
+    const htmlSpy = vi.spyOn(idleEd, "getHTML");
+
+    for (let i = 0; i < 10; i += 1) {
+      idleEd.commands.insertContentAt(idleEd.state.doc.content.size - 1, String(i));
+    }
+    await flushPromises();
+    expect(jsonSpy).toHaveBeenCalledTimes(0);
+    expect(htmlSpy).toHaveBeenCalledTimes(0);
+
+    // 2) 受控 HTML 模式且未监听 @update：高频输入仅调用 getHTML()，0 次冗余调用 getJSON()
+    const emittedHtml: string[] = [];
+    const htmlCtrlWrapper = await mountEditor(YanivEditor, {
+      preset: "basic",
+      contentFormat: "html",
+      content: "<p>受控HTML</p>",
+      "onUpdate:content": (val: string) => emittedHtml.push(val),
+    });
+    const htmlCtrlEd = (
+      htmlCtrlWrapper.vm as unknown as {
+        getEditor: () => NonNullable<ReturnType<InstanceType<typeof YanivEditor>["getEditor"]>>;
+      }
+    ).getEditor();
+
+    const ctrlJsonSpy = vi.spyOn(htmlCtrlEd, "getJSON");
+    const ctrlHtmlSpy = vi.spyOn(htmlCtrlEd, "getHTML");
+    htmlCtrlEd.commands.insertContentAt(htmlCtrlEd.state.doc.content.size - 1, "!");
+    await flushPromises();
+    expect(ctrlJsonSpy).toHaveBeenCalledTimes(0);
+    expect(ctrlHtmlSpy).toHaveBeenCalledTimes(1);
+    expect(emittedHtml).toHaveLength(1);
+
+    // 3) 红队 [H-2]：宿主原地突变同一 JSON 对象后回传绝不可误短路（必须感知变更并清洗）
+    let latestJson: JSONContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "受控JSON" }] }],
+    };
+    const jsonCtrlWrapper = await mountEditor(YanivEditor, {
+      preset: "basic",
+      contentFormat: "json",
+      content: latestJson,
+      "onUpdate:content": (val: JSONContent) => {
+        latestJson = val;
+      },
+    });
+    const jsonCtrlEd = (
+      jsonCtrlWrapper.vm as unknown as {
+        getEditor: () => NonNullable<ReturnType<InstanceType<typeof YanivEditor>["getEditor"]>>;
+      }
+    ).getEditor();
+
+    jsonCtrlEd.commands.insertContentAt(jsonCtrlEd.state.doc.content.size - 1, "A");
+    await flushPromises();
+    const docBeforeEcho = jsonCtrlEd.state.doc;
+    const selBeforeEcho = jsonCtrlEd.state.selection.from;
+    const dispatchSpy = vi.spyOn(jsonCtrlEd.view, "dispatch");
+
+    // 语义等价回传：由 areDocsSemanticallyEqual 短路，0 事务不重置光标
+    await jsonCtrlWrapper.setProps({ content: latestJson });
+    await flushPromises();
+    expect(dispatchSpy).toHaveBeenCalledTimes(0);
+    expect(jsonCtrlEd.state.doc).toBe(docBeforeEcho);
+    expect(jsonCtrlEd.state.selection.from).toBe(selBeforeEcho);
+
+    // 同一对象被宿主原地突变后再以新内容强制通知（先切 undefined 再回传同一突变引用）：绝不短路丢失更新
+    const mutatedRef = latestJson;
+    mutatedRef.content![0].content![0].text = "被原地突变后的正文";
+    await jsonCtrlWrapper.setProps({ content: undefined });
+    await flushPromises();
+    await jsonCtrlWrapper.setProps({ content: mutatedRef });
+    await flushPromises();
+    expect(jsonCtrlEd.getText()).toBe("被原地突变后的正文");
+
+    // 4) 红队 [H-1]：HTML 受控 + @update 切非受控编辑后，再切回受控传旧 HTML 绝不可被脏缓存短路丢回滚
+    let latestHtml = "<p>A1</p>";
+    const htmlRollbackWrapper = await mountEditor(YanivEditor, {
+      preset: "basic",
+      contentFormat: "html",
+      content: latestHtml,
+      "onUpdate:content": (val: string) => {
+        latestHtml = val;
+      },
+      onUpdate: () => {},
+    });
+    const htmlRollbackEd = (
+      htmlRollbackWrapper.vm as unknown as {
+        getEditor: () => NonNullable<ReturnType<InstanceType<typeof YanivEditor>["getEditor"]>>;
+      }
+    ).getEditor();
+    htmlRollbackEd.commands.insertContentAt(htmlRollbackEd.state.doc.content.size - 1, "X");
+    await flushPromises();
+    const snapshotHtml = latestHtml;
+    expect(snapshotHtml).toContain("A1X");
+
+    // 切非受控继续编辑为 A1XY
+    await htmlRollbackWrapper.setProps({ content: undefined });
+    await flushPromises();
+    htmlRollbackEd.commands.insertContentAt(htmlRollbackEd.state.doc.content.size - 1, "Y");
+    await flushPromises();
+    expect(htmlRollbackEd.getText()).toBe("A1XY");
+
+    // 切回受控传入旧 snapshotHtml 回滚：必须成功回滚回 A1X
+    await htmlRollbackWrapper.setProps({ content: snapshotHtml });
+    await flushPromises();
+    expect(htmlRollbackEd.getText()).toBe("A1X");
+
+    // 5) 红队 [H-3]：YanivInlineEditor 受控未传 onUpdate:content prop 时不吞事件，且支持 onUpdateOnce
+    const inlineCtrlWrapper = await mountEditor(YanivInlineEditor, {
+      content: "<p>评论初值</p>",
+    });
+    const inlineCtrlEd = (
+      inlineCtrlWrapper.vm as unknown as {
+        getEditor: () => NonNullable<
+          ReturnType<InstanceType<typeof YanivInlineEditor>["getEditor"]>
+        >;
+      }
+    ).getEditor();
+    inlineCtrlEd.commands.insertContentAt(inlineCtrlEd.state.doc.content.size - 1, "!");
+    await flushPromises();
+    expect(inlineCtrlWrapper.emitted("update:content")?.length).toBeGreaterThanOrEqual(1);
+
+    const onceHits: unknown[] = [];
+    const onceWrapper = await mountEditor(YanivEditor, {
+      preset: "basic",
+      initialContent: "<p>单次监听</p>",
+      onUpdateOnce: (payload: unknown) => onceHits.push(payload),
+    });
+    const onceEd = (
+      onceWrapper.vm as unknown as {
+        getEditor: () => NonNullable<ReturnType<InstanceType<typeof YanivEditor>["getEditor"]>>;
+      }
+    ).getEditor();
+    onceEd.commands.insertContentAt(onceEd.state.doc.content.size - 1, "1");
+    await flushPromises();
+    expect(onceHits).toHaveLength(1);
   });
 });

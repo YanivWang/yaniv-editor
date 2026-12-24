@@ -101,6 +101,7 @@ const AsyncYanivAiHost = defineGatedAsyncComponent(
 
 const props = defineProps<{
   fullProps: YanivEditorProps;
+  shouldEmitUpdate?: () => boolean;
   shouldEmitHtml?: () => boolean;
 }>();
 
@@ -196,6 +197,7 @@ const {
   content: computed(() => props.fullProps.content),
   contentFormat: computed(() => props.fullProps.contentFormat),
   lockedContentFormat,
+  shouldEmitUpdate: props.shouldEmitUpdate,
   shouldEmitHtml: props.shouldEmitHtml,
   createRuntime: (locale) =>
     useFullEditorRuntime({

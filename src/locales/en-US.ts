@@ -199,6 +199,10 @@ export const enUS: TiptapLocale = {
     replaceOnce: "Replace",
     replaceAll: "Replace all",
     findReplaceMatchCase: "Match case",
+    findReplaceRegexRejected:
+      "This regex may cause catastrophic backtracking and was blocked for safety",
+    findReplaceTruncated:
+      "Search limit reached; showing and replacing only the first {count} matches",
 
     outlineToggle: "Document outline",
     outlineTitle: "Outline",

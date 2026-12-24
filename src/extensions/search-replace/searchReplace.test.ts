@@ -2,15 +2,18 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { SearchReplace } from "./searchReplace";
+import { isSafeSearchRegexPattern, SearchReplace } from "./searchReplace";
 
-import type { SearchReplaceOptions } from "./searchReplace";
+import type { SearchReplaceOptions, UnsafeRegexReason } from "./searchReplace";
 
 type Storage = {
   searchTerm: string;
   replaceTerm: string;
   results: Array<{ from: number; to: number }>;
   resultIndex: number;
+  regexRejected: boolean;
+  regexRejectedReason: UnsafeRegexReason | null;
+  searchTruncated: boolean;
 };
 
 let editor: Editor | null = null;
@@ -156,5 +159,104 @@ describe("SearchReplace —— 退出编辑态自清理", () => {
     expect(storageOf(ed).searchTerm).toBe("");
     expect(storageOf(ed).replaceTerm).toBe("");
     expect(storageOf(ed).results).toHaveLength(0);
+    expect(storageOf(ed).regexRejected).toBe(false);
+    expect(storageOf(ed).searchTruncated).toBe(false);
+  });
+});
+
+describe("SearchReplace —— G6 ReDoS 静态安全拒绝与运行期预算熔断", () => {
+  const EVIL_PATTERNS: Array<{ pattern: string; expectedReason: UnsafeRegexReason }> = [
+    { pattern: "(a+)+$", expectedReason: "nested-quantifier" },
+    { pattern: "([a-zA-Z]+)*$", expectedReason: "nested-quantifier" },
+    { pattern: "(a|aa)+$", expectedReason: "ambiguous-alternation" },
+    { pattern: "(\\w|\\d)+$", expectedReason: "ambiguous-alternation" },
+    { pattern: "a{1,10000}", expectedReason: "quantifier-limit" },
+    { pattern: "(a+)\\1+", expectedReason: "quantified-backreference" },
+    { pattern: ".*.*.*a", expectedReason: "polynomial-backtracking" },
+    { pattern: "a+a+a+", expectedReason: "polynomial-backtracking" },
+    { pattern: "a".repeat(300), expectedReason: "pattern-too-long" },
+    // 红队 [C-1] 7 类真实绕过 PoC 全部清零回归
+    { pattern: "[]|(a+)+!", expectedReason: "nested-quantifier" },
+    { pattern: "[^]Z|(a+)+!", expectedReason: "nested-quantifier" },
+    { pattern: "(a?a)+!", expectedReason: "nested-quantifier" },
+    { pattern: "(a?){24}a{24}!", expectedReason: "nested-quantifier" },
+    { pattern: "(?:a?b?)+!", expectedReason: "nested-quantifier" },
+    { pattern: "(a|A)+!", expectedReason: "ambiguous-alternation" },
+    { pattern: "(a|\\x61)+!", expectedReason: "ambiguous-alternation" },
+    { pattern: "(a|\\u0061)+!", expectedReason: "ambiguous-alternation" },
+    { pattern: "((?!b)a|a)+!", expectedReason: "ambiguous-alternation" },
+    { pattern: ".*a.*a.*a.*a.*a.*a!", expectedReason: "polynomial-backtracking" },
+    {
+      pattern: ".{0,100}.{0,100}.{0,100}.{0,100}.{0,100}!",
+      expectedReason: "polynomial-backtracking",
+    },
+    { pattern: "()()()()()()()()()(a)\\10+!", expectedReason: "quantified-backreference" },
+    { pattern: "a?".repeat(12) + "a".repeat(12), expectedReason: "polynomial-backtracking" },
+  ];
+
+  it.each(EVIL_PATTERNS)(
+    "静态拦截灾难性回溯正则 $pattern（原因：$expectedReason），毫秒级拒绝且绝不卡死编辑器",
+    ({ pattern, expectedReason }) => {
+      expect(isSafeSearchRegexPattern(pattern)).toEqual({
+        safe: false,
+        reason: expectedReason,
+      });
+
+      const bombText = `${"a".repeat(35)}!`;
+      const ed = mount(`<p>${bombText}</p>`, { disableRegex: false });
+
+      const t0 = performance.now();
+      ed.commands.setSearchReplaceTerm(pattern);
+      const elapsed = performance.now() - t0;
+
+      expect(elapsed).toBeLessThan(20);
+      expect(storageOf(ed).results).toHaveLength(0);
+      expect(storageOf(ed).regexRejected).toBe(true);
+      expect(storageOf(ed).regexRejectedReason).toBe(expectedReason);
+
+      // 后续打字与合法正则搜索完全恢复正常
+      ed.commands.insertContentAt(1, "X");
+      expect(ed.getText().startsWith("X")).toBe(true);
+      ed.commands.setSearchReplaceTerm("X");
+      expect(storageOf(ed).regexRejected).toBe(false);
+      expect(storageOf(ed).results).toHaveLength(1);
+    },
+  );
+
+  it("合法常用正则正常放行并精准命中", () => {
+    for (const safePat of [
+      "(foo|bar)+",
+      "\\d{4}-\\d{2}-\\d{2}",
+      "h(e)llo",
+      "\\bword\\b",
+      "[a-z]+@[a-z]+\\.[a-z]+",
+    ]) {
+      expect(isSafeSearchRegexPattern(safePat), safePat).toEqual({ safe: true });
+    }
+
+    const ed = mount("<p>日期 2026-12-25 与 foo bar foobar 邮件 a@b.com</p>", {
+      disableRegex: false,
+    });
+    ed.commands.setSearchReplaceTerm("\\d{4}-\\d{2}-\\d{2}");
+    expect(storageOf(ed).regexRejected).toBe(false);
+    expect(storageOf(ed).results).toHaveLength(1);
+
+    ed.commands.setSearchReplaceTerm("(foo|bar)+");
+    expect(storageOf(ed).results).toHaveLength(3);
+  });
+
+  it("运行期 maxSearchResults 命中上限安全截断并置位 searchTruncated，零宽正则不死循环", () => {
+    const manyHits = `<p>${"foo ".repeat(120)}</p>`;
+    const ed = mount(manyHits, { disableRegex: false, maxSearchResults: 25 });
+    ed.commands.setSearchReplaceTerm("foo");
+
+    expect(storageOf(ed).results).toHaveLength(25);
+    expect(storageOf(ed).searchTruncated).toBe(true);
+
+    // 零宽匹配（如 (?=foo) / ^ / \b）在含代理对 emoji 文本上不死循环
+    const emojiEd = mount("<p>😀 foo 😀 foo</p>", { disableRegex: false });
+    expect(() => emojiEd.commands.setSearchReplaceTerm("(?=foo)")).not.toThrow();
+    expect(storageOf(emojiEd).results).toHaveLength(0);
+    emojiEd.destroy();
   });
 });

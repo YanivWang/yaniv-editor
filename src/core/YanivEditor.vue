@@ -2,6 +2,7 @@
   <FullEditorShell
     ref="shellRef"
     :full-props="props"
+    :should-emit-update="hasUpdateListener"
     :should-emit-html="hasHtmlUpdateListener"
     @update="$emit('update', $event)"
     @update:content="$emit('update:content', $event)"
@@ -81,10 +82,15 @@ defineEmits<{
 }>();
 
 const instance = getCurrentInstance();
+function hasUpdateListener(): boolean {
+  const p = instance?.vnode.props;
+  return Boolean(p && (p.onUpdate || p.onUpdateOnce));
+}
 function hasHtmlUpdateListener(): boolean {
-  const vnodeProps = instance?.vnode.props;
-  if (!vnodeProps) return false;
-  return Boolean(vnodeProps["onUpdate-html"] || vnodeProps.onUpdateHtml);
+  const p = instance?.vnode.props;
+  return Boolean(
+    p && (p["onUpdate-html"] || p.onUpdateHtml || p["onUpdate-htmlOnce"] || p.onUpdateHtmlOnce),
+  );
 }
 
 const shellRef = ref<EditorShellExpose | null>(null);

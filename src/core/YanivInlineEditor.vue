@@ -2,6 +2,7 @@
   <InlineEditorShell
     ref="shellRef"
     :inline-props="props"
+    :should-emit-update="hasContentUpdateListener"
     @update:content="$emit('update:content', $event)"
     @content-error="$emit('content-error', $event)"
     @session-error="$emit('session-error', $event)"
@@ -25,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { getCurrentInstance, ref } from "vue";
 
 import { InlineToolbar } from "@/components/tools/inline-toolbar";
 import type {
@@ -62,6 +63,12 @@ defineEmits<{
 defineSlots<{
   toolbar?: (props: { editor: Editor | null; config: InlineToolbarConfig }) => unknown;
 }>();
+
+const instance = getCurrentInstance();
+function hasContentUpdateListener(): boolean {
+  const p = instance?.vnode.props;
+  return Boolean(p && (p["onUpdate:content"] || p["onUpdate:contentOnce"]));
+}
 
 const shellRef = ref<EditorShellExpose | null>(null);
 

@@ -1,5 +1,6 @@
 import { Plugin } from "@tiptap/pm/state";
 
+import { forEachChangedNode } from "@/utils/changedRanges";
 import { normalizeSafeUrl } from "@/utils/safeUrl";
 
 import type { JSONContent } from "@tiptap/core";
@@ -77,7 +78,7 @@ export function createLinkHrefGuardPlugin(markType: MarkType): Plugin {
       if (!transactions.some((transaction) => transaction.docChanged)) return null;
 
       let tr = null;
-      newState.doc.descendants((node, pos) => {
+      forEachChangedNode(transactions, newState.doc, (node, pos) => {
         const unsafe = node.marks.find(
           (mark) => mark.type === markType && !isSafeLinkHref(mark.attrs.href),
         );

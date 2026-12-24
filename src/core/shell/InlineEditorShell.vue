@@ -62,6 +62,7 @@ import { useEditorKernel } from "./useEditorKernel";
 
 const props = defineProps<{
   inlineProps: YanivInlineEditorProps;
+  shouldEmitUpdate?: () => boolean;
 }>();
 
 const emit = defineEmits<{
@@ -113,6 +114,7 @@ const {
   content: computed(() => props.inlineProps.content),
   contentFormat: computed(() => "html"),
   lockedContentFormat: "html",
+  shouldEmitUpdate: props.shouldEmitUpdate,
   createRuntime: (locale) =>
     useInlineEditorRuntime({
       host: "inline",

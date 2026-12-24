@@ -65,6 +65,8 @@ export interface UseControlledContentOptions {
   sessionReady: Ref<boolean>;
   /** 当前 Session 代际号（写入 `EXTERNAL_CONTENT_META.generation`） */
   getSessionGeneration?: () => number;
+  /** 是否需要惰性序列化并派发主更新事件（`@update` / Inline `@update:content`） */
+  shouldEmitUpdate?: () => boolean;
   /** 是否需要惰性序列化 HTML（当宿主监听了 `@update-html` 时返回 `true`） */
   shouldEmitHtml?: () => boolean;
   /** Full 兼容事件 `@update`（JSON）或旧统一回调 */
@@ -89,6 +91,7 @@ export function useControlledContent(options: UseControlledContentOptions): {
     contentFormat,
     sessionReady,
     getSessionGeneration,
+    shouldEmitUpdate,
     shouldEmitHtml,
     onUpdate,
     onUpdateContent,
@@ -128,7 +131,7 @@ export function useControlledContent(options: UseControlledContentOptions): {
    * HTML5 `DOMParser` 默认折叠段落尾随空白导致把用户刚敲下的空格误删的问题。
    */
   let lastEmittedHtml: string | null = null;
-  let lastEmittedDoc: ProseMirrorNode | null = null;
+  let lastEmittedHtmlDoc: ProseMirrorNode | null = null;
   let isImeComposing = false;
   let hasPendingImeUpdate = false;
   let pendingImeValue: string | JSONContent | undefined = undefined;
@@ -153,12 +156,12 @@ export function useControlledContent(options: UseControlledContentOptions): {
       return;
     }
 
-    // 快路径：宿主 `v-model:content` 原样回传当前文档刚刚 emit 出去的同一 HTML 字符串（含用户正在输入的行尾空格）
+    // 快路径：仅对不可变原始 HTML 字符串做回传短路（禁止对可变 JSON 对象做引用短路，防止原地突变漏更新/绕过清洗）
     if (
       lockedFormat === "html" &&
       typeof next === "string" &&
       next !== "" &&
-      lastEmittedDoc === e.state.doc &&
+      lastEmittedHtmlDoc === e.state.doc &&
       lastEmittedHtml === next
     ) {
       hasEstablishedDocument = true;
@@ -243,7 +246,7 @@ export function useControlledContent(options: UseControlledContentOptions): {
     (e, _prev, onCleanup) => {
       resetImeBuffer();
       lastEmittedHtml = null;
-      lastEmittedDoc = null;
+      lastEmittedHtmlDoc = null;
       if (!e) {
         return;
       }
@@ -258,37 +261,43 @@ export function useControlledContent(options: UseControlledContentOptions): {
         }
 
         hasEstablishedDocument = true;
+        const emitPrimary = shouldEmitUpdate?.() ?? true;
 
         if (host === "inline") {
+          if (!emitPrimary && !isControlled.value) {
+            lastEmittedHtml = null;
+            lastEmittedHtmlDoc = null;
+            return;
+          }
           const html = e.getHTML();
           lastEmittedHtml = html;
-          lastEmittedDoc = e.state.doc;
+          lastEmittedHtmlDoc = e.state.doc;
           onUpdate(html);
-          onUpdateContent?.(html);
           return;
         }
 
-        const json = e.getJSON();
-        onUpdate(json);
+        const controlled = isControlled.value;
+        const lazyJson =
+          emitPrimary || (controlled && lockedFormat === "json") ? e.getJSON() : undefined;
+        if (lazyJson !== undefined && emitPrimary) {
+          onUpdate(lazyJson);
+        }
 
-        const needHtml = lockedFormat === "html" || (shouldEmitHtml?.() ?? false);
-        const lazyHtml = needHtml ? e.getHTML() : undefined;
+        const emitHtmlListener = shouldEmitHtml?.() ?? false;
+        const lazyHtml =
+          (controlled && lockedFormat === "html") || emitHtmlListener ? e.getHTML() : undefined;
         if (lazyHtml !== undefined) {
           lastEmittedHtml = lazyHtml;
-          lastEmittedDoc = e.state.doc;
+          lastEmittedHtmlDoc = e.state.doc;
+        } else {
+          lastEmittedHtml = null;
+          lastEmittedHtmlDoc = null;
         }
 
-        if (isControlled.value) {
-          if (lockedFormat === "html") {
-            onUpdateContent?.(lazyHtml!);
-          } else {
-            onUpdateContent?.(json);
-          }
+        if (controlled) {
+          onUpdateContent?.(lockedFormat === "html" ? lazyHtml! : lazyJson!);
         }
-
-        if (lazyHtml !== undefined && shouldEmitHtml?.()) {
-          onUpdateHtml?.(lazyHtml);
-        }
+        if (lazyHtml !== undefined && emitHtmlListener) onUpdateHtml?.(lazyHtml);
       };
 
       const dom = e.view.dom;
@@ -341,8 +350,10 @@ export function useControlledContent(options: UseControlledContentOptions): {
   if (content) {
     watch(content, (next) => {
       if (next === undefined) {
-        // 宿主将受控源切回 `undefined`（转为非受控），立即作废任何组词期间暂存的旧受控缓冲
+        // 宿主将受控源切回 `undefined`（转为非受控），立即作废组词暂存与 HTML 回传缓存
         resetImeBuffer();
+        lastEmittedHtml = null;
+        lastEmittedHtmlDoc = null;
         return;
       }
       if (!editor.value || !sessionReady.value) {
