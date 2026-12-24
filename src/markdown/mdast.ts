@@ -1,11 +1,3 @@
-/**
- * 同构零 DOM 的 CommonMark + GFM + LaTeX Math + GitHub Alert Callout 确定性 MDAST 解析器。
- *
- * 安全红线（闭环 B5）：
- * - 强制 `allowDangerousHtml: false`：不设任何 HTML DOM / raw HTML AST 节点，
- *   Markdown 中夹带的 `<script>`、`<iframe>`、`<span style=...>` 一律作为纯文本 `text` 节点保留。
- */
-
 export type CalloutAlertKind = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
 
 export type TableColumnAlign = "left" | "center" | "right" | null;
@@ -35,6 +27,8 @@ export type MdastBlockNode =
       ordered: boolean;
       start: number;
       task: boolean;
+      /** 同一列表混有普通项与任务项并被自动拆分为多个纯粹列表时置为 `true`，供 parser 输出结构诊断告警 */
+      splitFromMixedList?: boolean;
       items: MdastListItemNode[];
     }
   | {
@@ -58,7 +52,9 @@ export interface ParseMdastConfig {
   enableMentionCandidates?: boolean;
 }
 
-const ESCAPABLE_PUNCTUATION = new Set("\\`*_[]()#+-.!|<>~$@\"'=:;/?&%^".split(""));
+export const MAX_MARKDOWN_NESTING_DEPTH = 32;
+
+const ESCAPABLE_PUNCTUATION_RE = /[\\`*_[\]()#+\-.!|<>~$@"'=:;/?&%^]/;
 
 const ATX_HEADING_RE = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 const THEMATIC_BREAK_RE = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
@@ -69,15 +65,18 @@ const LIST_ITEM_MARKER_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/;
 const TASK_BOX_RE = /^\[([ xX])\](?:[ \t]+(.*)|$)/;
 const SETEXT_UNDERLINE_RE = /^ {0,3}(=+|-+)[ \t]*$/;
 
-function normalizeNewlines(input: string): string {
-  const clean = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
-  return clean.replace(/\r\n?/g, "\n");
+function nextNonEmptyLine(lines: string[], start: number): number {
+  let k = start;
+  while (k < lines.length && !lines[k].trim()) k += 1;
+  return k;
 }
 
-function expandLeadingIndentWidth(rawIndent: string): number {
+function lineIndentWidth(line: string): number {
   let width = 0;
-  for (let i = 0; i < rawIndent.length; i += 1) {
-    width += rawIndent[i] === "\t" ? 4 - (width % 4) : 1;
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === " ") width += 1;
+    else if (line[i] === "\t") width += 4 - (width % 4);
+    else break;
   }
   return width;
 }
@@ -104,49 +103,120 @@ function stripIndentColumns(line: string, columnsToStrip: number): string {
   return line.slice(idx);
 }
 
-/**
- * 切分 GFM 表格行单元格（支持 `\|` 转义竖线与行内反引号代码段 `` `a|b` `` 内竖线不误切列）。
- */
+function isCurrencyMathCandidate(latex: string): boolean {
+  const stripped = latex.replace(/\\[a-zA-Z]+/g, "");
+  return (
+    /^\d/.test(latex) &&
+    (/[\u3000-\u303F\u4E00-\u9FFF\uFF00-\uFFEF]/.test(stripped) ||
+      /\b[a-zA-Z]{3,}\b/.test(stripped))
+  );
+}
+
+function findClosingInlineMath(
+  src: string,
+  openIdx: number,
+  allowNewline = false,
+  inTableRow = false,
+): number {
+  const after = src[openIdx + 1];
+  if (!after || after === " " || after === "\t" || (!allowNewline && after === "\n")) return -1;
+  let j = openIdx + 1;
+  while (j < src.length) {
+    if (src[j] === "\\" && j + 1 < src.length) {
+      j += 2;
+      continue;
+    }
+    if (!allowNewline && src[j] === "\n") return -1;
+    if (src[j] === "$") {
+      const prev = src[j - 1];
+      const next = src[j + 1];
+      if (
+        prev !== " " &&
+        prev !== "\t" &&
+        (!next || !/\d/.test(next)) &&
+        !(inTableRow && prev === "|" && next && /[\p{L}\p{N}_]/u.test(next))
+      ) {
+        return j;
+      }
+      return -1;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function skipWs(src: string, idx: number): number {
+  let i = idx;
+  while (i < src.length && (src[i] === " " || src[i] === "\t" || src[i] === "\n")) i += 1;
+  return i;
+}
+
 export function splitGfmTableRow(line: string): string[] | null {
   const trimmed = line.trim();
   if (!trimmed.includes("|")) return null;
 
-  let working = trimmed;
-  if (working.startsWith("|")) working = working.slice(1);
-  if (working.endsWith("|") && !working.endsWith("\\|")) {
-    working = working.slice(0, -1);
+  let working = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
+  if (working.endsWith("|")) {
+    let bs = 0;
+    for (let k = working.length - 2; k >= 0 && working[k] === "\\"; k -= 1) bs += 1;
+    if (bs % 2 === 0) working = working.slice(0, -1);
   }
 
   const cells: string[] = [];
   let buf = "";
-  let i = 0;
   let inCodeTicks = 0;
-
-  while (i < working.length) {
+  let lastCloseBracket = working.lastIndexOf("]");
+  for (let i = 0; i < working.length;) {
     const ch = working[i];
     if (ch === "\\" && i + 1 < working.length && inCodeTicks === 0) {
-      const next = working[i + 1];
-      if (next === "|") {
-        buf += "|";
-      } else {
-        buf += `\\${next}`;
-      }
+      buf += working[i + 1] === "|" ? "|" : `\\${working[i + 1]}`;
       i += 2;
       continue;
     }
     if (ch === "`") {
-      let ticks = 1;
-      while (i + ticks < working.length && working[i + ticks] === "`") {
-        ticks += 1;
-      }
-      if (inCodeTicks === 0) {
-        inCodeTicks = ticks;
-      } else if (inCodeTicks === ticks) {
-        inCodeTicks = 0;
-      }
+      const ticks = countConsecutiveChars(working, i, "`");
+      inCodeTicks = inCodeTicks === 0 ? ticks : inCodeTicks === ticks ? 0 : inCodeTicks;
       buf += "`".repeat(ticks);
       i += ticks;
       continue;
+    }
+    if (inCodeTicks === 0 && ch === "$") {
+      if (working[i + 1] === "$") {
+        const closeD = working.indexOf("$$", i + 2);
+        const body = closeD > i + 2 ? working.slice(i + 2, closeD) : "";
+        if (body && body.trim() && !/\s\|\s/.test(body)) {
+          buf += working.slice(i, closeD + 2);
+          i = closeD + 2;
+          continue;
+        }
+      } else if (!(i > 0 && /\d/.test(working[i - 1]))) {
+        const closeS = findClosingInlineMath(working, i, true, true);
+        if (closeS !== -1) {
+          const latex = working.slice(i + 1, closeS);
+          if (latex && !isCurrencyMathCandidate(latex) && !/\s\|\s/.test(latex)) {
+            buf += working.slice(i, closeS + 1);
+            i = closeS + 1;
+            continue;
+          }
+        }
+      }
+    }
+    if (
+      inCodeTicks === 0 &&
+      i < lastCloseBracket &&
+      (ch === "[" || (ch === "!" && working[i + 1] === "["))
+    ) {
+      const closeB = findMatchingBracket(working, ch === "!" ? i + 1 : i);
+      if (closeB === -1) {
+        lastCloseBracket = -1;
+      } else {
+        const dest = parseLinkDestinationAndTitle(working, closeB + 1);
+        if (dest) {
+          buf += working.slice(i, dest.nextIndex);
+          i = dest.nextIndex;
+          continue;
+        }
+      }
     }
     if (ch === "|" && inCodeTicks === 0) {
       cells.push(buf.trim());
@@ -164,16 +234,12 @@ export function splitGfmTableRow(line: string): string[] | null {
 function parseGfmDelimiterRow(line: string, expectedCols: number): TableColumnAlign[] | null {
   const cells = splitGfmTableRow(line);
   if (!cells || cells.length === 0 || cells.length !== expectedCols) return null;
-
   const aligns: TableColumnAlign[] = [];
-  for (const cell of cells) {
-    if (!/^:?-{3,}:?$/.test(cell)) return null;
-    const left = cell.startsWith(":");
-    const right = cell.endsWith(":");
-    if (left && right) aligns.push("center");
-    else if (right) aligns.push("right");
-    else if (left) aligns.push("left");
-    else aligns.push(null);
+  for (const c of cells) {
+    if (!/^:?-{3,}:?$/.test(c)) return null;
+    const l = c[0] === ":";
+    const r = c.endsWith(":");
+    aligns.push(l && r ? "center" : r ? "right" : l ? "left" : null);
   }
   return aligns;
 }
@@ -188,53 +254,66 @@ function isPotentialGfmTableStart(lines: string[], idx: number): boolean {
 
 function isBlockStarter(lines: string[], idx: number): boolean {
   const line = lines[idx];
-  const trimmed = line.trim();
-  if (!trimmed) return true;
-  if (ATX_HEADING_RE.test(line)) return true;
-  if (FENCE_OPEN_RE.test(line)) return true;
-  if (BLOCKQUOTE_LINE_RE.test(line)) return true;
-  if (THEMATIC_BREAK_RE.test(line)) return true;
-  if (LIST_ITEM_MARKER_RE.test(line)) return true;
-  if (/^ {0,3}\$\$/.test(line)) return true;
-  if (isPotentialGfmTableStart(lines, idx)) return true;
-  return false;
+  return (
+    !line.trim() ||
+    ATX_HEADING_RE.test(line) ||
+    FENCE_OPEN_RE.test(line) ||
+    BLOCKQUOTE_LINE_RE.test(line) ||
+    THEMATIC_BREAK_RE.test(line) ||
+    LIST_ITEM_MARKER_RE.test(line) ||
+    /^ {0,3}\$\$/.test(line) ||
+    isPotentialGfmTableStart(lines, idx)
+  );
 }
 
-function appendMergedText(target: MdastInlineNode[], text: string): void {
-  if (!text) return;
-  const prev = target[target.length - 1];
-  if (prev && prev.type === "text") {
-    prev.value += text;
-  } else {
-    target.push({ type: "text", value: text });
+function countConsecutiveChars(src: string, idx: number, target: string): number {
+  let n = 1;
+  while (idx + n < src.length && src[idx + n] === target) n += 1;
+  return n;
+}
+
+function findCodeSpanEnd(src: string, idx: number, ticks: number): number {
+  const fence = "`".repeat(ticks);
+  for (let from = idx + ticks; from < src.length;) {
+    const pos = src.indexOf(fence, from);
+    if (pos === -1) return -1;
+    if (src[pos - 1] !== "`" && src[pos + ticks] !== "`") return pos;
+    from = pos + 1;
   }
+  return -1;
 }
 
-/**
- * 解析 `[label](url "title")` 或 `![alt](url "title")` 中括号后的 `(url "title")` 部分。
- */
+function skipCodeSpan(src: string, idx: number): number {
+  const ticks = countConsecutiveChars(src, idx, "`");
+  const end = findCodeSpanEnd(src, idx, ticks);
+  return end !== -1 ? end + ticks : -1;
+}
+
+function readEscapedUntil(src: string, start: number, stopChar: string): [string, number] | null {
+  let out = "";
+  let i = start;
+  while (i < src.length && src[i] !== stopChar && src[i] !== "\n") {
+    if (src[i] === "\\" && i + 1 < src.length) {
+      out += src[i + 1];
+      i += 2;
+    } else {
+      out += src[i++];
+    }
+  }
+  return src[i] === stopChar ? [out, i + 1] : null;
+}
+
 function parseLinkDestinationAndTitle(
   src: string,
   openParenIdx: number,
 ): { url: string; title: string | null; nextIndex: number } | null {
   if (src[openParenIdx] !== "(") return null;
-  let i = openParenIdx + 1;
-  while (i < src.length && (src[i] === " " || src[i] === "\t" || src[i] === "\n")) i += 1;
-
+  let i = skipWs(src, openParenIdx + 1);
   let url = "";
   if (src[i] === "<") {
-    i += 1;
-    while (i < src.length && src[i] !== ">" && src[i] !== "\n") {
-      if (src[i] === "\\" && i + 1 < src.length) {
-        url += src[i + 1];
-        i += 2;
-      } else {
-        url += src[i];
-        i += 1;
-      }
-    }
-    if (src[i] !== ">") return null;
-    i += 1;
+    const res = readEscapedUntil(src, i + 1, ">");
+    if (!res) return null;
+    [url, i] = res;
   } else {
     let parenDepth = 0;
     while (i < src.length) {
@@ -245,48 +324,32 @@ function parseLinkDestinationAndTitle(
         i += 2;
         continue;
       }
-      if (ch === "(") {
-        parenDepth += 1;
-        url += ch;
-        i += 1;
-        continue;
-      }
-      if (ch === ")") {
+      if (ch === "(") parenDepth += 1;
+      else if (ch === ")") {
         if (parenDepth === 0) break;
         parenDepth -= 1;
-        url += ch;
-        i += 1;
-        continue;
       }
       url += ch;
       i += 1;
     }
   }
 
-  while (i < src.length && (src[i] === " " || src[i] === "\t" || src[i] === "\n")) i += 1;
-
+  i = skipWs(src, i);
   let title: string | null = null;
   if (src[i] === '"' || src[i] === "'") {
-    const quote = src[i];
-    i += 1;
-    let titleBuf = "";
-    while (i < src.length && src[i] !== quote) {
-      if (src[i] === "\\" && i + 1 < src.length) {
-        titleBuf += src[i + 1];
-        i += 2;
-      } else {
-        titleBuf += src[i];
-        i += 1;
-      }
-    }
-    if (src[i] !== quote) return null;
-    title = titleBuf;
-    i += 1;
-    while (i < src.length && (src[i] === " " || src[i] === "\t" || src[i] === "\n")) i += 1;
+    const res = readEscapedUntil(src, i + 1, src[i]);
+    if (!res) return null;
+    [title, i] = res;
+    i = skipWs(src, i);
   }
+  return src[i] === ")" ? { url, title, nextIndex: i + 1 } : null;
+}
 
-  if (src[i] !== ")") return null;
-  return { url, title, nextIndex: i + 1 };
+function appendMergedText(target: MdastInlineNode[], text: string): void {
+  if (!text) return;
+  const prev = target[target.length - 1];
+  if (prev && prev.type === "text") prev.value += text;
+  else target.push({ type: "text", value: text });
 }
 
 function findMatchingBracket(src: string, openBracketIdx: number): number {
@@ -299,11 +362,9 @@ function findMatchingBracket(src: string, openBracketIdx: number): number {
       continue;
     }
     if (ch === "`") {
-      let ticks = 1;
-      while (i + ticks < src.length && src[i + ticks] === "`") ticks += 1;
-      const closeIdx = src.indexOf("`".repeat(ticks), i + ticks);
-      if (closeIdx !== -1) {
-        i = closeIdx + ticks;
+      const next = skipCodeSpan(src, i);
+      if (next !== -1) {
+        i = next;
         continue;
       }
     }
@@ -321,228 +382,146 @@ function isAlphaNumericOrUnderscore(ch: string | undefined): boolean {
   return Boolean(ch && /[\p{L}\p{N}_]/u.test(ch));
 }
 
-/**
- * 解析行内 Markdown 序列（支持转义、反引号代码、LaTeX 公式 `$...$`/`$$...$$`、图片、链接、自动链接、粗斜删除线、硬换行与可选受权 `@mention`）。
- */
-export function parseInlineMarkdown(src: string, config: ParseMdastConfig = {}): MdastInlineNode[] {
+export function parseInlineMarkdown(
+  src: string,
+  config: ParseMdastConfig = {},
+  depth = 0,
+): MdastInlineNode[] {
+  if (depth >= MAX_MARKDOWN_NESTING_DEPTH) {
+    return src ? [{ type: "text", value: src }] : [];
+  }
   const out: MdastInlineNode[] = [];
+  const skipSpaces = (idx: number) => {
+    let k = idx;
+    while (k < src.length && (src[k] === " " || src[k] === "\t")) k += 1;
+    return k;
+  };
   let i = 0;
 
   while (i < src.length) {
     const ch = src[i];
 
-    // 1. 硬换行：`\\\n` 或 `  +\n`
     if (ch === "\\" && src[i + 1] === "\n") {
       out.push({ type: "hardBreak" });
-      i += 2;
-      while (i < src.length && (src[i] === " " || src[i] === "\t")) i += 1;
+      i = skipSpaces(i + 2);
       continue;
     }
     if (ch === " ") {
-      let spaces = 1;
-      while (src[i + spaces] === " ") spaces += 1;
+      const spaces = countConsecutiveChars(src, i, " ");
       if (spaces >= 2 && src[i + spaces] === "\n") {
         out.push({ type: "hardBreak" });
-        i += spaces + 1;
-        while (i < src.length && (src[i] === " " || src[i] === "\t")) i += 1;
+        i = skipSpaces(i + spaces + 1);
         continue;
       }
     }
     if (ch === "\n") {
-      // 普通软换行归一化为单空格（剥离下一行前导缩进）
       appendMergedText(out, " ");
-      i += 1;
-      while (i < src.length && (src[i] === " " || src[i] === "\t")) i += 1;
+      i = skipSpaces(i + 1);
       continue;
     }
 
-    // 2. 反斜杠转义
-    if (ch === "\\" && i + 1 < src.length && ESCAPABLE_PUNCTUATION.has(src[i + 1])) {
+    if (ch === "\\" && i + 1 < src.length && ESCAPABLE_PUNCTUATION_RE.test(src[i + 1])) {
       appendMergedText(out, src[i + 1]);
       i += 2;
       continue;
     }
 
-    // 3. 反引号行内代码（支持任意反引号长度配平）
     if (ch === "`") {
-      let ticks = 1;
-      while (i + ticks < src.length && src[i + ticks] === "`") ticks += 1;
-      const fence = "`".repeat(ticks);
-      let searchFrom = i + ticks;
-      let foundClose = -1;
-      while (searchFrom < src.length) {
-        const candidate = src.indexOf(fence, searchFrom);
-        if (candidate === -1) break;
-        if (src[candidate - 1] !== "`" && src[candidate + ticks] !== "`") {
-          foundClose = candidate;
-          break;
-        }
-        searchFrom = candidate + 1;
-      }
+      const ticks = countConsecutiveChars(src, i, "`");
+      const foundClose = findCodeSpanEnd(src, i, ticks);
       if (foundClose !== -1) {
         let codeVal = src.slice(i + ticks, foundClose).replace(/\n/g, " ");
-        if (
-          codeVal.length >= 2 &&
-          codeVal.startsWith(" ") &&
-          codeVal.endsWith(" ") &&
-          codeVal.trim().length > 0
-        ) {
+        if (codeVal.length >= 2 && codeVal[0] === " " && codeVal.endsWith(" ") && codeVal.trim()) {
           codeVal = codeVal.slice(1, -1);
         }
         out.push({ type: "inlineCode", value: codeVal });
         i = foundClose + ticks;
-        continue;
+      } else {
+        appendMergedText(out, "`".repeat(ticks));
+        i += ticks;
       }
-      appendMergedText(out, fence);
-      i += ticks;
       continue;
     }
 
-    // 4. 句中块级公式 `$$...$$` 与行内公式 `$...$`（遵守 Pandoc/GitHub 货币避让边界，避免 `$100 and $200` 误判）
     if (ch === "$") {
       if (src[i + 1] === "$") {
         const closeIdx = src.indexOf("$$", i + 2);
-        if (closeIdx !== -1 && closeIdx > i + 2) {
+        if (closeIdx > i + 2) {
           const latex = src.slice(i + 2, closeIdx).trim();
-          if (latex.length > 0) {
+          if (latex) {
             out.push({ type: "mathInline", latex, block: true });
             i = closeIdx + 2;
             continue;
           }
         }
-      } else {
-        const afterOpen = src[i + 1];
-        const prevChar = i > 0 ? src[i - 1] : "";
-        // 起始 `$` 后不得紧跟空白或 `$`，且前一个字符不得为数字
-        if (
-          afterOpen &&
-          afterOpen !== " " &&
-          afterOpen !== "\t" &&
-          afterOpen !== "\n" &&
-          !/\d/.test(prevChar)
-        ) {
-          let closeIdx = i + 1;
-          let matchedClose = -1;
-          while (closeIdx < src.length) {
-            if (src[closeIdx] === "\\" && closeIdx + 1 < src.length) {
-              closeIdx += 2;
-              continue;
-            }
-            if (src[closeIdx] === "\n") break;
-            if (src[closeIdx] === "$") {
-              const beforeClose = src[closeIdx - 1];
-              const afterClose = src[closeIdx + 1];
-              // 行内公式绝不允许跨越未转义的 `$`：首个未转义 `$` 即为唯一候选闭合边界
-              // 闭合 `$` 前不得为空白，后不得紧跟数字（防 `$10 + $20`）
-              if (
-                beforeClose !== " " &&
-                beforeClose !== "\t" &&
-                (!afterClose || !/\d/.test(afterClose))
-              ) {
-                matchedClose = closeIdx;
-              }
-              break;
-            }
-            closeIdx += 1;
-          }
-          if (matchedClose !== -1) {
-            const latex = src.slice(i + 1, matchedClose);
-            // 若起始 `$` 后紧跟数字（如 `$100`），排除含中日韩自然语言或非 LaTeX 命令散文词的货币金额误匹配
-            const strippedCommands = latex.replace(/\\[a-zA-Z]+/g, "");
-            const looksLikeCurrencyProse =
-              /^\d/.test(latex) &&
-              (/[\u3000-\u303F\u4E00-\u9FFF\uFF00-\uFFEF]/.test(strippedCommands) ||
-                /\b[a-zA-Z]{3,}\b/.test(strippedCommands));
-            if (latex.length > 0 && !looksLikeCurrencyProse) {
-              out.push({ type: "mathInline", latex, block: false });
-              i = matchedClose + 1;
-              continue;
-            }
+      } else if (!(i > 0 && /\d/.test(src[i - 1]))) {
+        const matchedClose = findClosingInlineMath(src, i, false);
+        if (matchedClose !== -1) {
+          const latex = src.slice(i + 1, matchedClose);
+          if (latex && !isCurrencyMathCandidate(latex)) {
+            out.push({ type: "mathInline", latex, block: false });
+            i = matchedClose + 1;
+            continue;
           }
         }
       }
     }
 
-    // 5. 图片 `![alt](url "title")`
-    if (ch === "!" && src[i + 1] === "[") {
-      const closeBracket = findMatchingBracket(src, i + 1);
-      if (closeBracket !== -1 && src[closeBracket + 1] === "(") {
-        const dest = parseLinkDestinationAndTitle(src, closeBracket + 1);
-        if (dest) {
-          const rawAlt = src.slice(i + 2, closeBracket).replace(/\\([[\]()\\])/g, "$1");
+    if ((ch === "!" && src[i + 1] === "[") || ch === "[") {
+      const isImg = ch === "!";
+      const openB = isImg ? i + 1 : i;
+      const closeB = findMatchingBracket(src, openB);
+      const dest = closeB !== -1 ? parseLinkDestinationAndTitle(src, closeB + 1) : null;
+      if (dest) {
+        if (isImg) {
           out.push({
             type: "image",
-            alt: rawAlt,
+            alt: src.slice(i + 2, closeB).replace(/\\([[\]()\\|])/g, "$1"),
             url: dest.url,
             title: dest.title,
           });
-          i = dest.nextIndex;
-          continue;
-        }
-      }
-    }
-
-    // 6. 链接 `[text](url "title")`
-    if (ch === "[") {
-      const closeBracket = findMatchingBracket(src, i);
-      if (closeBracket !== -1 && src[closeBracket + 1] === "(") {
-        const dest = parseLinkDestinationAndTitle(src, closeBracket + 1);
-        if (dest) {
-          const inner = src.slice(i + 1, closeBracket);
-          const children = parseInlineMarkdown(inner, config);
+        } else {
+          const children = parseInlineMarkdown(src.slice(i + 1, closeB), config, depth + 1);
           out.push({
             type: "link",
             url: dest.url,
             title: dest.title,
             children: children.length > 0 ? children : [{ type: "text", value: dest.url }],
           });
-          i = dest.nextIndex;
-          continue;
         }
-      }
-    }
-
-    // 7. 尖括号自动链接 `<https://...>`（注意：任何非显式 http/https/mailto URL 的 `<tag>` 绝不解析为 HTML，作为纯文本保留！）
-    if (ch === "<") {
-      const autoLinkMatch = /^<(https?:\/\/[^\s<>]+|mailto:[^\s<>@]+@[^\s<>@]+)>/i.exec(
-        src.slice(i),
-      );
-      if (autoLinkMatch) {
-        const rawHref = autoLinkMatch[1];
-        const display = rawHref.replace(/^mailto:/i, "");
-        out.push({
-          type: "link",
-          url: rawHref,
-          title: null,
-          children: [{ type: "text", value: display }],
-        });
-        i += autoLinkMatch[0].length;
+        i = dest.nextIndex;
         continue;
       }
     }
 
-    // 8. GFM 裸 URL 自动链接 `https://...` / `http://...`
+    if (ch === "<") {
+      const autoM = /^<(https?:\/\/[^\s<>]+|mailto:[^\s<>@]+@[^\s<>@]+)>/i.exec(src.slice(i));
+      if (autoM) {
+        out.push({
+          type: "link",
+          url: autoM[1],
+          title: null,
+          children: [{ type: "text", value: autoM[1].replace(/^mailto:/i, "") }],
+        });
+        i += autoM[0].length;
+        continue;
+      }
+    }
+
     if (
       (ch === "h" || ch === "H") &&
       (i === 0 || /[\s([\u3000-\u303F\uFF00-\uFFEF]/.test(src[i - 1]))
     ) {
-      const bareUrlMatch = /^https?:\/\/[^\s<>[\]]+/i.exec(src.slice(i));
-      if (bareUrlMatch) {
-        let rawUrl = bareUrlMatch[0];
-        // 剥离句末尾随标点（如句号、逗号、未配对右括号）
-        while (/[.,;:!?]$/.test(rawUrl)) {
+      const bareM = /^https?:\/\/[^\s<>[\]]+/i.exec(src.slice(i));
+      if (bareM) {
+        let rawUrl = bareM[0].replace(/[.,;:!?]+$/, "");
+        while (
+          rawUrl.endsWith(")") &&
+          (rawUrl.match(/\)/g)?.length ?? 0) > (rawUrl.match(/\(/g)?.length ?? 0)
+        ) {
           rawUrl = rawUrl.slice(0, -1);
         }
-        while (rawUrl.endsWith(")")) {
-          const opens = (rawUrl.match(/\(/g) ?? []).length;
-          const closes = (rawUrl.match(/\)/g) ?? []).length;
-          if (closes > opens) {
-            rawUrl = rawUrl.slice(0, -1);
-          } else {
-            break;
-          }
-        }
-        if (rawUrl.length > "https://".length) {
+        if (rawUrl.length > 8) {
           out.push({
             type: "link",
             url: rawUrl,
@@ -555,94 +534,50 @@ export function parseInlineMarkdown(src: string, config: ParseMdastConfig = {}):
       }
     }
 
-    // 9. 删除线 `~~...~~`
     if (ch === "~" && src[i + 1] === "~" && src[i + 2] !== "~") {
       const closeIdx = src.indexOf("~~", i + 2);
       if (closeIdx > i + 2) {
         const inner = src.slice(i + 2, closeIdx);
-        if (inner.trim().length > 0) {
-          out.push({
-            type: "delete",
-            children: parseInlineMarkdown(inner, config),
-          });
+        if (inner.trim()) {
+          out.push({ type: "delete", children: parseInlineMarkdown(inner, config, depth + 1) });
           i = closeIdx + 2;
           continue;
         }
       }
     }
 
-    // 10. 粗斜组合 / 加粗 / 斜体（`*` 与 `_`，其中 `_` 严格遵守词内不触发规则防止 `foo_bar_baz` 误伤）
-    if (ch === "*" || ch === "_") {
-      const prevChar = i > 0 ? src[i - 1] : "";
-      const intrawordBlocked = ch === "_" && isAlphaNumericOrUnderscore(prevChar);
-
-      if (!intrawordBlocked) {
-        let runLen = 1;
-        while (src[i + runLen] === ch) runLen += 1;
-
-        if (runLen >= 3) {
-          const delim = ch.repeat(3);
-          const closeIdx = findClosingEmphasis(src, i + 3, ch, 3);
-          if (closeIdx !== -1) {
-            const inner = src.slice(i + 3, closeIdx);
-            out.push({
-              type: "strong",
-              children: [{ type: "emphasis", children: parseInlineMarkdown(inner, config) }],
-            });
-            i = closeIdx + 3;
-            continue;
-          }
-          // 若找不到 3 个闭合，尝试按 2 个（strong）或 1 个（emphasis）匹配
-          void delim;
-        }
-
-        if (runLen >= 2) {
-          const closeIdx = findClosingEmphasis(src, i + 2, ch, 2);
-          if (closeIdx !== -1) {
-            const inner = src.slice(i + 2, closeIdx);
-            out.push({
-              type: "strong",
-              children: parseInlineMarkdown(inner, config),
-            });
-            i = closeIdx + 2;
-            continue;
-          }
-        }
-
-        if (runLen === 1) {
-          const closeIdx = findClosingEmphasis(src, i + 1, ch, 1);
-          if (closeIdx !== -1) {
-            const inner = src.slice(i + 1, closeIdx);
-            out.push({
-              type: "emphasis",
-              children: parseInlineMarkdown(inner, config),
-            });
-            i = closeIdx + 1;
-            continue;
-          }
+    if ((ch === "*" || ch === "_") && !(ch === "_" && isAlphaNumericOrUnderscore(src[i - 1]))) {
+      const runLen = countConsecutiveChars(src, i, ch);
+      const tryCount: (1 | 2 | 3)[] = runLen >= 3 ? [3, 2] : runLen >= 2 ? [2] : [1];
+      let matched = false;
+      for (const n of tryCount) {
+        const closeIdx = findClosingEmphasis(src, i + n, ch, n);
+        if (closeIdx !== -1) {
+          const children = parseInlineMarkdown(src.slice(i + n, closeIdx), config, depth + 1);
+          out.push(
+            n === 3
+              ? { type: "strong", children: [{ type: "emphasis", children }] }
+              : { type: n === 2 ? "strong" : "emphasis", children },
+          );
+          i = closeIdx + n;
+          matched = true;
+          break;
         }
       }
+      if (matched) continue;
     }
 
-    // 11. 可选受权 `@handle` 提及候选（仅当显式开启 `enableMentionCandidates` 时才切分候选，且不破坏邮箱 `user@example.com`）
     if (
       config.enableMentionCandidates &&
       ch === "@" &&
       (i === 0 || !isAlphaNumericOrUnderscore(src[i - 1]))
     ) {
-      const mentionMatch = /^@([\p{L}\p{N}_.-]{1,64})/u.exec(src.slice(i));
-      if (mentionMatch) {
-        let handle = mentionMatch[1];
-        while (/[.]$/.test(handle)) handle = handle.slice(0, -1);
-        if (handle.length > 0) {
-          out.push({
-            type: "mentionCandidate",
-            handle,
-            raw: `@${handle}`,
-          });
-          i += 1 + handle.length;
-          continue;
-        }
+      const m = /^@([\p{L}\p{N}_.-]{1,64})/u.exec(src.slice(i));
+      const handle = m ? m[1].replace(/\.+$/, "") : "";
+      if (handle) {
+        out.push({ type: "mentionCandidate", handle, raw: `@${handle}` });
+        i += 1 + handle.length;
+        continue;
       }
     }
 
@@ -670,11 +605,9 @@ function findClosingEmphasis(
       continue;
     }
     if (ch === "`") {
-      let ticks = 1;
-      while (i + ticks < src.length && src[i + ticks] === "`") ticks += 1;
-      const closeTicks = src.indexOf("`".repeat(ticks), i + ticks);
-      if (closeTicks !== -1) {
-        i = closeTicks + ticks;
+      const next = skipCodeSpan(src, i);
+      if (next !== -1) {
+        i = next;
         continue;
       }
     }
@@ -689,7 +622,6 @@ function findClosingEmphasis(
       }
     }
     if (src.startsWith(target, i)) {
-      // 若目标是单字符 `*` 而此处有 `**`，跳过该双星号以允许内部嵌套 `**bold**`
       if (count === 1 && src[i + 1] === marker) {
         const innerDoubleClose = findClosingEmphasis(src, i + 2, marker, 2);
         if (innerDoubleClose !== -1) {
@@ -712,90 +644,75 @@ function findClosingEmphasis(
   return -1;
 }
 
-function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastBlockNode[] {
+function parseBlocksFromLines(
+  lines: string[],
+  config: ParseMdastConfig,
+  depth = 0,
+): MdastBlockNode[] {
+  if (depth >= MAX_MARKDOWN_NESTING_DEPTH) {
+    const joined = lines
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0)
+      .join("\n");
+    return joined ? [{ type: "paragraph", children: [{ type: "text", value: joined }] }] : [];
+  }
   const blocks: MdastBlockNode[] = [];
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
 
-    // 空行跳过
     if (line.trim().length === 0) {
       i += 1;
       continue;
     }
 
-    // 1. 围栏代码块 ```lang / ~~~lang
     const fenceMatch = FENCE_OPEN_RE.exec(line);
     if (fenceMatch) {
       const fenceChars = fenceMatch[1];
-      const fenceChar = fenceChars[0];
-      const minLen = fenceChars.length;
-      const info = fenceMatch[2].trim();
-      const lang = info ? info.split(/\s+/)[0] : null;
+      const lang = fenceMatch[2].trim().split(/\s+/)[0] || null;
       const openIndent = line.length - line.trimStart().length;
-
-      i += 1;
+      const closeRe = new RegExp(`^ {0,3}${fenceChars[0]}{${fenceChars.length},}[ \\t]*$`);
       const codeLines: string[] = [];
-      const closeRe = new RegExp(`^ {0,3}${fenceChar}{${minLen},}[ \\t]*$`);
-      while (i < lines.length) {
+      for (i += 1; i < lines.length; i += 1) {
         if (closeRe.test(lines[i])) {
           i += 1;
           break;
         }
         codeLines.push(openIndent > 0 ? stripIndentColumns(lines[i], openIndent) : lines[i]);
-        i += 1;
       }
-      blocks.push({
-        type: "code",
-        lang,
-        value: codeLines.join("\n"),
-      });
+      blocks.push({ type: "code", lang, value: codeLines.join("\n") });
       continue;
     }
 
-    // 2. 顶层块级公式 `$$...$$`（单行或多行）
     const trimmed = line.trim();
     if (/^ {0,3}\$\$/.test(line)) {
-      if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length > 4) {
-        const latex = trimmed.slice(2, -2).trim();
-        blocks.push({ type: "mathBlock", latex });
+      if (trimmed.endsWith("$$") && trimmed.length > 4) {
+        blocks.push({ type: "mathBlock", latex: trimmed.slice(2, -2).trim() });
         i += 1;
         continue;
       }
-      if (trimmed === "$$" || trimmed.startsWith("$$")) {
-        const firstLineRest = trimmed.slice(2).trim();
-        const mathLines: string[] = firstLineRest ? [firstLineRest] : [];
-        let j = i + 1;
-        let closed = false;
-        while (j < lines.length) {
-          const curTrimmed = lines[j].trim();
-          if (curTrimmed === "$$") {
-            closed = true;
-            j += 1;
-            break;
-          }
-          if (curTrimmed.endsWith("$$") && !curTrimmed.endsWith("\\$$")) {
-            mathLines.push(lines[j].replace(/\$\$[ \t]*$/, ""));
-            closed = true;
-            j += 1;
-            break;
-          }
-          mathLines.push(lines[j]);
+      const firstLineRest = trimmed.slice(2).trim();
+      const mathLines: string[] = firstLineRest ? [firstLineRest] : [];
+      let j = i + 1;
+      let closed = false;
+      while (j < lines.length) {
+        const cur = lines[j].trim();
+        if (cur === "$$" || (cur.endsWith("$$") && !cur.endsWith("\\$$"))) {
+          if (cur !== "$$") mathLines.push(lines[j].replace(/\$\$[ \t]*$/, ""));
+          closed = true;
           j += 1;
+          break;
         }
-        if (closed) {
-          blocks.push({
-            type: "mathBlock",
-            latex: mathLines.join("\n").trim(),
-          });
-          i = j;
-          continue;
-        }
+        mathLines.push(lines[j++]);
+      }
+      if (closed) {
+        blocks.push({ type: "mathBlock", latex: mathLines.join("\n").trim() });
+        i = j;
+        continue;
       }
     }
 
-    // 3. ATX 标题 `#` - `######`
     const atxMatch = ATX_HEADING_RE.exec(line);
     if (atxMatch) {
       const depth = atxMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6;
@@ -809,14 +726,12 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
       continue;
     }
 
-    // 4. 分割线 `---` / `***` / `___`
     if (THEMATIC_BREAK_RE.test(line)) {
       blocks.push({ type: "thematicBreak" });
       i += 1;
       continue;
     }
 
-    // 5. 引用块 & GitHub Alert Callout `> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`
     if (BLOCKQUOTE_LINE_RE.test(line)) {
       const quoteLines: string[] = [];
       while (i < lines.length) {
@@ -839,7 +754,7 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
             ...(inlineTitleRemainder ? [inlineTitleRemainder] : []),
             ...quoteLines.slice(firstNonEmptyIdx + 1),
           ];
-          const innerBlocks = parseBlocksFromLines(restLines, config);
+          const innerBlocks = parseBlocksFromLines(restLines, config, depth + 1);
           blocks.push({
             type: "callout",
             alertKind,
@@ -849,7 +764,7 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
         }
       }
 
-      const innerBlocks = parseBlocksFromLines(quoteLines, config);
+      const innerBlocks = parseBlocksFromLines(quoteLines, config, depth + 1);
       blocks.push({
         type: "blockquote",
         children: innerBlocks.length > 0 ? innerBlocks : [{ type: "paragraph", children: [] }],
@@ -857,19 +772,16 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
       continue;
     }
 
-    // 6. GFM 表格
     if (isPotentialGfmTableStart(lines, i)) {
       const headerRaw = splitGfmTableRow(lines[i])!;
       const colCount = headerRaw.length;
       const align = parseGfmDelimiterRow(lines[i + 1], colCount)!;
-      const header = headerRaw.map((cell) => parseInlineMarkdown(cell, config));
       const rows: MdastInlineNode[][][] = [];
-
-      i += 2;
-      while (i < lines.length) {
+      for (i += 2; i < lines.length; i += 1) {
         const rowLine = lines[i];
-        if (!rowLine.trim() || !rowLine.includes("|")) break;
         if (
+          !rowLine.trim() ||
+          !rowLine.includes("|") ||
           FENCE_OPEN_RE.test(rowLine) ||
           ATX_HEADING_RE.test(rowLine) ||
           BLOCKQUOTE_LINE_RE.test(rowLine)
@@ -878,109 +790,92 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
         }
         const rawCells = splitGfmTableRow(rowLine);
         if (!rawCells) break;
-        const normalizedCells = Array.from({ length: colCount }, (_, colIdx) =>
-          parseInlineMarkdown(rawCells[colIdx] ?? "", config),
+        rows.push(
+          Array.from({ length: colCount }, (_, colIdx) =>
+            parseInlineMarkdown(rawCells[colIdx] ?? "", config),
+          ),
         );
-        rows.push(normalizedCells);
-        i += 1;
       }
-
       blocks.push({
         type: "table",
         align,
-        header,
+        header: headerRaw.map((c) => parseInlineMarkdown(c, config)),
         rows,
       });
       continue;
     }
 
-    // 7. 无序 / 有序 / GFM 任务列表
     const firstListMatch = LIST_ITEM_MARKER_RE.exec(line);
-    if (firstListMatch && expandLeadingIndentWidth(firstListMatch[1]) < 4) {
-      const baseIndent = expandLeadingIndentWidth(firstListMatch[1]);
+    if (firstListMatch && lineIndentWidth(firstListMatch[1]) < 4) {
+      const baseIndent = lineIndentWidth(firstListMatch[1]);
       const firstMarker = firstListMatch[2];
       const isOrdered = /\d/.test(firstMarker[0]);
-      const orderedDelimiter = isOrdered ? firstMarker[firstMarker.length - 1] : "";
-      const unorderedChar = !isOrdered ? firstMarker : "";
+      const expectedKey = isOrdered ? firstMarker[firstMarker.length - 1] : firstMarker;
       const startNum = isOrdered ? Number.parseInt(firstMarker, 10) || 1 : 1;
+      const isSameListKind = (mk: string) => {
+        const ord = /\d/.test(mk[0]);
+        return ord === isOrdered && (ord ? mk[mk.length - 1] === expectedKey : mk === expectedKey);
+      };
 
       const rawItems: Array<{ checked: boolean | null; lines: string[] }> = [];
 
       while (i < lines.length) {
         const curLine = lines[i];
-        if (curLine.trim().length === 0) {
-          // 窥探空行之后是否仍是同级列表项或缩进从属子内容
-          let lookahead = i + 1;
-          while (lookahead < lines.length && lines[lookahead].trim().length === 0) {
-            lookahead += 1;
-          }
-          if (lookahead >= lines.length) break;
-          const nextLine = lines[lookahead];
-          const nextMatch = LIST_ITEM_MARKER_RE.exec(nextLine);
-          const nextIndent = expandLeadingIndentWidth(/^[ \t]*/.exec(nextLine)?.[0] ?? "");
-
-          if (rawItems.length > 0 && nextIndent >= baseIndent + 2) {
+        if (!curLine.trim()) {
+          const la = nextNonEmptyLine(lines, i + 1);
+          if (la >= lines.length) break;
+          const nextLine = lines[la];
+          const nm = LIST_ITEM_MARKER_RE.exec(nextLine);
+          if (rawItems.length > 0 && lineIndentWidth(nextLine) >= baseIndent + 2) {
             rawItems[rawItems.length - 1].lines.push("");
             i += 1;
             continue;
           }
-          if (nextMatch && expandLeadingIndentWidth(nextMatch[1]) === baseIndent) {
-            const nm = nextMatch[2];
-            const nextOrdered = /\d/.test(nm[0]);
-            const sameKind =
-              nextOrdered === isOrdered &&
-              (isOrdered ? nm[nm.length - 1] === orderedDelimiter : nm === unorderedChar);
-            if (sameKind && !THEMATIC_BREAK_RE.test(nextLine)) {
-              i = lookahead;
-              continue;
-            }
+          if (
+            nm &&
+            lineIndentWidth(nm[1]) === baseIndent &&
+            isSameListKind(nm[2]) &&
+            !THEMATIC_BREAK_RE.test(nextLine)
+          ) {
+            i = la;
+            continue;
           }
           break;
         }
 
         if (THEMATIC_BREAK_RE.test(curLine)) break;
-
         const m = LIST_ITEM_MARKER_RE.exec(curLine);
-        const curIndent = expandLeadingIndentWidth(/^[ \t]*/.exec(curLine)?.[0] ?? "");
+        const curIndent = lineIndentWidth(curLine);
 
-        if (m && expandLeadingIndentWidth(m[1]) === baseIndent) {
-          const marker = m[2];
-          const curOrdered = /\d/.test(marker[0]);
-          const sameKind =
-            curOrdered === isOrdered &&
-            (isOrdered ? marker[marker.length - 1] === orderedDelimiter : marker === unorderedChar);
-          if (!sameKind && rawItems.length > 0) {
-            break;
-          }
+        if (m && lineIndentWidth(m[1]) === baseIndent) {
+          if (!isSameListKind(m[2]) && rawItems.length > 0) break;
 
           let firstContent = m[4];
           let checked: boolean | null = null;
-          if (!curOrdered) {
-            const taskMatch = TASK_BOX_RE.exec(firstContent);
-            if (taskMatch) {
-              checked = taskMatch[1].toLowerCase() === "x";
-              firstContent = taskMatch[2] ?? "";
+          if (!isOrdered) {
+            const tm = TASK_BOX_RE.exec(firstContent);
+            if (tm) {
+              checked = tm[1].toLowerCase() === "x";
+              firstContent = tm[2] ?? "";
             }
           }
 
-          const contentIndent =
-            expandLeadingIndentWidth(m[1]) + marker.length + Math.max(1, m[3].length);
+          const contentIndent = baseIndent + m[2].length + Math.max(1, m[3].length);
           const itemLines = [firstContent];
           i += 1;
 
           while (i < lines.length) {
             const subLine = lines[i];
-            if (subLine.trim().length === 0) {
-              // 留给外层循环判定是否跨空行继续当前项或开启下一同级项
-              let la = i + 1;
-              while (la < lines.length && lines[la].trim().length === 0) la += 1;
+            if (!subLine.trim()) {
+              const la = nextNonEmptyLine(lines, i + 1);
               if (la < lines.length) {
-                const afterBlank = lines[la];
-                const afterIndent = expandLeadingIndentWidth(/^[ \t]*/.exec(afterBlank)?.[0] ?? "");
-                const afterListMatch = LIST_ITEM_MARKER_RE.exec(afterBlank);
-                const isSiblingItem =
-                  afterListMatch && expandLeadingIndentWidth(afterListMatch[1]) <= baseIndent;
-                if (!isSiblingItem && afterIndent >= Math.min(contentIndent, baseIndent + 2)) {
+                const after = lines[la];
+                const am = LIST_ITEM_MARKER_RE.exec(after);
+                const isSibling = am && lineIndentWidth(am[1]) <= baseIndent;
+                if (
+                  !isSibling &&
+                  lineIndentWidth(after) >= Math.min(contentIndent, baseIndent + 2)
+                ) {
                   itemLines.push("");
                   i += 1;
                   continue;
@@ -988,16 +883,11 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
               }
               break;
             }
-
             if (THEMATIC_BREAK_RE.test(subLine)) break;
-            const subListMatch = LIST_ITEM_MARKER_RE.exec(subLine);
-            if (subListMatch && expandLeadingIndentWidth(subListMatch[1]) <= baseIndent) {
-              break;
-            }
-            const subIndent = expandLeadingIndentWidth(/^[ \t]*/.exec(subLine)?.[0] ?? "");
-            if (subIndent < baseIndent + 2 && isBlockStarter(lines, i)) {
-              break;
-            }
+            const sm = LIST_ITEM_MARKER_RE.exec(subLine);
+            if (sm && lineIndentWidth(sm[1]) <= baseIndent) break;
+            const subIndent = lineIndentWidth(subLine);
+            if (subIndent < baseIndent + 2 && isBlockStarter(lines, i)) break;
             itemLines.push(stripIndentColumns(subLine, Math.min(contentIndent, subIndent)));
             i += 1;
           }
@@ -1011,33 +901,29 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
           i += 1;
           continue;
         }
-
         break;
       }
 
       if (rawItems.length > 0) {
-        // 若同一列表混有任务项与普通项，按连续段拆分为纯粹的 taskList 与 bulletList（满足 3.2 节混合列表拆分约定）
-        let cursor = 0;
-        while (cursor < rawItems.length) {
+        const isMixedList =
+          rawItems.some((it) => it.checked !== null) && rawItems.some((it) => it.checked === null);
+        for (let cursor = 0, groupIndex = 0; cursor < rawItems.length; groupIndex += 1) {
           const isTaskGroup = rawItems[cursor].checked !== null;
-          const groupSlice: Array<{ checked: boolean | null; lines: string[] }> = [];
+          const groupSlice: typeof rawItems = [];
           while (cursor < rawItems.length && (rawItems[cursor].checked !== null) === isTaskGroup) {
-            groupSlice.push(rawItems[cursor]);
-            cursor += 1;
+            groupSlice.push(rawItems[cursor++]);
           }
           blocks.push({
             type: "list",
             ordered: isTaskGroup ? false : isOrdered,
             start: startNum,
             task: isTaskGroup,
+            splitFromMixedList: isMixedList && groupIndex === 0 ? true : undefined,
             items: groupSlice.map((entry) => {
-              const parsedChildren = parseBlocksFromLines(entry.lines, config);
+              const kids = parseBlocksFromLines(entry.lines, config, depth + 1);
               return {
                 checked: entry.checked,
-                children:
-                  parsedChildren.length > 0
-                    ? parsedChildren
-                    : [{ type: "paragraph", children: [] }],
+                children: kids.length > 0 ? kids : [{ type: "paragraph", children: [] }],
               };
             }),
           });
@@ -1046,7 +932,6 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
       }
     }
 
-    // 8. 段落（含 Setext 标题 `===` / `---` 检测）
     const paraLines: string[] = [line.trimStart()];
     i += 1;
     let promotedHeadingDepth: 1 | 2 | null = null;
@@ -1057,7 +942,6 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
 
       const setextMatch = SETEXT_UNDERLINE_RE.exec(next);
       if (setextMatch && paraLines.length > 0) {
-        // 确认非 `* * *` 类带空格分割线（SETEXT_UNDERLINE_RE 要求连续 `=` 或 `-`）
         promotedHeadingDepth = setextMatch[1][0] === "=" ? 1 : 2;
         i += 1;
         break;
@@ -1087,13 +971,12 @@ function parseBlocksFromLines(lines: string[], config: ParseMdastConfig): MdastB
 }
 
 export function parseMarkdownToMdast(markdown: string, config: ParseMdastConfig = {}): MdastRoot {
-  const normalized = normalizeNewlines(markdown);
-  if (!normalized.trim()) {
-    return { type: "root", children: [] };
-  }
-  const lines = normalized.split("\n");
+  const normalized = (markdown.charCodeAt(0) === 0xfeff ? markdown.slice(1) : markdown).replace(
+    /\r\n?/g,
+    "\n",
+  );
   return {
     type: "root",
-    children: parseBlocksFromLines(lines, config),
+    children: normalized.trim() ? parseBlocksFromLines(normalized.split("\n"), config) : [],
   };
 }

@@ -48,4 +48,12 @@ export type { EditorShellHost, ExtensionGates, InlineChromePolicy } from "./core
 
 export type { HeadingLevel } from "./configs/toolbarTypes";
 export type { MentionItem, MentionType } from "./extensions/mention";
+export type { MarkdownPasteConfig } from "./extensions/markdownPaste";
+export type {
+  InsertMarkdownCommandOptions,
+  MarkdownProfile,
+  MarkdownTransformWarning,
+  MarkdownWarningCode,
+  MentionResolver,
+} from "./markdown/types";
 export type { Editor } from "@tiptap/core";

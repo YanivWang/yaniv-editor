@@ -92,16 +92,19 @@ describe("isOfficeHtml", () => {
   it("识别 WPS 特征", () => {
     for (const html of [
       '<meta name="generator" content="WPS Office">',
-      "<html>Kingsoft</html>",
+      '<meta name="ProgId" content="Kingsoft.Document">',
       '<html xmlns:wps="x">',
     ]) {
       expect(isOfficeHtml(html), html).toBe(true);
     }
   });
 
-  it("普通 HTML 与空串不误判", () => {
+  it("普通 HTML、空串与仅在正文纯文本中讨论 mso-list / Kingsoft 的代码片段不误判", () => {
     expect(isOfficeHtml("")).toBe(false);
     expect(isOfficeHtml("<p>hello <b>world</b></p>")).toBe(false);
+    expect(isOfficeHtml("<div><span>// fix mso-list &amp; Kingsoft parser</span></div>")).toBe(
+      false,
+    );
   });
 });
 

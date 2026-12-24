@@ -23,6 +23,7 @@ export type MarkdownWarningCode =
   | "LOSSY_MEDIA_DOWNGRADED"
   | "LOSSY_VISUAL_MARK"
   | "LOSSY_BLOCK_STYLE"
+  | "LOSSY_MIXED_LIST_SPLIT"
   | "SCHEMA_NODE_UNSUPPORTED"
   | "SCHEMA_MARK_UNSUPPORTED"
   | "UNSAFE_LINK_URL_STRIPPED";
@@ -73,8 +74,6 @@ export interface ParseMarkdownSliceResult {
 }
 
 export interface SerializeMarkdownOptions {
-  /** 当传入 `JSONContent` 时用于辅助校验的 Schema（可选） */
-  schema?: Schema;
   /** 安全策略档，`"ai-strict"` 下剥离全部媒体链接，默认 `"default"` */
   profile?: MarkdownProfile;
 }
@@ -120,5 +119,9 @@ export interface InsertMarkdownCommandOptions {
   mentionResolver?: MentionResolver;
   /** 可选定点插入文档位置（用于斜杠命令或 `+` 块菜单异步定点插入，与内容写入合并在同一笔单步可撤销事务内） */
   insertAt?: number;
+  /** 可选先行删除的文档区间（如斜杠命令 `/md` 触发区间），与 Markdown 插入合并在唯一一笔原子撤销事务内 */
+  deleteRange?: { from: number; to: number };
+  /** 可选自定义文案翻译器（异步剪贴板读取失败/为空时经实例 overlay 给出本地化可见提示） */
+  getLocaleText?: (key: string) => string;
   onWarnings?: (warnings: MarkdownTransformWarning[]) => void;
 }

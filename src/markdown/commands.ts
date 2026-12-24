@@ -1,5 +1,5 @@
 import { closeHistory } from "@tiptap/pm/history";
-import { Slice, type Schema } from "@tiptap/pm/model";
+import { Fragment, Slice } from "@tiptap/pm/model";
 import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 
 import { parseMarkdownToSlice } from "./parser";
@@ -7,86 +7,174 @@ import { parseMarkdownToSlice } from "./parser";
 import type { InsertMarkdownCommandOptions, ParseMarkdownSliceResult } from "./types";
 import type { Editor } from "@tiptap/core";
 
-/**
- * 在给定的 ProseMirror `EditorState` 上构造一笔前后经 `closeHistory` 封口的单事务原子 Markdown 插入 Transaction。
- * 保证一次 `Undo` / `Redo` 精确对应整次 Markdown 插入，绝不连带撤回前后的正常打字历史。
- */
+function clampDocPos(pos: number, docSize: number): number {
+  return Math.max(0, Math.min(Math.trunc(pos), docSize));
+}
+
+function insertSliceAtPos(tr: Transaction, slice: Slice, rawPos: number): Transaction {
+  const pos = clampDocPos(rawPos, tr.doc.content.size);
+  const $pos = tr.doc.resolve(pos);
+  if ($pos.parent.inlineContent) {
+    return tr.setSelection(TextSelection.create(tr.doc, pos)).replaceSelection(slice);
+  }
+  const closedFragment = Fragment.from(slice.content);
+  let match = $pos.parent.contentMatchAt($pos.index());
+  let canInsert = closedFragment.childCount > 0;
+  for (let i = 0; canInsert && i < closedFragment.childCount; i += 1) {
+    const next = match.matchType(closedFragment.child(i).type);
+    if (!next) canInsert = false;
+    else match = next;
+  }
+  const nextTr = canInsert
+    ? tr.insert(pos, closedFragment)
+    : tr.replace(pos, pos, new Slice(closedFragment, 0, 0));
+  const endPos = clampDocPos(nextTr.mapping.map(pos, 1), nextTr.doc.content.size);
+  return nextTr.setSelection(TextSelection.near(nextTr.doc.resolve(endPos), -1));
+}
+
 export function buildAtomicMarkdownInsertTransaction(
   state: EditorState,
   slice: Slice,
   insertAt?: number,
+  deleteRange?: { from: number; to: number },
 ): Transaction {
   let tr = closeHistory(state.tr);
-  if (typeof insertAt === "number" && Number.isFinite(insertAt)) {
-    const clampedPos = Math.max(0, Math.min(Math.trunc(insertAt), tr.doc.content.size));
-    tr = tr.setSelection(TextSelection.near(tr.doc.resolve(clampedPos), 1));
+  if (deleteRange) {
+    const delFrom = clampDocPos(deleteRange.from, tr.doc.content.size);
+    const delTo = Math.max(delFrom, clampDocPos(deleteRange.to, tr.doc.content.size));
+    if (delTo > delFrom) tr = tr.delete(delFrom, delTo);
+    return insertSliceAtPos(tr, slice, tr.mapping.map(delFrom, -1)).scrollIntoView();
   }
-  tr = tr.replaceSelection(slice);
-  tr = closeHistory(tr);
-  return tr.scrollIntoView();
+  if (typeof insertAt === "number" && Number.isFinite(insertAt)) {
+    return insertSliceAtPos(tr, slice, insertAt).scrollIntoView();
+  }
+  return tr.replaceSelection(slice).scrollIntoView();
 }
 
-/**
- * 将 Markdown 文本作为用户可撤销编辑操作插入目标 `Editor` 当前选区（或 `options.insertAt` 指定位置）。
- *
- * - `preview` 只读态（`!editor.isEditable || !editor.view.editable`）硬拦截返回 `false`；
- * - 前后以 `closeHistory` 封口并以唯一一笔事务提交，100% 支持单次 `Undo` 回退。
- */
+function isEditorReady(editor: Editor): boolean {
+  return Boolean(editor && !editor.isDestroyed && editor.isEditable && editor.view?.editable);
+}
+
 export function insertMarkdown(
   editor: Editor,
   markdown: string,
   options: InsertMarkdownCommandOptions = {},
 ): boolean {
-  if (!editor || editor.isDestroyed || !editor.isEditable || !editor.view?.editable) {
-    return false;
-  }
-  if (!markdown) {
-    return false;
-  }
-
-  const schema: Schema = editor.state.schema;
+  if (!isEditorReady(editor) || !markdown) return false;
   const parsed: ParseMarkdownSliceResult = parseMarkdownToSlice(markdown, {
-    schema,
+    schema: editor.state.schema,
     profile: options.profile ?? "default",
     mentionResolver: options.mentionResolver,
   });
-
   options.onWarnings?.(parsed.warnings);
+  if (parsed.slice.size === 0) return false;
 
-  if (parsed.slice.size === 0) {
+  const prevDoc = editor.state.doc;
+  const prevState = editor.state;
+  editor.view.dispatch(
+    buildAtomicMarkdownInsertTransaction(
+      editor.state,
+      parsed.slice,
+      options.insertAt,
+      options.deleteRange,
+    ),
+  );
+  if (editor.isDestroyed || editor.state === prevState || editor.state.doc === prevDoc)
     return false;
-  }
-
-  const tr = buildAtomicMarkdownInsertTransaction(editor.state, parsed.slice, options.insertAt);
-  editor.view.dispatch(tr);
+  editor.view?.dispatch(closeHistory(editor.state.tr).setMeta("addToHistory", false));
   return true;
 }
 
-/**
- * 显式「粘贴为 Markdown」辅助函数：
- * - 若直接传入 `markdownText`，立即忽略任何 HTML 格式将其按 Markdown 解析插入；
- * - 若未传入文本且浏览器支持 `navigator.clipboard.readText()`，异步读取系统剪贴板纯文本并按 Markdown 插入。
- */
+async function notifyClipboardFeedback(
+  editor: Editor,
+  descKey: "messages.clipboardReadFailed" | "messages.clipboardEmpty",
+  getLocaleText?: (key: string) => string,
+): Promise<void> {
+  if (!editor || editor.isDestroyed) return;
+  try {
+    const { showEditorNotice } = await import("@/core/overlayFeedback");
+    if (editor.isDestroyed) return;
+    const t = (key: string, fb: string) => {
+      const v = getLocaleText?.(key);
+      return v && v !== key ? v : fb;
+    };
+    showEditorNotice(editor, {
+      message: t("editor.pasteAsMarkdown", "Paste as Markdown"),
+      description: t(
+        descKey,
+        descKey === "messages.clipboardEmpty"
+          ? "Clipboard has no readable text."
+          : "Unable to read clipboard.",
+      ),
+      kind: "warning",
+      duration: 3,
+    });
+  } catch {
+    // headless / SSR 静默
+  }
+}
+
 export async function pasteClipboardAsMarkdown(
   editor: Editor,
   markdownText?: string,
   options: InsertMarkdownCommandOptions = {},
 ): Promise<boolean> {
-  if (!editor || editor.isDestroyed || !editor.isEditable || !editor.view?.editable) {
+  if (!isEditorReady(editor)) return false;
+  if (markdownText !== undefined) {
+    return markdownText ? insertMarkdown(editor, markdownText, options) : false;
+  }
+  if (typeof navigator === "undefined" || !navigator.clipboard?.readText) {
+    await notifyClipboardFeedback(editor, "messages.clipboardReadFailed", options.getLocaleText);
     return false;
   }
 
-  let sourceText = markdownText;
-  if (sourceText === undefined) {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
-      try {
-        sourceText = await navigator.clipboard.readText();
-      } catch {
-        return false;
-      }
+  let bookmark = editor.state.selection.getBookmark();
+  let insertAt = options.insertAt;
+  let deleteRange = options.deleteRange ? { ...options.deleteRange } : undefined;
+  const onTr = ({ transaction }: { transaction: Transaction }) => {
+    if (!transaction.docChanged) return;
+    bookmark = bookmark.map(transaction.mapping);
+    if (typeof insertAt === "number" && Number.isFinite(insertAt)) {
+      insertAt = transaction.mapping.map(insertAt, 1);
     }
+    if (deleteRange) {
+      deleteRange = {
+        from: transaction.mapping.map(deleteRange.from, 1),
+        to: transaction.mapping.map(deleteRange.to, -1),
+      };
+    }
+  };
+
+  editor.on("transaction", onTr);
+  let sourceText = "";
+  let readFailed = false;
+  try {
+    sourceText = await navigator.clipboard.readText();
+  } catch {
+    readFailed = true;
+  } finally {
+    if (!editor.isDestroyed) editor.off("transaction", onTr);
   }
 
-  if (!sourceText) return false;
-  return insertMarkdown(editor, sourceText, options);
+  if (!isEditorReady(editor)) return false;
+  if (readFailed || !sourceText.trim()) {
+    await notifyClipboardFeedback(
+      editor,
+      readFailed ? "messages.clipboardReadFailed" : "messages.clipboardEmpty",
+      options.getLocaleText,
+    );
+    return false;
+  }
+
+  if (insertAt === undefined && deleteRange === undefined) {
+    try {
+      const sel = bookmark.resolve(editor.state.doc);
+      if (!sel.eq(editor.state.selection)) {
+        editor.view.dispatch(editor.state.tr.setSelection(sel).setMeta("addToHistory", false));
+      }
+    } catch {
+      // 回退当前有效选区
+    }
+  }
+  return insertMarkdown(editor, sourceText, { ...options, insertAt, deleteRange });
 }

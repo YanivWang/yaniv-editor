@@ -1,75 +1,76 @@
-import { Schema } from "@tiptap/pm/model";
+import { Schema, type AttributeSpec, type DOMOutputSpec, type NodeSpec } from "@tiptap/pm/model";
 
-/**
- * 构建纯同构、零浏览器 DOM / 零 Vue NodeView 依赖的默认全量 ProseMirror Schema。
- *
- * 对齐本仓 Full + Notion 全部内置节点与 Marks 的 JSON 结构与属性集，
- * 支持在 Node 22 后端或 SSR 无 `Editor` 实例时直接执行 `parseMarkdownToDoc` / `serializeDocToMarkdown`。
- */
+function nullAttrs(...names: string[]): Record<string, AttributeSpec> {
+  return Object.fromEntries(names.map((n) => [n, { default: null }]));
+}
+
+function el(tag: string, attrs?: Record<string, string>): () => DOMOutputSpec {
+  return () => (attrs ? [tag, attrs, 0] : [tag, 0]);
+}
+
+function blockSpec(
+  tag: string,
+  content: string,
+  extra: Partial<NodeSpec> = {},
+  domAttrs?: Record<string, string>,
+): NodeSpec {
+  return { group: "block", content, toDOM: el(tag, domAttrs), ...extra };
+}
+
+function tableCellSpec(tableRole: string, tag: string): NodeSpec {
+  return {
+    content: "block+",
+    tableRole,
+    isolating: true,
+    attrs: {
+      colspan: { default: 1 },
+      rowspan: { default: 1 },
+      ...nullAttrs("colwidth", "align", "textAlign", "backgroundColor"),
+    },
+    toDOM: el(tag),
+  };
+}
+
+/** 构建纯同构、零 DOM / 零 Vue 依赖的默认全量 ProseMirror Schema。 */
 export function createDefaultMarkdownSchema(): Schema {
   return new Schema({
     nodes: {
-      doc: {
-        content: "block+",
-      },
-      paragraph: {
-        group: "block",
-        content: "inline*",
-        attrs: {
-          textAlign: { default: null },
-          lineHeight: { default: null },
-        },
-        toDOM: () => ["p", 0],
-      },
+      doc: { content: "block+" },
+      paragraph: blockSpec("p", "inline*", { attrs: nullAttrs("textAlign", "lineHeight") }),
       heading: {
         group: "block",
         content: "inline*",
         defining: true,
         attrs: {
           level: { default: 1 },
-          textAlign: { default: null },
-          lineHeight: { default: null },
-          id: { default: null },
-          "data-toc-id": { default: null },
+          ...nullAttrs("textAlign", "lineHeight", "id", "data-toc-id"),
         },
-        toDOM: (node) => [`h${Number(node.attrs.level) || 1}`, 0],
+        toDOM: (n) => [`h${Number(n.attrs.level) || 1}`, 0],
       },
-      blockquote: {
-        group: "block",
-        content: "block+",
-        defining: true,
-        toDOM: () => ["blockquote", 0],
-      },
-      callout: {
-        group: "block",
-        content: "block+",
-        defining: true,
-        attrs: {
-          icon: { default: "💡" },
-          color: { default: "default" },
-        },
-        toDOM: () => ["div", { "data-type": "callout" }, 0],
-      },
-      toggleBlock: {
-        group: "block",
-        content: "block+",
-        defining: true,
-        attrs: {
-          open: { default: true },
-        },
-        toDOM: () => ["div", { "data-type": "toggle" }, 0],
-      },
-      columnLayout: {
-        group: "block",
-        content: "column+",
-        isolating: true,
-        toDOM: () => ["div", { "data-type": "column-layout" }, 0],
-      },
+      blockquote: blockSpec("blockquote", "block+", { defining: true }),
+      callout: blockSpec(
+        "div",
+        "block+",
+        { defining: true, attrs: { icon: { default: "💡" }, color: { default: "default" } } },
+        { "data-type": "callout" },
+      ),
+      toggleBlock: blockSpec(
+        "div",
+        "block+",
+        { defining: true, attrs: { open: { default: true } } },
+        { "data-type": "toggle" },
+      ),
+      columnLayout: blockSpec(
+        "div",
+        "column+",
+        { isolating: true },
+        { "data-type": "column-layout" },
+      ),
       column: {
         content: "block+",
         defining: true,
         isolating: true,
-        toDOM: () => ["div", { "data-type": "column" }, 0],
+        toDOM: el("div", { "data-type": "column" }),
       },
       codeBlock: {
         group: "block",
@@ -77,49 +78,26 @@ export function createDefaultMarkdownSchema(): Schema {
         marks: "",
         code: true,
         defining: true,
-        attrs: {
-          language: { default: null },
-        },
+        attrs: nullAttrs("language"),
         toDOM: () => ["pre", ["code", 0]],
       },
-      horizontalRule: {
-        group: "block",
-        toDOM: () => ["hr"],
-      },
-      bulletList: {
-        group: "block",
-        content: "listItem+",
-        toDOM: () => ["ul", 0],
-      },
+      horizontalRule: { group: "block", toDOM: () => ["hr"] },
+      bulletList: blockSpec("ul", "listItem+"),
       orderedList: {
         group: "block",
         content: "listItem+",
-        attrs: {
-          start: { default: 1 },
-          type: { default: null },
-        },
-        toDOM: (node) =>
-          node.attrs.start === 1 ? ["ol", 0] : ["ol", { start: node.attrs.start }, 0],
+        attrs: { start: { default: 1 }, ...nullAttrs("type") },
+        toDOM: (n) => (n.attrs.start === 1 ? ["ol", 0] : ["ol", { start: n.attrs.start }, 0]),
       },
-      listItem: {
-        content: "paragraph block*",
-        defining: true,
-        toDOM: () => ["li", 0],
-      },
-      taskList: {
-        group: "block",
-        content: "taskItem+",
-        toDOM: () => ["ul", { "data-type": "taskList" }, 0],
-      },
+      listItem: { content: "paragraph block*", defining: true, toDOM: el("li") },
+      taskList: blockSpec("ul", "taskItem+", {}, { "data-type": "taskList" }),
       taskItem: {
         content: "paragraph block*",
         defining: true,
-        attrs: {
-          checked: { default: false },
-        },
-        toDOM: (node) => [
+        attrs: { checked: { default: false } },
+        toDOM: (n) => [
           "li",
-          { "data-type": "taskItem", "data-checked": String(Boolean(node.attrs.checked)) },
+          { "data-type": "taskItem", "data-checked": String(Boolean(n.attrs.checked)) },
           0,
         ],
       },
@@ -130,54 +108,20 @@ export function createDefaultMarkdownSchema(): Schema {
         isolating: true,
         toDOM: () => ["table", ["tbody", 0]],
       },
-      tableRow: {
-        content: "(tableCell | tableHeader)*",
-        tableRole: "row",
-        toDOM: () => ["tr", 0],
-      },
-      tableHeader: {
-        content: "block+",
-        tableRole: "header_cell",
-        isolating: true,
-        attrs: {
-          colspan: { default: 1 },
-          rowspan: { default: 1 },
-          colwidth: { default: null },
-          align: { default: null },
-          textAlign: { default: null },
-          backgroundColor: { default: null },
-        },
-        toDOM: () => ["th", 0],
-      },
-      tableCell: {
-        content: "block+",
-        tableRole: "cell",
-        isolating: true,
-        attrs: {
-          colspan: { default: 1 },
-          rowspan: { default: 1 },
-          colwidth: { default: null },
-          align: { default: null },
-          textAlign: { default: null },
-          backgroundColor: { default: null },
-        },
-        toDOM: () => ["td", 0],
-      },
+      tableRow: { content: "(tableCell | tableHeader)*", tableRole: "row", toDOM: el("tr") },
+      tableHeader: tableCellSpec("header_cell", "th"),
+      tableCell: tableCellSpec("cell", "td"),
       video: {
         group: "block",
         atom: true,
         attrs: {
-          src: { default: null },
-          width: { default: null },
-          height: { default: null },
+          ...nullAttrs("src", "width", "height", "poster", "align"),
           controls: { default: true },
           autoplay: { default: false },
           loop: { default: false },
           muted: { default: false },
-          poster: { default: null },
-          align: { default: null },
         },
-        toDOM: (node) => ["video", { src: node.attrs.src ?? "" }],
+        toDOM: (n) => ["video", { src: n.attrs.src ?? "" }],
       },
       embed: {
         group: "block",
@@ -189,49 +133,28 @@ export function createDefaultMarkdownSchema(): Schema {
           image: { default: null },
           provider: { default: "bookmark" },
         },
-        toDOM: (node) => ["div", { "data-type": "embed", "data-url": node.attrs.url }],
+        toDOM: (n) => ["div", { "data-type": "embed", "data-url": n.attrs.url }],
       },
-      text: {
-        group: "inline",
-      },
-      hardBreak: {
-        inline: true,
-        group: "inline",
-        selectable: false,
-        toDOM: () => ["br"],
-      },
+      text: { group: "inline" },
+      hardBreak: { inline: true, group: "inline", selectable: false, toDOM: () => ["br"] },
       image: {
         inline: true,
         group: "inline",
         draggable: true,
-        attrs: {
-          src: { default: null },
-          alt: { default: null },
-          title: { default: null },
-          width: { default: null },
-          height: { default: null },
-          align: { default: null },
-        },
-        toDOM: (node) => ["img", { src: node.attrs.src ?? "", alt: node.attrs.alt ?? "" }],
+        attrs: nullAttrs("src", "alt", "title", "width", "height", "align"),
+        toDOM: (n) => ["img", { src: n.attrs.src ?? "", alt: n.attrs.alt ?? "" }],
       },
-      /**
-       * 严守本仓 MathExtension 核心契约：`inline: true` + `group: "inline"`！
-       * 块级公式通过 `attrs.block === true` 置于 `paragraph` 内表达。
-       */
       math: {
         inline: true,
         group: "inline",
         atom: true,
-        attrs: {
-          latex: { default: "" },
-          block: { default: false },
-        },
-        toDOM: (node) => [
+        attrs: { latex: { default: "" }, block: { default: false } },
+        toDOM: (n) => [
           "span",
           {
             "data-type": "math",
-            "data-latex": node.attrs.latex,
-            "data-block": node.attrs.block ? "true" : "false",
+            "data-latex": n.attrs.latex,
+            "data-block": n.attrs.block ? "true" : "false",
           },
         ],
       },
@@ -246,39 +169,21 @@ export function createDefaultMarkdownSchema(): Schema {
           href: { default: null },
           mentionType: { default: "user" },
         },
-        toDOM: (node) => [
+        toDOM: (n) => [
           "span",
-          { "data-type": "mention", "data-id": node.attrs.id },
-          `@${node.attrs.label}`,
+          { "data-type": "mention", "data-id": n.attrs.id },
+          `@${n.attrs.label}`,
         ],
       },
     },
     marks: {
-      bold: {
-        toDOM: () => ["strong", 0],
-      },
-      italic: {
-        toDOM: () => ["em", 0],
-      },
-      strike: {
-        toDOM: () => ["s", 0],
-      },
-      underline: {
-        toDOM: () => ["u", 0],
-      },
-      subscript: {
-        excludes: "superscript",
-        toDOM: () => ["sub", 0],
-      },
-      superscript: {
-        excludes: "subscript",
-        toDOM: () => ["sup", 0],
-      },
-      code: {
-        excludes: "_",
-        code: true,
-        toDOM: () => ["code", 0],
-      },
+      bold: { toDOM: el("strong") },
+      italic: { toDOM: el("em") },
+      strike: { toDOM: el("s") },
+      underline: { toDOM: el("u") },
+      subscript: { excludes: "superscript", toDOM: el("sub") },
+      superscript: { excludes: "subscript", toDOM: el("sup") },
+      code: { excludes: "_", code: true, toDOM: el("code") },
       link: {
         inclusive: false,
         attrs: {
@@ -287,22 +192,10 @@ export function createDefaultMarkdownSchema(): Schema {
           rel: { default: "noopener noreferrer nofollow" },
           class: { default: null },
         },
-        toDOM: (mark) => ["a", { href: mark.attrs.href ?? "" }, 0],
+        toDOM: (m) => ["a", { href: m.attrs.href ?? "" }, 0],
       },
-      textStyle: {
-        attrs: {
-          color: { default: null },
-          fontFamily: { default: null },
-          fontSize: { default: null },
-        },
-        toDOM: () => ["span", 0],
-      },
-      highlight: {
-        attrs: {
-          color: { default: null },
-        },
-        toDOM: () => ["mark", 0],
-      },
+      textStyle: { attrs: nullAttrs("color", "fontFamily", "fontSize"), toDOM: el("span") },
+      highlight: { attrs: nullAttrs("color"), toDOM: el("mark") },
     },
   });
 }

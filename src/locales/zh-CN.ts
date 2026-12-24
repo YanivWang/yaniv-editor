@@ -74,6 +74,8 @@ export const zhCN: TiptapLocale = {
     aiRequestFailed: "AI 请求失败",
     aiDocumentContextTruncated: "文档过长，仅将前 {kept} 字（共 {total} 字）作为 AI 上下文",
     maxLengthReached: "已达到字数上限（{max}）",
+    clipboardReadFailed: "无法读取系统剪贴板，请检查浏览器剪贴板权限后重试",
+    clipboardEmpty: "当前剪贴板中没有可解析的文本内容",
   },
 
   editor: {

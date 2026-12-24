@@ -11,20 +11,17 @@ import type {
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
-const COLOR_TO_ALERT_KIND: Record<
-  string,
-  { kind: CalloutAlertKind; defaultIcon: string; exact: boolean }
-> = {
-  blue: { kind: "NOTE", defaultIcon: "ℹ️", exact: true },
-  default: { kind: "NOTE", defaultIcon: "💡", exact: false },
-  gray: { kind: "NOTE", defaultIcon: "💬", exact: false },
-  green: { kind: "TIP", defaultIcon: "✅", exact: true },
-  purple: { kind: "IMPORTANT", defaultIcon: "🔮", exact: true },
-  orange: { kind: "WARNING", defaultIcon: "⚠️", exact: true },
-  yellow: { kind: "WARNING", defaultIcon: "⭐", exact: false },
-  brown: { kind: "NOTE", defaultIcon: "📦", exact: false },
-  red: { kind: "CAUTION", defaultIcon: "🚨", exact: true },
-  pink: { kind: "IMPORTANT", defaultIcon: "🌸", exact: false },
+const COLOR_TO_ALERT_KIND: Record<string, [CalloutAlertKind, string, boolean]> = {
+  blue: ["NOTE", "ℹ️", true],
+  default: ["NOTE", "💡", false],
+  gray: ["NOTE", "💬", false],
+  green: ["TIP", "✅", true],
+  purple: ["IMPORTANT", "🔮", true],
+  orange: ["WARNING", "⚠️", true],
+  yellow: ["WARNING", "⭐", false],
+  brown: ["NOTE", "📦", false],
+  red: ["CAUTION", "🚨", true],
+  pink: ["IMPORTANT", "🌸", false],
 };
 
 interface SerializerContext {
@@ -38,7 +35,7 @@ function addWarning(
   code: MarkdownWarningCode,
   path: string,
   nodeOrMark: string,
-  message: string,
+  message = `${code}: ${nodeOrMark}`,
 ): void {
   ctx.warnings.push({ code, path, nodeOrMark, message });
 }
@@ -55,34 +52,36 @@ function toNormalizedJson(input: ProseMirrorNode | JSONContent): JSONContent {
   return isProseMirrorNode(input) ? (input.toJSON() as JSONContent) : input;
 }
 
-/**
- * 转义普通文本中的特殊 Markdown 语法字符（防回读时误触发标签/格式或 HTML 混淆）。
- */
+const MAX_TABLE_SPAN = 128;
+
+function formatMarkdownDestination(url: string): string {
+  const safe = url.replace(/</g, "%3C").replace(/>/g, "%3E");
+  return /[\s()]/.test(safe) ? `<${safe}>` : safe;
+}
+
+function sanitizeInlineBracketText(raw: string, inTableCell: boolean): string {
+  const out = raw.replace(/\r?\n/g, " ").replace(/([[\]\\<])/g, "\\$1");
+  return inTableCell ? out.replace(/\|/g, "\\|") : out;
+}
+
+function sanitizeMarkdownTitle(raw: string): string {
+  return raw.replace(/\r?\n/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
 function escapeMarkdownText(raw: string, inTableCell: boolean): string {
   let out = raw
-    .replace(/\\/g, "\\\\")
-    .replace(/`/g, "\\`")
-    .replace(/\*/g, "\\*")
-    .replace(/~/g, "\\~")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/\$/g, "\\$");
+    .replace(/([\\<`*~[\]$])/g, "\\$1")
+    .replace(/(^|[\s([\-])_/g, "$1\\_")
+    .replace(/_($|[\s).,!?:;\-])/g, "\\_$1")
+    .replace(/^(\s*)(#{1,6}\s|>|\d+[.)]\s|[-+]\s)/gm, "$1\\$2")
+    .replace(/^( {0,3})((?:-[ \t]*){2,}|=+)(?=[ \t]*$)/gm, "$1\\$2");
 
-  // 词首或空白后的 `_` 转义，词中下划线（如 `foo_bar`）保持可读不转义
-  out = out.replace(/(^|[\s([\-])_/g, "$1\\_").replace(/_($|[\s).,!?:;\-])/g, "\\_$1");
-
-  // 保护行首可能被解析为块级标记的前缀
-  out = out.replace(/^(\s*)(#{1,6}\s|>|\d+[.)]\s|[-+]\s)/gm, "$1\\$2");
-
-  if (inTableCell) {
-    out = out.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
-  }
+  if (inTableCell) out = out.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   return out;
 }
 
 function wrapInlineCodeSpan(codeText: string, inTableCell: boolean): string {
   const clean = inTableCell ? codeText.replace(/\r?\n/g, " ") : codeText;
-  // 计算文本内最长连续反引号长度 N，使用 N+1 个反引号包裹
   let maxTicks = 0;
   for (const m of clean.matchAll(/`+/g)) {
     if (m[0].length > maxTicks) maxTicks = m[0].length;
@@ -137,141 +136,111 @@ function serializeInlineNode(ctx: SerializerContext, node: JSONContent, path: st
 
   if (type === "image") {
     const rawSrc = String(node.attrs?.src ?? "");
-    const alt = String(node.attrs?.alt ?? "").replace(/([[\]\\])/g, "\\$1");
-    const title = node.attrs?.title ? String(node.attrs.title).replace(/"/g, '\\"') : "";
+    const alt = sanitizeInlineBracketText(String(node.attrs?.alt ?? ""), ctx.inTableCell);
+    const title = node.attrs?.title ? sanitizeMarkdownTitle(String(node.attrs.title)) : "";
 
     if (ctx.profile === "ai-strict") {
-      addWarning(ctx, "STRICT_MEDIA_STRIPPED", path, "image", "ai-strict 策略已剥离写出图片 URL");
+      addWarning(ctx, "STRICT_MEDIA_STRIPPED", path, "image");
       return alt ? `[${alt}]` : "";
     }
-
     const safeSrc = normalizeSafeMediaUrl(rawSrc, "image", { surface: "static" });
     if (!safeSrc) {
-      addWarning(
-        ctx,
-        "UNSAFE_MEDIA_URL_REJECTED",
-        path,
-        "image",
-        `已拒绝写出非静态安全图片地址 "${rawSrc}"`,
-      );
+      addWarning(ctx, "UNSAFE_MEDIA_URL_REJECTED", path, "image");
       return alt ? `[${alt}]` : "";
     }
-
-    const hasCustomDimsOrAlign = Boolean(
-      node.attrs?.width || node.attrs?.height || node.attrs?.align,
-    );
-    if (hasCustomDimsOrAlign) {
-      addWarning(
-        ctx,
-        "LOSSY_IMAGE_ATTRS",
-        path,
-        "image",
-        `标准 GFM 图片语法不保留自定义尺寸/对齐属性 (width=${String(node.attrs?.width ?? "auto")}, height=${String(node.attrs?.height ?? "auto")}, align=${String(node.attrs?.align ?? "none")})`,
-      );
+    if (node.attrs?.width || node.attrs?.height || node.attrs?.align) {
+      addWarning(ctx, "LOSSY_IMAGE_ATTRS", path, "image");
     }
-
-    const formattedDest = /[\s()]/.test(safeSrc) ? `<${safeSrc}>` : safeSrc;
+    const formattedDest = formatMarkdownDestination(safeSrc);
     return title ? `![${alt}](${formattedDest} "${title}")` : `![${alt}](${formattedDest})`;
   }
 
   if (type === "mention") {
-    const label = String(node.attrs?.label ?? node.attrs?.id ?? "");
-    addWarning(
-      ctx,
-      "LOSSY_MENTION_METADATA",
-      path,
-      "mention",
-      `Mention (@${label}) 写出为纯文本，用户/页面 ID (${String(node.attrs?.id ?? "")}) 与类型元数据不可逆损失`,
-    );
+    const rawLabel = String(node.attrs?.label ?? node.attrs?.id ?? "").replace(/\r?\n/g, " ");
+    const label = sanitizeInlineBracketText(rawLabel, ctx.inTableCell);
+    addWarning(ctx, "LOSSY_MENTION_METADATA", path, "mention");
     return `@${label}`;
   }
 
   if (type !== "text") {
-    // 未知或未来扩展行内节点：递归序列化其子内容
-    if (node.content?.length) {
-      return serializeInlineSequence(ctx, node.content, `${path}.content`);
-    }
-    return "";
+    return node.content?.length
+      ? serializeInlineSequence(ctx, node.content, `${path}.content`)
+      : "";
   }
 
   const rawText = node.text ?? "";
   if (!rawText) return "";
 
-  const marks = normalizeMarks(node.marks);
-  let hasCode = false;
-  let hasBold = false;
-  let hasItalic = false;
-  let hasStrike = false;
-  let linkHref: string | null = null;
+  const effective = extractEffectiveInlineMarks(ctx, node.marks, path);
+  return formatTextWithEffectiveMarks(rawText, effective, ctx.inTableCell);
+}
 
-  for (const mark of marks) {
-    switch (mark.type) {
-      case "aiHighlight":
-        // 历史落库遗留临时 AI 建议标记：静默无损解包，不报警告也不输出 HTML
-        break;
-      case "code":
-        hasCode = true;
-        break;
-      case "bold":
-        hasBold = true;
-        break;
-      case "italic":
-        hasItalic = true;
-        break;
-      case "strike":
-        hasStrike = true;
-        break;
-      case "link": {
-        const candidateHref = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
-        const safe = normalizeSafeUrl(candidateHref);
-        if (safe) {
-          linkHref = safe;
-        } else {
-          addWarning(
-            ctx,
-            "UNSAFE_LINK_URL_STRIPPED",
-            path,
-            "link",
-            `已剥离非安全链接地址 "${candidateHref}"`,
-          );
-        }
-        break;
-      }
-      case "underline":
-      case "subscript":
-      case "superscript":
-      case "highlight":
-      case "textStyle": {
-        if (mark.type === "textStyle") {
-          const hasAnyVisual = Boolean(
-            mark.attrs?.color || mark.attrs?.fontSize || mark.attrs?.fontFamily,
-          );
-          if (!hasAnyVisual) break;
-        }
-        addWarning(
-          ctx,
-          "LOSSY_VISUAL_MARK",
-          path,
-          mark.type,
-          `标准 GFM Markdown 已剥离纯视觉样式 Mark "${mark.type}" 并保留核心文本`,
-        );
-        break;
-      }
-      default:
-        break;
+interface EffectiveGfmMarks {
+  hasCode: boolean;
+  hasBold: boolean;
+  hasItalic: boolean;
+  hasStrike: boolean;
+  linkHref: string | null;
+}
+
+function sameEffectiveGfmMarks(a: EffectiveGfmMarks, b: EffectiveGfmMarks): boolean {
+  if (a.hasCode !== b.hasCode || a.linkHref !== b.linkHref) return false;
+  if (a.hasCode) return true;
+  return a.hasBold === b.hasBold && a.hasItalic === b.hasItalic && a.hasStrike === b.hasStrike;
+}
+
+function extractEffectiveInlineMarks(
+  ctx: SerializerContext,
+  rawMarks: JSONContent["marks"],
+  path: string,
+): EffectiveGfmMarks {
+  const effective: EffectiveGfmMarks = {
+    hasCode: false,
+    hasBold: false,
+    hasItalic: false,
+    hasStrike: false,
+    linkHref: null,
+  };
+
+  for (const mark of normalizeMarks(rawMarks)) {
+    const t = mark.type;
+    if (t === "code") effective.hasCode = true;
+    else if (t === "bold") effective.hasBold = true;
+    else if (t === "italic") effective.hasItalic = true;
+    else if (t === "strike") effective.hasStrike = true;
+    else if (t === "link") {
+      const href = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
+      const safe = normalizeSafeUrl(href);
+      if (safe) effective.linkHref = safe;
+      else addWarning(ctx, "UNSAFE_LINK_URL_STRIPPED", path, "link");
+    } else if (
+      t === "underline" ||
+      t === "subscript" ||
+      t === "superscript" ||
+      t === "highlight" ||
+      (t === "textStyle" && (mark.attrs?.color || mark.attrs?.fontSize || mark.attrs?.fontFamily))
+    ) {
+      addWarning(ctx, "LOSSY_VISUAL_MARK", path, t);
     }
   }
+  return effective;
+}
 
-  if (hasCode) {
-    const codeSpan = wrapInlineCodeSpan(rawText, ctx.inTableCell);
-    if (linkHref) {
-      const dest = /[\s()]/.test(linkHref) ? `<${linkHref}>` : linkHref;
-      return `[${codeSpan}](${dest})`;
+function formatTextWithEffectiveMarks(
+  rawText: string,
+  effective: EffectiveGfmMarks,
+  inTableCell: boolean,
+): string {
+  if (!rawText) return "";
+
+  if (effective.hasCode) {
+    const codeSpan = wrapInlineCodeSpan(rawText, inTableCell);
+    if (effective.linkHref) {
+      return `[${codeSpan}](${formatMarkdownDestination(effective.linkHref)})`;
     }
     return codeSpan;
   }
 
-  // 处理前后空白外提：Markdown `** text **` 无法识别为加粗，需提为 ` **text** `
   const leadingSpace = /^\s+/.exec(rawText)?.[0] ?? "";
   const trailingSpace = rawText.trim().length > 0 ? (/\s+$/.exec(rawText)?.[0] ?? "") : "";
   const coreRaw =
@@ -280,18 +249,17 @@ function serializeInlineNode(ctx: SerializerContext, node: JSONContent, path: st
       : "";
 
   if (!coreRaw) {
-    return ctx.inTableCell ? rawText.replace(/\r?\n/g, " ") : rawText;
+    return inTableCell ? rawText.replace(/\r?\n/g, " ") : rawText;
   }
 
-  let formatted = escapeMarkdownText(coreRaw, ctx.inTableCell);
-  if (hasStrike) formatted = `~~${formatted}~~`;
-  if (hasBold && hasItalic) formatted = `***${formatted}***`;
-  else if (hasBold) formatted = `**${formatted}**`;
-  else if (hasItalic) formatted = `*${formatted}*`;
+  let formatted = escapeMarkdownText(coreRaw, inTableCell);
+  if (effective.hasStrike) formatted = `~~${formatted}~~`;
+  if (effective.hasBold && effective.hasItalic) formatted = `***${formatted}***`;
+  else if (effective.hasBold) formatted = `**${formatted}**`;
+  else if (effective.hasItalic) formatted = `*${formatted}*`;
 
-  if (linkHref) {
-    const dest = /[\s()]/.test(linkHref) ? `<${linkHref}>` : linkHref;
-    return `${leadingSpace}[${formatted}](${dest})${trailingSpace}`;
+  if (effective.linkHref) {
+    return `${leadingSpace}[${formatted}](${formatMarkdownDestination(effective.linkHref)})${trailingSpace}`;
   }
 
   return `${leadingSpace}${formatted}${trailingSpace}`;
@@ -303,9 +271,43 @@ function serializeInlineSequence(
   basePath: string,
 ): string {
   if (!content || content.length === 0) return "";
-  return content
-    .map((child, idx) => serializeInlineNode(ctx, child, `${basePath}[${idx}]`))
-    .join("");
+  const out: string[] = [];
+  let pendingText = "";
+  let pendingMarks: EffectiveGfmMarks | null = null;
+
+  const flushPendingText = () => {
+    if (pendingMarks && pendingText) {
+      out.push(formatTextWithEffectiveMarks(pendingText, pendingMarks, ctx.inTableCell));
+    }
+    pendingText = "";
+    pendingMarks = null;
+  };
+
+  for (let idx = 0; idx < content.length; idx += 1) {
+    const child = content[idx];
+    const childPath = `${basePath}[${idx}]`;
+    const type = child.type ?? "text";
+
+    if (type === "text") {
+      const rawText = child.text ?? "";
+      if (!rawText) continue;
+      const eff = extractEffectiveInlineMarks(ctx, child.marks, childPath);
+      if (pendingMarks && sameEffectiveGfmMarks(pendingMarks, eff)) {
+        pendingText += rawText;
+      } else {
+        flushPendingText();
+        pendingText = rawText;
+        pendingMarks = eff;
+      }
+      continue;
+    }
+
+    flushPendingText();
+    out.push(serializeInlineNode(ctx, child, childPath));
+  }
+
+  flushPendingText();
+  return out.join("");
 }
 
 function checkBlockVisualStyleLoss(
@@ -315,32 +317,18 @@ function checkBlockVisualStyleLoss(
   allowTextAlign = false,
 ): void {
   const attrs = node.attrs ?? {};
-  if (attrs.lineHeight) {
-    addWarning(
-      ctx,
-      "LOSSY_BLOCK_STYLE",
-      path,
-      node.type ?? "block",
-      `标准 GFM 不保留块级行高 lineHeight (${String(attrs.lineHeight)})`,
-    );
-  }
+  if (attrs.lineHeight) addWarning(ctx, "LOSSY_BLOCK_STYLE", path, node.type ?? "block");
   if (!allowTextAlign && attrs.textAlign && attrs.textAlign !== "left") {
-    addWarning(
-      ctx,
-      "LOSSY_BLOCK_STYLE",
-      path,
-      node.type ?? "block",
-      `标准 GFM 不保留段落/标题对齐 textAlign (${String(attrs.textAlign)})`,
-    );
+    addWarning(ctx, "LOSSY_BLOCK_STYLE", path, node.type ?? "block");
   }
 }
 
 function prefixLines(text: string, firstPrefix: string, restPrefix: string): string {
-  const lines = text.split("\n");
-  return lines
+  return text
+    .split("\n")
     .map((line, idx) => {
       const p = idx === 0 ? firstPrefix : restPrefix;
-      return line.length > 0 ? `${p}${line}` : p.trimEnd();
+      return line ? `${p}${line}` : p.trimEnd();
     })
     .join("\n");
 }
@@ -352,170 +340,78 @@ function flattenCellBlocksToInlineText(
 ): string {
   const blocks = cell.content ?? [];
   if (blocks.length > 1) {
-    addWarning(
-      ctx,
-      "LOSSY_TABLE_STRUCTURE",
-      cellPath,
-      cell.type ?? "tableCell",
-      `表格单元格包含多个块节点 (${blocks.length} 个)，已展平至单行 GFM 单元格`,
-    );
+    addWarning(ctx, "LOSSY_TABLE_STRUCTURE", cellPath, cell.type ?? "tableCell");
   }
-
-  const parts: string[] = [];
-  blocks.forEach((b, idx) => {
-    const bPath = `${cellPath}.content[${idx}]`;
-    if (b.type === "paragraph" || b.type === "heading") {
-      const cellCtx: SerializerContext = {
-        ...ctx,
-        inTableCell: true,
-      };
-      const text = serializeInlineSequence(cellCtx, b.content, `${bPath}.content`).trim();
-      if (text) parts.push(text);
-      return;
-    }
-    if (b.type === "codeBlock") {
-      const codeVal = (b.content ?? []).map((t) => t.text ?? "").join("");
-      addWarning(
-        ctx,
-        "LOSSY_TABLE_STRUCTURE",
-        bPath,
-        "codeBlock",
-        "表格单元格内的代码块已降级为行内代码段",
-      );
-      parts.push(wrapInlineCodeSpan(codeVal, true));
-      return;
-    }
-    addWarning(
-      ctx,
-      "LOSSY_TABLE_STRUCTURE",
-      bPath,
-      b.type ?? "block",
-      `表格单元格内的复杂块节点 "${String(b.type)}" 已展平为文本`,
-    );
-    const subCtx: SerializerContext = { ...ctx, inTableCell: true };
-    const sub = serializeBlockNode(subCtx, b, bPath)
-      .replace(/\r?\n+/g, " ")
-      .replace(/\|/g, "\\|")
-      .trim();
-    if (sub) parts.push(sub);
-  });
-
-  return parts.join(" ");
+  const cellCtx: SerializerContext = { ...ctx, inTableCell: true };
+  return blocks
+    .map((b, idx) => {
+      const bPath = `${cellPath}.content[${idx}]`;
+      if (b.type === "paragraph" || b.type === "heading") {
+        return serializeInlineSequence(cellCtx, b.content, `${bPath}.content`).trim();
+      }
+      addWarning(ctx, "LOSSY_TABLE_STRUCTURE", bPath, b.type ?? "block");
+      if (b.type === "codeBlock") {
+        return wrapInlineCodeSpan((b.content ?? []).map((t) => t.text ?? "").join(""), true);
+      }
+      return serializeBlockNode(cellCtx, b, bPath)
+        .replace(/\r?\n+/g, " ")
+        .replace(/\|/g, "\\|")
+        .trim();
+    })
+    .filter(Boolean)
+    .join(" ");
 }
 
 function serializeTableNode(ctx: SerializerContext, table: JSONContent, path: string): string {
   const rawRows = (table.content ?? []).filter((r) => r.type === "tableRow");
   if (rawRows.length === 0) return "";
-
-  interface GridSlot {
-    text: string;
-    align: "left" | "center" | "right" | null;
-  }
-
-  const grid: Array<Array<GridSlot | null>> = [];
+  type Align = "left" | "center" | "right" | null;
+  const grid: Array<Array<{ text: string; align: Align } | null>> = [];
   let maxCols = 0;
 
   rawRows.forEach((row, rIdx) => {
-    if (!grid[rIdx]) grid[rIdx] = [];
-    const cells = row.content ?? [];
+    grid[rIdx] ??= [];
     let colCursor = 0;
-
-    cells.forEach((cell, cIdx) => {
-      while (grid[rIdx][colCursor] !== undefined && grid[rIdx][colCursor] !== null) {
-        colCursor += 1;
-      }
-
+    (row.content ?? []).forEach((cell, cIdx) => {
+      while (grid[rIdx][colCursor]) colCursor += 1;
       const cellPath = `${path}.rows[${rIdx}].cells[${cIdx}]`;
+      const cellName = cell.type ?? "tableCell";
       const attrs = cell.attrs ?? {};
-      const colspan = Math.max(1, Number(attrs.colspan) || 1);
-      const rowspan = Math.max(1, Number(attrs.rowspan) || 1);
-
-      if (colspan > 1 || rowspan > 1) {
-        addWarning(
-          ctx,
-          "LOSSY_TABLE_STRUCTURE",
-          cellPath,
-          cell.type ?? "tableCell",
-          `GFM 表格不支持合并单元格 (colspan=${colspan}, rowspan=${rowspan})，已按二维网格展平填充空槽位`,
-        );
-      }
-      if (attrs.backgroundColor) {
-        addWarning(
-          ctx,
-          "LOSSY_TABLE_STYLE",
-          cellPath,
-          cell.type ?? "tableCell",
-          `GFM 表格不保留单元格底色 backgroundColor (${String(attrs.backgroundColor)})`,
-        );
-      }
+      const colspan = Math.min(MAX_TABLE_SPAN, Math.max(1, Math.trunc(Number(attrs.colspan) || 1)));
+      const rowspan = Math.min(MAX_TABLE_SPAN, Math.max(1, Math.trunc(Number(attrs.rowspan) || 1)));
+      if (colspan > 1 || rowspan > 1) addWarning(ctx, "LOSSY_TABLE_STRUCTURE", cellPath, cellName);
+      if (attrs.backgroundColor) addWarning(ctx, "LOSSY_TABLE_STYLE", cellPath, cellName);
       if (Array.isArray(attrs.colwidth) && attrs.colwidth.length > 0) {
-        addWarning(
-          ctx,
-          "LOSSY_TABLE_STYLE",
-          cellPath,
-          cell.type ?? "tableCell",
-          `GFM 表格不保留自定义像素列宽 colwidth (${attrs.colwidth.join(",")})`,
-        );
+        addWarning(ctx, "LOSSY_TABLE_STYLE", cellPath, cellName);
       }
-
-      const rawAlign =
-        attrs.textAlign ?? attrs.align ?? cell.content?.[0]?.attrs?.textAlign ?? null;
-      const align =
+      const rawAlign = attrs.textAlign ?? attrs.align ?? cell.content?.[0]?.attrs?.textAlign;
+      const align: Align =
         rawAlign === "left" || rawAlign === "center" || rawAlign === "right" ? rawAlign : null;
       const text = flattenCellBlocksToInlineText(ctx, cell, cellPath);
 
       for (let dr = 0; dr < rowspan; dr += 1) {
-        const targetRow = rIdx + dr;
-        if (!grid[targetRow]) grid[targetRow] = [];
+        const targetRow = (grid[rIdx + dr] ??= []);
         for (let dc = 0; dc < colspan; dc += 1) {
-          const targetCol = colCursor + dc;
-          grid[targetRow][targetCol] = {
-            text: dr === 0 && dc === 0 ? text : "",
-            align,
-          };
-          if (targetCol + 1 > maxCols) {
-            maxCols = targetCol + 1;
-          }
+          targetRow[colCursor + dc] = { text: dr === 0 && dc === 0 ? text : "", align };
+          maxCols = Math.max(maxCols, colCursor + dc + 1);
         }
       }
-
       colCursor += colspan;
     });
   });
 
   if (maxCols === 0) return "";
-
-  const colAligns: Array<"left" | "center" | "right" | null> = Array.from(
-    { length: maxCols },
-    (_, colIdx) => {
-      for (let r = 0; r < grid.length; r += 1) {
-        const candidate = grid[r]?.[colIdx]?.align;
-        if (candidate) return candidate;
-      }
-      return null;
-    },
-  );
-
-  const formatRow = (rowIdx: number): string => {
-    const cells = Array.from(
-      { length: maxCols },
-      (_, colIdx) => grid[rowIdx]?.[colIdx]?.text ?? "",
-    );
-    return `| ${cells.join(" | ")} |`;
-  };
-
-  const delimiterCells = colAligns.map((a) => {
-    if (a === "center") return ":---:";
-    if (a === "right") return "---:";
-    if (a === "left") return ":---";
-    return "---";
+  const formatRow = (r: number) =>
+    `| ${Array.from({ length: maxCols }, (_, c) => grid[r]?.[c]?.text ?? "").join(" | ")} |`;
+  const delims = Array.from({ length: maxCols }, (_, c) => {
+    const a = grid.find((row) => row?.[c]?.align)?.[c]?.align;
+    return a === "center" ? ":---:" : a === "right" ? "---:" : a === "left" ? ":---" : "---";
   });
-
-  const outLines: string[] = [formatRow(0), `| ${delimiterCells.join(" | ")} |`];
-  for (let r = 1; r < grid.length; r += 1) {
-    outLines.push(formatRow(r));
-  }
-  return outLines.join("\n");
+  return [
+    formatRow(0),
+    `| ${delims.join(" | ")} |`,
+    ...Array.from({ length: grid.length - 1 }, (_, i) => formatRow(i + 1)),
+  ].join("\n");
 }
 
 function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: string): string {
@@ -524,7 +420,6 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
   switch (type) {
     case "paragraph": {
       checkBlockVisualStyleLoss(ctx, node, path);
-      // 特判：独占整个段落的块级公式 `paragraph > [math({ block: true })]` 写出为顶层块级 `$$\n...\n$$` 或 `$$...$$`，确保往返无损
       if (
         !ctx.inTableCell &&
         node.content?.length === 1 &&
@@ -532,8 +427,7 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
         Boolean(node.content[0].attrs?.block)
       ) {
         const latex = String(node.content[0].attrs?.latex ?? "").trim();
-        if (!latex) return "";
-        return `$$\n${latex}\n$$`;
+        return latex ? `$$\n${latex}\n$$` : "";
       }
       return serializeInlineSequence(ctx, node.content, `${path}.content`);
     }
@@ -568,49 +462,27 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
     }
 
     case "callout": {
-      const color = String(node.attrs?.color ?? "default");
-      const icon = String(node.attrs?.icon ?? "💡");
-      const mapping = COLOR_TO_ALERT_KIND[color] ?? COLOR_TO_ALERT_KIND.default;
-
-      if (!mapping.exact || icon !== mapping.defaultIcon) {
-        addWarning(
-          ctx,
-          "LOSSY_CALLOUT_ATTRS",
-          path,
-          "callout",
-          `Callout 自定义样式 (color="${color}", icon="${icon}") 已归一化映射为 GitHub Alert [!${mapping.kind}]`,
-        );
+      const [kind, defaultIcon, exact] =
+        COLOR_TO_ALERT_KIND[String(node.attrs?.color ?? "default")] ?? COLOR_TO_ALERT_KIND.default;
+      if (!exact || String(node.attrs?.icon ?? "💡") !== defaultIcon) {
+        addWarning(ctx, "LOSSY_CALLOUT_ATTRS", path, "callout", `Callout mapped to [!${kind}]`);
       }
-
       const inner = serializeBlockSequence(ctx, node.content, `${path}.content`);
-      const bodyLines = inner ? inner.split("\n") : [];
-      const allLines = [`[!${mapping.kind}]`, ...bodyLines];
-      return allLines.map((line) => (line.length > 0 ? `> ${line}` : ">")).join("\n");
+      return [`[!${kind}]`, ...(inner ? inner.split("\n") : [])]
+        .map((line) => (line ? `> ${line}` : ">"))
+        .join("\n");
     }
 
-    case "toggleBlock": {
-      addWarning(
-        ctx,
-        "LOSSY_TOGGLE_FLATTENED",
-        path,
-        "toggleBlock",
-        `ToggleBlock (open=${String(node.attrs?.open ?? true)}) 折叠交互结构在标准 GFM 中不可逆，已按阅读顺序展开正文`,
-      );
+    case "toggleBlock":
+      addWarning(ctx, "LOSSY_TOGGLE_FLATTENED", path, "toggleBlock");
       return serializeBlockSequence(ctx, node.content, `${path}.content`);
-    }
 
     case "columnLayout": {
       const cols = (node.content ?? []).filter((c) => c.type === "column");
-      addWarning(
-        ctx,
-        "LOSSY_COLUMN_FLATTENED",
-        path,
-        "columnLayout",
-        `ColumnLayout (${cols.length} 栏布局) 在标准 GFM 中不可逆，已按从左至右阅读顺序展开正文`,
-      );
+      addWarning(ctx, "LOSSY_COLUMN_FLATTENED", path, "columnLayout");
       return cols
         .map((col, idx) => serializeBlockSequence(ctx, col.content, `${path}.columns[${idx}]`))
-        .filter((s) => s.length > 0)
+        .filter(Boolean)
         .join("\n\n");
     }
 
@@ -618,37 +490,25 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
       return serializeBlockSequence(ctx, node.content, `${path}.content`);
     }
 
-    case "bulletList": {
-      const items = (node.content ?? []).filter((it) => it.type === "listItem");
-      return items
-        .map((item, idx) => {
-          const itemBody = serializeListItemContent(ctx, item.content, `${path}.items[${idx}]`);
-          return prefixLines(itemBody, "- ", "  ");
-        })
-        .join("\n");
-    }
-
-    case "orderedList": {
-      const start = Math.max(1, Number(node.attrs?.start) || 1);
-      const items = (node.content ?? []).filter((it) => it.type === "listItem");
-      return items
-        .map((item, idx) => {
-          const num = start + idx;
-          const marker = `${num}. `;
-          const indent = " ".repeat(marker.length);
-          const itemBody = serializeListItemContent(ctx, item.content, `${path}.items[${idx}]`);
-          return prefixLines(itemBody, marker, indent);
-        })
-        .join("\n");
-    }
-
+    case "bulletList":
+    case "orderedList":
     case "taskList": {
-      const items = (node.content ?? []).filter((it) => it.type === "taskItem");
-      return items
+      const isTask = type === "taskList";
+      const isOrdered = type === "orderedList";
+      const start = isOrdered ? Math.max(1, Number(node.attrs?.start) || 1) : 1;
+      const itemType = isTask ? "taskItem" : "listItem";
+      return (node.content ?? [])
+        .filter((it) => it.type === itemType)
         .map((item, idx) => {
-          const box = item.attrs?.checked ? "- [x] " : "- [ ] ";
-          const itemBody = serializeListItemContent(ctx, item.content, `${path}.items[${idx}]`);
-          return prefixLines(itemBody, box, "  ");
+          const marker = isTask
+            ? item.attrs?.checked
+              ? "- [x] "
+              : "- [ ] "
+            : isOrdered
+              ? `${start + idx}. `
+              : "- ";
+          const body = serializeListItemContent(ctx, item.content, `${path}.items[${idx}]`);
+          return prefixLines(body, marker, isOrdered ? " ".repeat(marker.length) : "  ");
         })
         .join("\n");
     }
@@ -657,62 +517,34 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
       return serializeTableNode(ctx, node, path);
     }
 
-    case "video": {
-      const rawSrc = String(node.attrs?.src ?? "");
-      if (ctx.profile === "ai-strict") {
-        addWarning(ctx, "STRICT_MEDIA_STRIPPED", path, "video", "ai-strict 策略已剥离视频地址");
-        return "";
-      }
-      const safeUrl = normalizeSafeMediaUrl(rawSrc, "video", { surface: "static" })
-        ? normalizeSafeUrl(rawSrc)
-        : null;
-      if (!safeUrl) {
-        addWarning(
-          ctx,
-          "UNSAFE_MEDIA_URL_REJECTED",
-          path,
-          "video",
-          `已拒绝写出非静态安全视频地址 "${rawSrc}"`,
-        );
-        return "";
-      }
-      addWarning(
-        ctx,
-        "LOSSY_MEDIA_DOWNGRADED",
-        path,
-        "video",
-        "Video 播放器卡片在标准 Markdown 中已降级为安全超链接",
-      );
-      return `[${safeUrl}](${safeUrl})`;
-    }
-
+    case "video":
     case "embed": {
-      const rawUrl = String(node.attrs?.url ?? "");
-      const title = String(node.attrs?.title ?? "").trim();
+      const isVideo = type === "video";
+      const rawUrl = String(isVideo ? (node.attrs?.src ?? "") : (node.attrs?.url ?? ""));
       if (ctx.profile === "ai-strict") {
-        addWarning(ctx, "STRICT_MEDIA_STRIPPED", path, "embed", "ai-strict 策略已剥离嵌入卡片");
+        addWarning(ctx, "STRICT_MEDIA_STRIPPED", path, type);
         return "";
       }
-      const safeUrl = normalizeSafeUrl(rawUrl);
+      const safeUrl = isVideo
+        ? normalizeSafeMediaUrl(rawUrl, "video", { surface: "static" })
+        : normalizeSafeUrl(rawUrl);
       if (!safeUrl) {
         addWarning(
           ctx,
-          "UNSAFE_LINK_URL_STRIPPED",
+          isVideo ? "UNSAFE_MEDIA_URL_REJECTED" : "UNSAFE_LINK_URL_STRIPPED",
           path,
-          "embed",
-          `已拒绝写出非安全 Embed 地址 "${rawUrl}"`,
+          type,
         );
         return "";
       }
-      addWarning(
-        ctx,
-        "LOSSY_MEDIA_DOWNGRADED",
-        path,
-        "embed",
-        `Embed (${String(node.attrs?.provider ?? "bookmark")}) 媒体卡片在标准 Markdown 中已降级为安全超链接`,
-      );
-      const label = title ? title.replace(/([[\]\\])/g, "\\$1") : safeUrl;
-      return `[${label}](${safeUrl})`;
+      addWarning(ctx, "LOSSY_MEDIA_DOWNGRADED", path, type);
+      if (isVideo && /^data:/i.test(safeUrl)) return "[video]";
+      const destUrl =
+        isVideo && !/^(?:[a-z][a-z0-9+.-]*:|\/|\.\.?\/|[#?])/i.test(safeUrl)
+          ? `./${safeUrl}`
+          : safeUrl;
+      const label = isVideo ? destUrl : String(node.attrs?.title ?? "").trim() || destUrl;
+      return `[${sanitizeInlineBracketText(label, ctx.inTableCell)}](${formatMarkdownDestination(destUrl)})`;
     }
 
     default: {
@@ -755,7 +587,6 @@ function serializeBlockSequence(
   const renderedBlocks: string[] = [];
   blocks.forEach((block, idx) => {
     const text = serializeBlockNode(ctx, block, `${basePath}[${idx}]`);
-    // 空段落若夹在非空块之间则保留空行语义，首尾纯空文档归为空串
     if (
       text.length > 0 ||
       (block.type === "paragraph" && blocks.length > 1 && idx < blocks.length - 1)
@@ -766,10 +597,6 @@ function serializeBlockSequence(
   return renderedBlocks.join("\n\n").trim();
 }
 
-/**
- * 将 ProseMirror 文档节点或 Tiptap `JSONContent` 序列化为规范 GFM + LaTeX + Callout Markdown 文本，
- * 并同步返回全链路有损结构/样式诊断 `warnings`（纯函数、无 DOM 同构）。
- */
 export function serializeDocToMarkdown(
   docOrJson: ProseMirrorNode | JSONContent,
   options: SerializeMarkdownOptions = {},
@@ -780,12 +607,6 @@ export function serializeDocToMarkdown(
     warnings: [],
     inTableCell: false,
   };
-
   const blocks = root.type === "doc" ? (root.content ?? []) : [root];
-  const markdown = serializeBlockSequence(ctx, blocks, "doc.content");
-
-  return {
-    markdown,
-    warnings: ctx.warnings,
-  };
+  return { markdown: serializeBlockSequence(ctx, blocks, "doc.content"), warnings: ctx.warnings };
 }

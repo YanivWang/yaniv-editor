@@ -4,10 +4,12 @@ import { normalizeSafeMediaUrl, normalizeSafeUrl } from "@/content/security/safe
 
 import { DEFAULT_MARKDOWN_SCHEMA } from "./defaultSchema";
 import {
+  MAX_MARKDOWN_NESTING_DEPTH,
   parseMarkdownToMdast,
   type CalloutAlertKind,
   type MdastBlockNode,
   type MdastInlineNode,
+  type MdastListItemNode,
   type TableColumnAlign,
 } from "./mdast";
 
@@ -44,14 +46,40 @@ function pushWarning(
   code: MarkdownWarningCode,
   path: string,
   nodeOrMark: string,
-  message: string,
+  message = `${code}: ${nodeOrMark}`,
 ): void {
   ctx.warnings.push({ code, path, nodeOrMark, message });
 }
 
+function createFallbackLinkOrText(
+  schema: Schema,
+  label: string,
+  rawUrl: string,
+  activeMarks: readonly Mark[],
+): ProseMirrorNode[] {
+  const linkType = schema.marks.link;
+  const safeLink = rawUrl ? normalizeSafeUrl(rawUrl) : null;
+  return createSafeText(
+    schema,
+    label,
+    linkType && safeLink ? linkType.create({ href: safeLink }).addToSet(activeMarks) : activeMarks,
+  );
+}
+
+function compileInnerBlocks(
+  ctx: ParserContext,
+  children: MdastBlockNode[],
+  basePath: string,
+  depth: number,
+): ProseMirrorNode[] {
+  const inner = children.flatMap((c, i) =>
+    compileBlockNode(ctx, c, `${basePath}[${i}]`, depth + 1),
+  );
+  return inner.length > 0 ? inner : [ctx.schema.nodes.paragraph.create()];
+}
+
 function createSafeText(schema: Schema, value: string, marks: readonly Mark[]): ProseMirrorNode[] {
-  if (!value) return [];
-  return [schema.text(value, marks)];
+  return value ? [schema.text(value, marks)] : [];
 }
 
 function mergeAdjacentTextNodes(schema: Schema, nodes: ProseMirrorNode[]): ProseMirrorNode[] {
@@ -67,13 +95,61 @@ function mergeAdjacentTextNodes(schema: Schema, nodes: ProseMirrorNode[]): Prose
   return merged;
 }
 
+function flattenInlineToPlainText(inlines: MdastInlineNode[]): string {
+  return inlines
+    .map((n) =>
+      "value" in n
+        ? n.value
+        : "children" in n
+          ? flattenInlineToPlainText(n.children)
+          : n.type === "mathInline"
+            ? n.block
+              ? `$$${n.latex}$$`
+              : `$${n.latex}$`
+            : n.type === "image"
+              ? n.alt
+                ? `[${n.alt}]`
+                : ""
+              : n.type === "mentionCandidate"
+                ? n.raw
+                : "\n",
+    )
+    .join("");
+}
+
+function compileMarkWrapper(
+  ctx: ParserContext,
+  markName: "bold" | "italic" | "strike",
+  children: MdastInlineNode[],
+  activeMarks: readonly Mark[],
+  path: string,
+  depth: number,
+): ProseMirrorNode[] {
+  const markType = ctx.schema.marks[markName];
+  if (!markType) {
+    pushWarning(ctx, "SCHEMA_MARK_UNSUPPORTED", path, markName);
+    return compileInlineNodes(ctx, children, activeMarks, `${path}.children`, depth + 1);
+  }
+  return compileInlineNodes(
+    ctx,
+    children,
+    markType.create().addToSet(activeMarks),
+    `${path}.children`,
+    depth + 1,
+  );
+}
+
 function compileInlineNodes(
   ctx: ParserContext,
   inlines: MdastInlineNode[],
   activeMarks: readonly Mark[],
   basePath: string,
+  depth = 0,
 ): ProseMirrorNode[] {
   const { schema } = ctx;
+  if (depth >= MAX_MARKDOWN_NESTING_DEPTH) {
+    return createSafeText(schema, flattenInlineToPlainText(inlines), activeMarks);
+  }
   const result: ProseMirrorNode[] = [];
 
   for (let idx = 0; idx < inlines.length; idx += 1) {
@@ -81,138 +157,73 @@ function compileInlineNodes(
     const path = `${basePath}[${idx}]`;
 
     switch (node.type) {
-      case "text": {
+      case "text":
         result.push(...createSafeText(schema, node.value, activeMarks));
         break;
-      }
-
-      case "hardBreak": {
+      case "hardBreak":
         if (schema.nodes.hardBreak) {
           result.push(schema.nodes.hardBreak.create(null, null, activeMarks));
         } else {
           result.push(...createSafeText(schema, "\n", activeMarks));
         }
         break;
-      }
-
       case "inlineCode": {
-        const codeMarkType = schema.marks.code;
-        if (codeMarkType) {
-          const nextMarks = codeMarkType.create().addToSet(activeMarks);
+        const codeType = schema.marks.code;
+        if (codeType) {
+          const hadLink = activeMarks.some((m) => m.type.name === "link");
+          const nextMarks = codeType.create().addToSet(activeMarks);
+          if (hadLink && !nextMarks.some((m) => m.type.name === "link")) {
+            pushWarning(ctx, "SCHEMA_MARK_UNSUPPORTED", path, "link", "code mark excludes link");
+          }
           result.push(...createSafeText(schema, node.value, nextMarks));
         } else {
-          pushWarning(
-            ctx,
-            "SCHEMA_MARK_UNSUPPORTED",
-            path,
-            "code",
-            "当前 Schema 未启用 code Mark，已降级为普通纯文本",
-          );
+          pushWarning(ctx, "SCHEMA_MARK_UNSUPPORTED", path, "code");
           result.push(...createSafeText(schema, node.value, activeMarks));
         }
         break;
       }
-
-      case "strong": {
-        const boldMarkType = schema.marks.bold;
-        if (boldMarkType) {
-          const nextMarks = boldMarkType.create().addToSet(activeMarks);
-          result.push(...compileInlineNodes(ctx, node.children, nextMarks, `${path}.children`));
-        } else {
-          pushWarning(
-            ctx,
-            "SCHEMA_MARK_UNSUPPORTED",
-            path,
-            "bold",
-            "当前 Schema 未启用 bold Mark，已保留纯文本内容",
-          );
-          result.push(...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`));
-        }
+      case "strong":
+        result.push(...compileMarkWrapper(ctx, "bold", node.children, activeMarks, path, depth));
         break;
-      }
-
-      case "emphasis": {
-        const italicMarkType = schema.marks.italic;
-        if (italicMarkType) {
-          const nextMarks = italicMarkType.create().addToSet(activeMarks);
-          result.push(...compileInlineNodes(ctx, node.children, nextMarks, `${path}.children`));
-        } else {
-          pushWarning(
-            ctx,
-            "SCHEMA_MARK_UNSUPPORTED",
-            path,
-            "italic",
-            "当前 Schema 未启用 italic Mark，已保留纯文本内容",
-          );
-          result.push(...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`));
-        }
+      case "emphasis":
+        result.push(...compileMarkWrapper(ctx, "italic", node.children, activeMarks, path, depth));
         break;
-      }
-
-      case "delete": {
-        const strikeMarkType = schema.marks.strike;
-        if (strikeMarkType) {
-          const nextMarks = strikeMarkType.create().addToSet(activeMarks);
-          result.push(...compileInlineNodes(ctx, node.children, nextMarks, `${path}.children`));
-        } else {
-          pushWarning(
-            ctx,
-            "SCHEMA_MARK_UNSUPPORTED",
-            path,
-            "strike",
-            "当前 Schema 未启用 strike Mark，已保留纯文本内容",
-          );
-          result.push(...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`));
-        }
+      case "delete":
+        result.push(...compileMarkWrapper(ctx, "strike", node.children, activeMarks, path, depth));
         break;
-      }
-
       case "link": {
         const safeHref = normalizeSafeUrl(node.url);
+        const linkType = schema.marks.link;
         if (!safeHref) {
-          pushWarning(
-            ctx,
-            "UNSAFE_LINK_URL_STRIPPED",
-            path,
-            "link",
-            `已剥离非安全超链接地址 "${node.url}"，仅保留锚文本`,
+          pushWarning(ctx, "UNSAFE_LINK_URL_STRIPPED", path, "link", `Unsafe link: ${node.url}`);
+          result.push(
+            ...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`, depth + 1),
           );
-          result.push(...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`));
-          break;
-        }
-        const linkMarkType = schema.marks.link;
-        if (!linkMarkType) {
-          pushWarning(
-            ctx,
-            "SCHEMA_MARK_UNSUPPORTED",
-            path,
-            "link",
-            "当前 Schema 未启用 link Mark，已降级为普通纯文本",
+        } else if (!linkType) {
+          pushWarning(ctx, "SCHEMA_MARK_UNSUPPORTED", path, "link");
+          result.push(
+            ...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`, depth + 1),
           );
-          result.push(...compileInlineNodes(ctx, node.children, activeMarks, `${path}.children`));
-          break;
+        } else {
+          result.push(
+            ...compileInlineNodes(
+              ctx,
+              node.children,
+              linkType.create({ href: safeHref }).addToSet(activeMarks),
+              `${path}.children`,
+              depth + 1,
+            ),
+          );
         }
-        const linkMark = linkMarkType.create({ href: safeHref });
-        const nextMarks = linkMark.addToSet(activeMarks);
-        result.push(...compileInlineNodes(ctx, node.children, nextMarks, `${path}.children`));
         break;
       }
 
       case "image": {
         if (ctx.profile === "ai-strict") {
-          pushWarning(
-            ctx,
-            "STRICT_MEDIA_STRIPPED",
-            path,
-            "image",
-            `ai-strict 防外带策略已剥离图片资源 (${node.alt || "image"})`,
-          );
-          if (node.alt) {
-            result.push(...createSafeText(schema, `[${node.alt}]`, activeMarks));
-          }
+          pushWarning(ctx, "STRICT_MEDIA_STRIPPED", path, "image", "Strict profile stripped image");
+          if (node.alt) result.push(...createSafeText(schema, `[${node.alt}]`, activeMarks));
           break;
         }
-
         const safeSrc = normalizeSafeMediaUrl(node.url, "image", { surface: "static" });
         if (!safeSrc) {
           pushWarning(
@@ -220,75 +231,43 @@ function compileInlineNodes(
             "UNSAFE_MEDIA_URL_REJECTED",
             path,
             "image",
-            `已拒绝不安全或会话态图片地址 "${node.url}"（静态白名单禁止 blob:/javascript:/data:image/svg+xml）`,
+            `Rejected image: ${node.url}`,
           );
-          if (node.alt) {
-            result.push(...createSafeText(schema, `[${node.alt}]`, activeMarks));
-          }
+          if (node.alt) result.push(...createSafeText(schema, `[${node.alt}]`, activeMarks));
           break;
         }
-
         const imageNodeType = schema.nodes.image;
         if (!imageNodeType) {
-          pushWarning(
-            ctx,
-            "SCHEMA_NODE_UNSUPPORTED",
-            path,
-            "image",
-            "当前 Schema 未启用 image 节点，已降级为外链或替代文本",
+          pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "image");
+          result.push(
+            ...createFallbackLinkOrText(schema, node.alt || safeSrc, safeSrc, activeMarks),
           );
-          const fallbackText = node.alt || safeSrc;
-          const linkType = schema.marks.link;
-          const safeLink = normalizeSafeUrl(safeSrc);
-          if (linkType && safeLink) {
-            result.push(
-              ...createSafeText(
-                schema,
-                fallbackText,
-                linkType.create({ href: safeLink }).addToSet(activeMarks),
-              ),
-            );
-          } else {
-            result.push(...createSafeText(schema, fallbackText, activeMarks));
-          }
           break;
         }
-
         result.push(
           imageNodeType.create(
-            {
-              src: safeSrc,
-              alt: node.alt || null,
-              title: node.title || null,
-            },
+            { src: safeSrc, alt: node.alt || null, title: node.title || null },
             null,
             imageNodeType.isInline ? activeMarks : undefined,
           ),
         );
         break;
       }
-
       case "mathInline": {
         const mathType = schema.nodes.math;
         if (mathType) {
-          result.push(
-            mathType.create({
-              latex: node.latex,
-              block: node.block,
-            }),
-          );
+          result.push(mathType.create({ latex: node.latex, block: node.block }));
         } else {
-          pushWarning(
-            ctx,
-            "SCHEMA_NODE_UNSUPPORTED",
-            path,
-            "math",
-            "当前 Schema 未启用 math 节点，公式已降级为代码文本",
-          );
+          pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "math");
           const rawExpr = node.block ? `$$${node.latex}$$` : `$${node.latex}$`;
           const codeMark = schema.marks.code;
-          const fallbackMarks = codeMark ? codeMark.create().addToSet(activeMarks) : activeMarks;
-          result.push(...createSafeText(schema, rawExpr, fallbackMarks));
+          result.push(
+            ...createSafeText(
+              schema,
+              rawExpr,
+              codeMark ? codeMark.create().addToSet(activeMarks) : activeMarks,
+            ),
+          );
         }
         break;
       }
@@ -307,7 +286,6 @@ function compileInlineNodes(
             }),
           );
         } else {
-          // 严守安全红线：未命中受权 mentionResolver 时保留原始 @handle 纯文本，绝不臆造用户 ID
           result.push(...createSafeText(schema, node.raw, activeMarks));
         }
         break;
@@ -328,9 +306,6 @@ function createParagraphWithInlines(
   return paragraphType.create(attrs, inlineNodes.length > 0 ? inlineNodes : undefined);
 }
 
-/**
- * 确保列表项 `listItem` / `taskItem` 满足 `paragraph block*` 内容约束。
- */
 function ensureListItemBlocks(schema: Schema, blocks: ProseMirrorNode[]): ProseMirrorNode[] {
   if (blocks.length === 0) {
     return [schema.nodes.paragraph.create()];
@@ -341,252 +316,209 @@ function ensureListItemBlocks(schema: Schema, blocks: ProseMirrorNode[]): ProseM
   return blocks;
 }
 
+function splitInlinesAndBlockNodes(
+  schema: Schema,
+  nodes: ProseMirrorNode[],
+  textAlign?: TableColumnAlign,
+): ProseMirrorNode[] {
+  const hasBlockChild = nodes.some((n) => !n.isInline);
+  if (!hasBlockChild) {
+    return [createParagraphWithInlines(schema, nodes, textAlign)];
+  }
+  const chunks: ProseMirrorNode[] = [];
+  let buf: ProseMirrorNode[] = [];
+  const flush = () => {
+    if (buf.length > 0) {
+      chunks.push(createParagraphWithInlines(schema, buf, textAlign));
+      buf = [];
+    }
+  };
+  for (const n of nodes) {
+    if (n.isInline) buf.push(n);
+    else {
+      flush();
+      chunks.push(n);
+    }
+  }
+  flush();
+  return chunks.length > 0 ? chunks : [createParagraphWithInlines(schema, [], textAlign)];
+}
+
+function flattenBlockToPlainText(block: MdastBlockNode): string {
+  if (block.type === "paragraph" || block.type === "heading")
+    return flattenInlineToPlainText(block.children);
+  if (block.type === "code") return block.value;
+  if (block.type === "mathBlock") return `$$${block.latex}$$`;
+  if (block.type === "thematicBreak") return "---";
+  if (block.type === "blockquote" || block.type === "callout") {
+    return block.children.map(flattenBlockToPlainText).filter(Boolean).join("\n");
+  }
+  if (block.type === "list") {
+    return block.items
+      .map((it) => it.children.map(flattenBlockToPlainText).filter(Boolean).join(" "))
+      .filter(Boolean)
+      .join("\n");
+  }
+  return [block.header, ...block.rows]
+    .map((r) => r.map(flattenInlineToPlainText).join(" | "))
+    .join("\n");
+}
+
 function compileBlockNode(
   ctx: ParserContext,
   block: MdastBlockNode,
   path: string,
+  depth = 0,
 ): ProseMirrorNode[] {
   const { schema } = ctx;
+  if (depth >= MAX_MARKDOWN_NESTING_DEPTH) {
+    const plain = flattenBlockToPlainText(block);
+    return [createParagraphWithInlines(schema, createSafeText(schema, plain, Mark.none))];
+  }
 
   switch (block.type) {
     case "paragraph": {
       const inlines = compileInlineNodes(ctx, block.children, Mark.none, `${path}.children`);
-      // 若目标 Schema 的 image 是块级节点而非行内节点，安全拆分段落
-      const hasBlockChild = inlines.some((n) => !n.isInline);
-      if (!hasBlockChild) {
-        return [createParagraphWithInlines(schema, inlines)];
-      }
-      const chunks: ProseMirrorNode[] = [];
-      let buf: ProseMirrorNode[] = [];
-      const flush = () => {
-        if (buf.length > 0) {
-          chunks.push(createParagraphWithInlines(schema, buf));
-          buf = [];
-        }
-      };
-      for (const n of inlines) {
-        if (n.isInline) buf.push(n);
-        else {
-          flush();
-          chunks.push(n);
-        }
-      }
-      flush();
-      return chunks.length > 0 ? chunks : [schema.nodes.paragraph.create()];
+      return splitInlinesAndBlockNodes(schema, inlines);
     }
 
     case "heading": {
       const inlines = compileInlineNodes(ctx, block.children, Mark.none, `${path}.children`);
       const headingType = schema.nodes.heading;
       if (!headingType) {
-        pushWarning(
-          ctx,
-          "SCHEMA_NODE_UNSUPPORTED",
-          path,
-          "heading",
-          `当前 Schema 未启用 heading 节点，H${block.depth} 已降级为普通段落`,
-        );
-        return [createParagraphWithInlines(schema, inlines)];
+        pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "heading");
+        return splitInlinesAndBlockNodes(schema, inlines);
       }
-      return [headingType.create({ level: block.depth }, inlines.length > 0 ? inlines : undefined)];
+      const inlineChildren = inlines.filter((n) => n.isInline);
+      const hoistedBlocks = inlines.filter((n) => !n.isInline);
+      return [
+        headingType.create(
+          { level: block.depth },
+          inlineChildren.length > 0 ? inlineChildren : undefined,
+        ),
+        ...hoistedBlocks,
+      ];
     }
-
     case "code": {
       const codeBlockType = schema.nodes.codeBlock;
       if (!codeBlockType) {
-        pushWarning(
-          ctx,
-          "SCHEMA_NODE_UNSUPPORTED",
-          path,
-          "codeBlock",
-          "当前 Schema 未启用 codeBlock 节点，围栏代码块已降级为段落文本",
-        );
+        pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "codeBlock");
         const lines = block.value.split("\n");
-        const codeMark = schema.marks.code;
-        const marks = codeMark ? [codeMark.create()] : Mark.none;
+        const marks = schema.marks.code ? [schema.marks.code.create()] : Mark.none;
         const inlines: ProseMirrorNode[] = [];
         lines.forEach((line, idx) => {
-          if (idx > 0 && schema.nodes.hardBreak) {
-            inlines.push(schema.nodes.hardBreak.create());
-          }
-          if (line.length > 0) {
-            inlines.push(schema.text(line, marks));
-          }
+          if (idx > 0 && schema.nodes.hardBreak) inlines.push(schema.nodes.hardBreak.create());
+          if (line) inlines.push(schema.text(line, marks));
         });
         return [createParagraphWithInlines(schema, inlines)];
       }
-      const textContent = block.value.length > 0 ? [schema.text(block.value)] : undefined;
-      return [codeBlockType.create({ language: block.lang || null }, textContent)];
+      return [
+        codeBlockType.create(
+          { language: block.lang || null },
+          block.value ? [schema.text(block.value)] : undefined,
+        ),
+      ];
     }
-
-    /**
-     * 关键契约（闭环 B5）：本仓 `MathExtension` 为 `inline: true` 节点！
-     * 遇到顶层块级 `$$...$$` 时，必须包裹进 `paragraph` 并生成 `math({ latex, block: true })`，
-     * 严禁直接作为 `doc` 顶层块节点插入。
-     */
     case "mathBlock": {
       const mathType = schema.nodes.math;
       if (mathType) {
-        const mathNode = mathType.create({
-          latex: block.latex,
-          block: true,
-        });
+        const mathNode = mathType.create({ latex: block.latex, block: true });
         return mathType.isInline ? [schema.nodes.paragraph.create(null, [mathNode])] : [mathNode];
       }
-      pushWarning(
-        ctx,
-        "SCHEMA_NODE_UNSUPPORTED",
-        path,
-        "math",
-        "当前 Schema 未启用 math 节点，块级公式已降级为代码文本",
-      );
+      pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "math");
       if (schema.nodes.codeBlock) {
-        const content = block.latex ? [schema.text(block.latex)] : undefined;
-        return [schema.nodes.codeBlock.create({ language: "latex" }, content)];
+        return [
+          schema.nodes.codeBlock.create(
+            { language: "latex" },
+            block.latex ? [schema.text(block.latex)] : undefined,
+          ),
+        ];
       }
-      const codeMark = schema.marks.code;
-      const marks = codeMark ? [codeMark.create()] : Mark.none;
+      const marks = schema.marks.code ? [schema.marks.code.create()] : Mark.none;
       return [
         createParagraphWithInlines(schema, createSafeText(schema, `$$${block.latex}$$`, marks)),
       ];
     }
-
     case "thematicBreak": {
       const hrType = schema.nodes.horizontalRule;
       if (!hrType) {
-        pushWarning(
-          ctx,
-          "SCHEMA_NODE_UNSUPPORTED",
-          path,
-          "horizontalRule",
-          "当前 Schema 未启用 horizontalRule 节点，分割线已降级为文本段落",
-        );
+        pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "horizontalRule");
         return [createParagraphWithInlines(schema, createSafeText(schema, "---", Mark.none))];
       }
       return [hrType.create()];
     }
-
-    case "blockquote": {
-      const inner = block.children.flatMap((child, idx) =>
-        compileBlockNode(ctx, child, `${path}.children[${idx}]`),
-      );
-      const safeInner = inner.length > 0 ? inner : [schema.nodes.paragraph.create()];
-      const bqType = schema.nodes.blockquote;
-      if (!bqType) {
-        pushWarning(
-          ctx,
-          "SCHEMA_NODE_UNSUPPORTED",
-          path,
-          "blockquote",
-          "当前 Schema 未启用 blockquote 节点，已展开内部段落",
-        );
-        return safeInner;
-      }
-      return [bqType.create(null, safeInner)];
-    }
-
+    case "blockquote":
     case "callout": {
-      const inner = block.children.flatMap((child, idx) =>
-        compileBlockNode(ctx, child, `${path}.children[${idx}]`),
-      );
-      const safeInner = inner.length > 0 ? inner : [schema.nodes.paragraph.create()];
-      const calloutType = schema.nodes.callout;
-      if (calloutType) {
+      const safeInner = compileInnerBlocks(ctx, block.children, `${path}.children`, depth);
+      if (block.type === "callout" && schema.nodes.callout) {
         const mapped = CALLOUT_ALERT_TO_ATTRS[block.alertKind];
-        return [calloutType.create({ color: mapped.color, icon: mapped.icon }, safeInner)];
+        return [schema.nodes.callout.create({ color: mapped.color, icon: mapped.icon }, safeInner)];
       }
-      // 未开启 notionBlocks/callout 时按 3.2 节规范优雅回退为普通 blockquote
-      const bqType = schema.nodes.blockquote;
-      if (bqType) {
-        return [bqType.create(null, safeInner)];
-      }
-      pushWarning(
-        ctx,
-        "SCHEMA_NODE_UNSUPPORTED",
-        path,
-        "callout",
-        "当前 Schema 未启用 callout 与 blockquote 节点，已展开内部段落",
-      );
+      if (schema.nodes.blockquote) return [schema.nodes.blockquote.create(null, safeInner)];
+      pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, block.type);
       return safeInner;
     }
 
     case "list": {
-      if (block.task) {
-        const taskListType = schema.nodes.taskList;
-        const taskItemType = schema.nodes.taskItem;
-        if (taskListType && taskItemType) {
-          const items = block.items.map((item, idx) => {
-            const children = item.children.flatMap((c, cIdx) =>
-              compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`),
-            );
-            return taskItemType.create(
-              { checked: Boolean(item.checked) },
-              ensureListItemBlocks(schema, children),
-            );
-          });
-          return [taskListType.create(null, items)];
-        }
-        pushWarning(
-          ctx,
-          "SCHEMA_NODE_UNSUPPORTED",
-          path,
-          "taskList",
-          "当前 Schema 未启用 taskList 节点，任务列表已退化为普通段落",
-        );
+      if (block.splitFromMixedList) {
+        pushWarning(ctx, "LOSSY_MIXED_LIST_SPLIT", path, "list", "Mixed list split by item kind");
+      }
+      const degradeItems = (
+        nodeName: string,
+        prefixOf: (item: MdastListItemNode, idx: number) => string,
+      ) => {
+        pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, nodeName);
         return block.items.flatMap((item, idx) => {
-          const prefix = item.checked ? "[x] " : "[ ] ";
+          const prefix = prefixOf(item, idx);
           const compiled = item.children.flatMap((c, cIdx) =>
-            compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`),
+            compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`, depth + 1),
           );
-          if (compiled.length > 0 && compiled[0].type.name === "paragraph") {
-            const first = compiled[0];
-            const prefixedContent = [schema.text(prefix), ...first.content.content];
+          if (compiled[0]?.type.name === "paragraph") {
             return [
-              schema.nodes.paragraph.create(first.attrs, prefixedContent),
+              schema.nodes.paragraph.create(compiled[0].attrs, [
+                schema.text(prefix),
+                ...compiled[0].content.content,
+              ]),
               ...compiled.slice(1),
             ];
           }
           return [createParagraphWithInlines(schema, [schema.text(prefix)]), ...compiled];
         });
-      }
+      };
 
-      const listType = block.ordered ? schema.nodes.orderedList : schema.nodes.bulletList;
-      const listItemType = schema.nodes.listItem;
-      if (listType && listItemType) {
-        const items = block.items.map((item, idx) => {
-          const children = item.children.flatMap((c, cIdx) =>
-            compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`),
-          );
-          return listItemType.create(null, ensureListItemBlocks(schema, children));
-        });
-        const attrs = block.ordered ? { start: block.start } : null;
-        return [listType.create(attrs, items)];
-      }
-
-      pushWarning(
-        ctx,
-        "SCHEMA_NODE_UNSUPPORTED",
-        path,
-        block.ordered ? "orderedList" : "bulletList",
-        "当前 Schema 未启用列表节点，已退化为普通段落",
-      );
-      return block.items.flatMap((item, idx) => {
-        const marker = block.ordered ? `${block.start + idx}. ` : "• ";
-        const compiled = item.children.flatMap((c, cIdx) =>
-          compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`),
+      const compileItemNodes = (item: MdastListItemNode, idx: number) =>
+        ensureListItemBlocks(
+          schema,
+          item.children.flatMap((c, cIdx) =>
+            compileBlockNode(ctx, c, `${path}.items[${idx}].children[${cIdx}]`, depth + 1),
+          ),
         );
-        if (compiled.length > 0 && compiled[0].type.name === "paragraph") {
-          const first = compiled[0];
-          return [
-            schema.nodes.paragraph.create(first.attrs, [
-              schema.text(marker),
-              ...first.content.content,
-            ]),
-            ...compiled.slice(1),
-          ];
-        }
-        return [createParagraphWithInlines(schema, [schema.text(marker)]), ...compiled];
-      });
+
+      const listName = block.task ? "taskList" : block.ordered ? "orderedList" : "bulletList";
+      const listType = schema.nodes[listName];
+      const itemType = schema.nodes[block.task ? "taskItem" : "listItem"];
+      if (listType && itemType) {
+        return [
+          listType.create(
+            block.ordered && !block.task ? { start: block.start } : null,
+            block.items.map((item, idx) =>
+              itemType.create(
+                block.task ? { checked: Boolean(item.checked) } : null,
+                compileItemNodes(item, idx),
+              ),
+            ),
+          ),
+        ];
+      }
+      return degradeItems(listName, (item, idx) =>
+        block.task
+          ? item.checked
+            ? "[x] "
+            : "[ ] "
+          : block.ordered
+            ? `${block.start + idx}. `
+            : "• ",
+      );
     }
 
     case "table": {
@@ -609,8 +541,38 @@ function compileBlockNode(
           if (align && "textAlign" in (typeToUse.spec.attrs ?? {})) {
             cellAttrs.textAlign = align;
           }
-          const para = createParagraphWithInlines(schema, compiledInlines, align);
-          return typeToUse.create(Object.keys(cellAttrs).length > 0 ? cellAttrs : null, [para]);
+          const finalAttrs = Object.keys(cellAttrs).length > 0 ? cellAttrs : null;
+          const cellBlocks = splitInlinesAndBlockNodes(schema, compiledInlines, align);
+          const validated = typeToUse.createAndFill(finalAttrs, cellBlocks);
+          if (validated) {
+            return validated;
+          }
+
+          const downgradedInlines: ProseMirrorNode[] = [];
+          for (const node of compiledInlines) {
+            if (node.isInline) {
+              downgradedInlines.push(node);
+              continue;
+            }
+            pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", cellPath, node.type.name);
+            const rawSrc = typeof node.attrs?.src === "string" ? node.attrs.src : "";
+            const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
+            downgradedInlines.push(
+              ...createFallbackLinkOrText(
+                schema,
+                alt || rawSrc || `[${node.type.name}]`,
+                rawSrc,
+                Mark.none,
+              ),
+            );
+          }
+          return typeToUse.create(finalAttrs, [
+            createParagraphWithInlines(
+              schema,
+              mergeAdjacentTextNodes(schema, downgradedInlines),
+              align,
+            ),
+          ]);
         };
 
         const headerCells = block.header.map((cell, colIdx) =>
@@ -628,26 +590,17 @@ function compileBlockNode(
         return [tableType.create(null, pmRows)];
       }
 
-      // table gate 关闭时按行展开为分隔文本段（闭环 3.2 节规范）
-      pushWarning(
-        ctx,
-        "SCHEMA_NODE_UNSUPPORTED",
-        path,
-        "table",
-        "当前 Schema 未启用 table 节点，GFM 表格已按行展开为分隔文本段落",
-      );
+      pushWarning(ctx, "SCHEMA_NODE_UNSUPPORTED", path, "table");
       const allRows = [block.header, ...block.rows];
-      return allRows.map((row, rIdx) => {
+      return allRows.flatMap((row, rIdx) => {
         const rowInlines: ProseMirrorNode[] = [];
         row.forEach((cell, cIdx) => {
-          if (cIdx > 0) {
-            rowInlines.push(schema.text(" | "));
-          }
+          if (cIdx > 0) rowInlines.push(schema.text(" | "));
           rowInlines.push(
             ...compileInlineNodes(ctx, cell, Mark.none, `${path}.fallbackRow[${rIdx}][${cIdx}]`),
           );
         });
-        return createParagraphWithInlines(schema, mergeAdjacentTextNodes(schema, rowInlines));
+        return splitInlinesAndBlockNodes(schema, mergeAdjacentTextNodes(schema, rowInlines));
       });
     }
   }
@@ -685,43 +638,29 @@ function compileMarkdownBlocks(
   };
 }
 
-/**
- * 将 Markdown 文本解析为目标 Schema 的 ProseMirror 文档节点与 `JSONContent`（纯函数、无 DOM 同构）。
- */
 export function parseMarkdownToDoc(
   markdown: string,
   options: ParseMarkdownOptions = {},
 ): ParseMarkdownResult {
   const { schema, blocks, warnings } = compileMarkdownBlocks(markdown, options);
-  const safeBlocks = blocks.length > 0 ? blocks : [schema.nodes.paragraph.create()];
-  const doc = schema.nodes.doc.create(null, safeBlocks);
-
-  return {
-    doc,
-    json: doc.toJSON() as ParseMarkdownResult["json"],
-    warnings,
-  };
+  const doc = schema.nodes.doc.create(
+    null,
+    blocks.length > 0 ? blocks : [schema.nodes.paragraph.create()],
+  );
+  return { doc, json: doc.toJSON() as ParseMarkdownResult["json"], warnings };
 }
 
-/**
- * 将 Markdown 文本解析为可直接插入当前选区的 ProseMirror `Slice`。
- * 单段落无特殊块结构时设置 `openStart = 1, openEnd = 1` 以无缝融入光标所在行。
- */
 export function parseMarkdownToSlice(
   markdown: string,
   options: ParseMarkdownOptions = {},
 ): ParseMarkdownSliceResult {
-  const { schema, blocks, warnings } = compileMarkdownBlocks(markdown, options);
-  if (blocks.length === 0) {
-    return { slice: Slice.empty, warnings };
-  }
+  const { blocks, warnings } = compileMarkdownBlocks(markdown, options);
+  if (blocks.length === 0) return { slice: Slice.empty, warnings };
 
   const isSinglePlainInlineParagraph =
     blocks.length === 1 &&
     blocks[0].type.name === "paragraph" &&
-    !markdown.trimStart().startsWith("#") &&
-    !markdown.trimStart().startsWith(">") &&
-    !markdown.trimStart().startsWith("$$") &&
+    !/^[#>]|^\$\$/.test(markdown.trimStart()) &&
     !(
       blocks[0].childCount === 1 &&
       blocks[0].firstChild?.type.name === "math" &&
@@ -729,11 +668,12 @@ export function parseMarkdownToSlice(
     );
 
   const fragment = Fragment.fromArray(blocks);
-  const slice = isSinglePlainInlineParagraph
-    ? new Slice(fragment, 1, 1)
-    : new Slice(fragment, 0, 0);
-
-  void schema;
-
-  return { slice, warnings };
+  return {
+    slice: new Slice(
+      fragment,
+      isSinglePlainInlineParagraph ? 1 : 0,
+      isSinglePlainInlineParagraph ? 1 : 0,
+    ),
+    warnings,
+  };
 }

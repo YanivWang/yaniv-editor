@@ -78,6 +78,8 @@ export const enUS: TiptapLocale = {
     aiDocumentContextTruncated:
       "Document is too long; only the first {kept} of {total} characters were sent as AI context.",
     maxLengthReached: "Character limit reached ({max})",
+    clipboardReadFailed: "Unable to read clipboard. Please check browser clipboard permissions.",
+    clipboardEmpty: "Clipboard has no readable text to parse as Markdown.",
   },
 
   editor: {

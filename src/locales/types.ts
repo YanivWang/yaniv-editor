@@ -90,6 +90,8 @@ export interface TiptapLocale {
     aiRequestFailed: string;
     aiDocumentContextTruncated: string;
     maxLengthReached: string;
+    clipboardReadFailed: string;
+    clipboardEmpty: string;
   };
 
   editor: {

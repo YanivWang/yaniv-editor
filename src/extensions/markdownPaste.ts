@@ -22,6 +22,8 @@ export interface MarkdownPasteExtensionOptions {
   getConfig?: () => boolean | MarkdownPasteConfig | undefined;
   /** 动态读取可选受权 `@mention` 解析器 */
   getMentionResolver?: () => MentionResolver | undefined;
+  /** 实例级本地化文案解析器（供异步剪贴板读取失败/为空提示使用） */
+  getLocaleText?: (key: string) => string;
   /** 自动粘贴转换触发时的可选诊断回调 */
   onAutoPasteWarnings?: (warnings: MarkdownTransformWarning[]) => void;
 }
@@ -30,130 +32,70 @@ declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     markdownPaste: {
       /** 将给定 Markdown 源文本作为单步可撤销编辑操作插入当前选区 */
-      insertMarkdown: (
-        markdown: string,
-        options?: {
-          profile?: "default" | "ai-strict";
-          mentionResolver?: (handle: string) =>
-            | {
-                id: string;
-                label: string;
-                href?: string;
-                type?: "user" | "page";
-              }
-            | null
-            | undefined;
-          insertAt?: number;
-          onWarnings?: (
-            warnings: Array<{
-              code:
-                | "LOSSY_IMAGE_ATTRS"
-                | "UNSAFE_MEDIA_URL_REJECTED"
-                | "STRICT_MEDIA_STRIPPED"
-                | "LOSSY_TABLE_STRUCTURE"
-                | "LOSSY_TABLE_STYLE"
-                | "LOSSY_CALLOUT_ATTRS"
-                | "LOSSY_TOGGLE_FLATTENED"
-                | "LOSSY_COLUMN_FLATTENED"
-                | "LOSSY_MENTION_METADATA"
-                | "LOSSY_MEDIA_DOWNGRADED"
-                | "LOSSY_VISUAL_MARK"
-                | "LOSSY_BLOCK_STYLE"
-                | "SCHEMA_NODE_UNSUPPORTED"
-                | "SCHEMA_MARK_UNSUPPORTED"
-                | "UNSAFE_LINK_URL_STRIPPED";
-              path: string;
-              nodeOrMark: string;
-              message: string;
-            }>,
-          ) => void;
-        },
-      ) => ReturnType;
+      insertMarkdown: (markdown: string, options?: InsertMarkdownCommandOptions) => ReturnType;
       /** 显式按 Markdown 解析插入给定文本（未传文本时尝试从系统剪贴板读取纯文本） */
-      pasteAsMarkdown: (
-        markdown?: string,
-        options?: {
-          profile?: "default" | "ai-strict";
-          mentionResolver?: (handle: string) =>
-            | {
-                id: string;
-                label: string;
-                href?: string;
-                type?: "user" | "page";
-              }
-            | null
-            | undefined;
-          insertAt?: number;
-          onWarnings?: (
-            warnings: Array<{
-              code:
-                | "LOSSY_IMAGE_ATTRS"
-                | "UNSAFE_MEDIA_URL_REJECTED"
-                | "STRICT_MEDIA_STRIPPED"
-                | "LOSSY_TABLE_STRUCTURE"
-                | "LOSSY_TABLE_STYLE"
-                | "LOSSY_CALLOUT_ATTRS"
-                | "LOSSY_TOGGLE_FLATTENED"
-                | "LOSSY_COLUMN_FLATTENED"
-                | "LOSSY_MENTION_METADATA"
-                | "LOSSY_MEDIA_DOWNGRADED"
-                | "LOSSY_VISUAL_MARK"
-                | "LOSSY_BLOCK_STYLE"
-                | "SCHEMA_NODE_UNSUPPORTED"
-                | "SCHEMA_MARK_UNSUPPORTED"
-                | "UNSAFE_LINK_URL_STRIPPED";
-              path: string;
-              nodeOrMark: string;
-              message: string;
-            }>,
-          ) => void;
-        },
-      ) => ReturnType;
+      pasteAsMarkdown: (markdown?: string, options?: InsertMarkdownCommandOptions) => ReturnType;
     };
   }
 }
 
 export const markdownPastePluginKey = new PluginKey("markdownPaste");
 
-/** `Cmd/Ctrl + Shift + V` 纯文本粘贴按键与紧随原生 `paste` 事件之间的最大时间窗（毫秒） */
+/** `Cmd/Ctrl + Shift + V`（含 macOS `Cmd + Option + Shift + V`）纯文本粘贴按键与紧随原生 `paste` 事件之间的最大时间窗（毫秒） */
 const PLAIN_PASTE_SHORTCUT_WINDOW_MS = 250;
 
 function isSelectionInCodeContext(state: EditorState): boolean {
-  const { $from, $to } = state.selection;
+  const { $from, $to, from, to, empty } = state.selection;
   if ($from.parent.type.spec.code || $to.parent.type.spec.code) {
     return true;
   }
   const activeMarks = state.storedMarks ?? $from.marks();
-  return activeMarks.some((mark) => Boolean(mark.type.spec.code || mark.type.name === "code"));
+  if (activeMarks.some((mark) => Boolean(mark.type.spec.code || mark.type.name === "code"))) {
+    return true;
+  }
+  const codeType = state.schema.marks.code;
+  if (
+    !empty &&
+    codeType &&
+    $from.parent.inlineContent &&
+    $from.sameParent($to) &&
+    state.doc.rangeHasMark(from, to, codeType)
+  ) {
+    return true;
+  }
+  return false;
 }
 
-function resolveConfiguredMentionResolver(
+function resolveMentionResolver(
   config: boolean | MarkdownPasteConfig | undefined,
   fallback?: MentionResolver,
 ): MentionResolver | undefined {
-  if (typeof config === "object" && config !== null && config.mentionResolver) {
-    return config.mentionResolver;
-  }
-  return fallback;
+  return (typeof config === "object" && config?.mentionResolver) || fallback;
 }
-function resolveAutoDetectEnabled(config: boolean | MarkdownPasteConfig | undefined): boolean {
-  if (config === false) return false;
-  if (typeof config === "object" && config !== null && config.autoDetect === false) {
-    return false;
-  }
-  return true;
+
+function buildInsertOpts(
+  extOptions: MarkdownPasteExtensionOptions,
+  cmdOptions?: InsertMarkdownCommandOptions,
+): InsertMarkdownCommandOptions {
+  return {
+    ...cmdOptions,
+    mentionResolver:
+      cmdOptions?.mentionResolver ??
+      resolveMentionResolver(extOptions.getConfig?.(), extOptions.getMentionResolver?.()),
+    getLocaleText: cmdOptions?.getLocaleText ?? extOptions.getLocaleText,
+    onWarnings: cmdOptions?.onWarnings ?? extOptions.onAutoPasteWarnings,
+  };
 }
 
 export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
   name: "markdownPaste",
-
-  // 优先级低于 OfficePaste (1000) 与 PasteImage (100)，确保专用高优粘贴通道先行处理
   priority: 90,
 
   addOptions() {
     return {
       getConfig: undefined,
       getMentionResolver: undefined,
+      getLocaleText: undefined,
       onAutoPasteWarnings: undefined,
     };
   },
@@ -164,50 +106,20 @@ export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
       insertMarkdown:
         (markdown: string, cmdOptions?: InsertMarkdownCommandOptions) =>
         ({ editor, tr, dispatch }) => {
-          if (!editor.isEditable || !editor.view?.editable) return false;
-          if (!markdown) return false;
-          // `editor.can().insertMarkdown(...)` 探测阶段严禁直接派发副作用事务
+          if (!editor.isEditable || !editor.view?.editable || !markdown) return false;
           if (!dispatch) return true;
-          // `insertMarkdown` 内部自行构造并 dispatch 带 closeHistory 的单笔事务，必须阻止 Tiptap CommandManager 二次派发初始 tr
           tr.setMeta("preventDispatch", true);
-          return insertMarkdown(editor, markdown, {
-            mentionResolver:
-              cmdOptions?.mentionResolver ??
-              resolveConfiguredMentionResolver(
-                extOptions.getConfig?.(),
-                extOptions.getMentionResolver?.(),
-              ),
-            profile: cmdOptions?.profile,
-            insertAt: cmdOptions?.insertAt,
-            onWarnings: cmdOptions?.onWarnings ?? extOptions.onAutoPasteWarnings,
-          });
+          return insertMarkdown(editor, markdown, buildInsertOpts(extOptions, cmdOptions));
         },
       pasteAsMarkdown:
         (markdown?: string, cmdOptions?: InsertMarkdownCommandOptions) =>
         ({ editor, tr, dispatch }) => {
-          if (!editor.isEditable || !editor.view?.editable) return false;
+          if (!editor.isEditable || !editor.view?.editable || markdown === "") return false;
           if (!dispatch) return true;
           tr.setMeta("preventDispatch", true);
-          const resolvedMention =
-            cmdOptions?.mentionResolver ??
-            resolveConfiguredMentionResolver(
-              extOptions.getConfig?.(),
-              extOptions.getMentionResolver?.(),
-            );
-          if (typeof markdown === "string") {
-            return insertMarkdown(editor, markdown, {
-              mentionResolver: resolvedMention,
-              profile: cmdOptions?.profile,
-              insertAt: cmdOptions?.insertAt,
-              onWarnings: cmdOptions?.onWarnings ?? extOptions.onAutoPasteWarnings,
-            });
-          }
-          void pasteClipboardAsMarkdown(editor, undefined, {
-            mentionResolver: resolvedMention,
-            profile: cmdOptions?.profile,
-            insertAt: cmdOptions?.insertAt,
-            onWarnings: cmdOptions?.onWarnings ?? extOptions.onAutoPasteWarnings,
-          });
+          const opts = buildInsertOpts(extOptions, cmdOptions);
+          if (typeof markdown === "string") return insertMarkdown(editor, markdown, opts);
+          void pasteClipboardAsMarkdown(editor, undefined, opts);
           return true;
         },
     };
@@ -217,13 +129,7 @@ export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
     return {
       "Mod-Alt-v": () => {
         if (!this.editor.isEditable) return false;
-        void pasteClipboardAsMarkdown(this.editor, undefined, {
-          mentionResolver: resolveConfiguredMentionResolver(
-            this.options.getConfig?.(),
-            this.options.getMentionResolver?.(),
-          ),
-          onWarnings: this.options.onAutoPasteWarnings,
-        });
+        void pasteClipboardAsMarkdown(this.editor, undefined, buildInsertOpts(this.options));
         return true;
       },
     };
@@ -239,13 +145,8 @@ export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
         key: markdownPastePluginKey,
         props: {
           handleKeyDown(_view, event) {
-            // 记录用户按下 Cmd/Ctrl + Shift + V 纯文本粘贴快捷键：紧随的原生 paste 必须 100% 保持纯文本
-            if (
-              (event.metaKey || event.ctrlKey) &&
-              event.shiftKey &&
-              !event.altKey &&
-              event.key.toLowerCase() === "v"
-            ) {
+            const isVKey = event.key.toLowerCase() === "v" || event.code === "KeyV";
+            if (isVKey && event.shiftKey && (event.metaKey || (event.ctrlKey && !event.altKey))) {
               lastPlainTextShortcutAt = Date.now();
             }
             return false;
@@ -253,42 +154,29 @@ export const MarkdownPaste = Extension.create<MarkdownPasteExtensionOptions>({
 
           handlePaste(view, event) {
             const clipboard = event.clipboardData;
-            if (!clipboard || !view.editable || !editor.isEditable) {
-              return false;
-            }
+            if (!clipboard || !view.editable || !editor.isEditable) return false;
 
-            const now = Date.now();
             const isPlainTextShortcut =
               lastPlainTextShortcutAt > 0 &&
-              now - lastPlainTextShortcutAt <= PLAIN_PASTE_SHORTCUT_WINDOW_MS;
+              Date.now() - lastPlainTextShortcutAt <= PLAIN_PASTE_SHORTCUT_WINDOW_MS;
             lastPlainTextShortcutAt = 0;
 
             const plainText = clipboard.getData("text/plain") || "";
-            const html = clipboard.getData("text/html") || "";
-            const hasFiles =
-              (clipboard.files?.length ?? 0) > 0 ||
-              Array.from(clipboard.items ?? []).some((item) => item.kind === "file");
-
+            const cfg = extOptions.getConfig?.();
             const decision = classifyClipboardForMarkdown({
               plainText,
-              html,
-              hasFiles,
+              html: clipboard.getData("text/html") || "",
+              hasFiles:
+                (clipboard.files?.length ?? 0) > 0 ||
+                Array.from(clipboard.items ?? []).some((item) => item.kind === "file"),
               inCodeContext: isSelectionInCodeContext(view.state),
               isPlainTextShortcut,
-              autoDetect: resolveAutoDetectEnabled(extOptions.getConfig?.()),
+              autoDetect: cfg !== false && !(typeof cfg === "object" && cfg?.autoDetect === false),
             });
+            if (!decision.shouldParseAsMarkdown) return false;
 
-            if (!decision.shouldParseAsMarkdown) {
-              return false;
-            }
-
-            return insertMarkdown(editor, plainText, {
-              mentionResolver: resolveConfiguredMentionResolver(
-                extOptions.getConfig?.(),
-                extOptions.getMentionResolver?.(),
-              ),
-              onWarnings: extOptions.onAutoPasteWarnings,
-            });
+            insertMarkdown(editor, plainText, buildInsertOpts(extOptions));
+            return true;
           },
         },
       }),

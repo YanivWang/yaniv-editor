@@ -256,6 +256,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
       return [
         MarkdownPaste.configure({
           getConfig: () => ctx.markdownPaste?.(),
+          getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
         }),
       ];
     },

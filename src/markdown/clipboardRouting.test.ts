@@ -4,6 +4,7 @@ import { TableRow } from "@tiptap/extension-table-row";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import { redo, undo } from "@tiptap/pm/history";
+import { Slice } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,7 @@ import YanivInlineEditor from "@/core/YanivInlineEditor.vue";
 import { Callout } from "@/extensions/callout";
 import { createLinkExtension } from "@/extensions/linkExtension";
 import { MathExtension } from "@/extensions/math";
+import { MaxLengthGuard } from "@/extensions/maxLengthGuard";
 import { Mention } from "@/extensions/mention";
 import { ResizableImage } from "@/extensions/resizableImage";
 import {
@@ -28,7 +30,10 @@ import {
 import {
   classifyClipboardForMarkdown,
   classifyClipboardHtml,
+  computeMarkdownConfidenceScore,
+  insertMarkdown,
   MarkdownPaste,
+  pasteClipboardAsMarkdown,
   type MarkdownPasteConfig,
 } from "@yanivjs/yaniv-editor/markdown";
 
@@ -387,6 +392,195 @@ describe("多源剪贴板优先级路由与编辑器原子命令", () => {
       expect(inlineHandled).toBe(true);
       expect(inlineEd.getHTML()).toContain("<p>默认开启自动识别</p>");
       expect(inlineEd.getHTML()).toContain("• 列表一");
+    });
+  });
+
+  describe("3. 批次 2 红队审计全量回归防线（Blocker-2 / High 3-4 / Medium 1）", () => {
+    it("[Blocker-2] 块间边界 insertAt 严禁钻入下方表格，且后置 closeHistory 封口隔离后续打字", () => {
+      const ed = createTestEditor({
+        content: "<p>甲</p><table><tbody><tr><th><p>表头</p></th></tr></tbody></table><p>尾段</p>",
+      });
+      const initialJson = ed.getJSON();
+      // <p>甲</p> 占 [0, 3]，位置 3 正是 <p> 与 <table> 之间的块边界
+      expect(ed.state.doc.resolve(3).parent.inlineContent).toBe(false);
+
+      expect(insertMarkdown(ed, "## 边界插入标题\n\n边界段落", { insertAt: 3 })).toBe(true);
+      expect(ed.state.doc.child(0).type.name).toBe("paragraph");
+      expect(ed.state.doc.child(1).type.name).toBe("heading");
+      expect(ed.state.doc.child(2).type.name).toBe("paragraph");
+      expect(ed.state.doc.child(3).type.name).toBe("table");
+      expect(ed.state.doc.child(3).textContent).toBe("表头");
+      expect(ed.state.doc.child(4).type.name).toBe("paragraph");
+
+      const jsonAfterInsert = ed.getJSON();
+      // 紧接着在插入落点继续打字，验证后置 closeHistory 封口使两者分属不同 Undo 组
+      ed.view.dispatch(ed.state.tr.insertText("后续输入"));
+      expect(ed.getText()).toContain("边界段落后续输入");
+
+      expect(undo(ed.state, ed.view.dispatch)).toBe(true);
+      expect(ed.getJSON()).toEqual(jsonAfterInsert);
+
+      expect(undo(ed.state, ed.view.dispatch)).toBe(true);
+      expect(ed.getJSON()).toEqual(initialJson);
+    });
+
+    it("[High-3] 异步 pasteClipboardAsMarkdown：失败不删 deleteRange 且可见反馈、成功单步撤销、SelectionBookmark 随编辑映射、MaxLengthGuard 拦截返回 false", async () => {
+      const root = document.createElement("div");
+      root.className = "yaniv-editor";
+      const portal = document.createElement("div");
+      portal.className = "yaniv-editor__overlay-portal";
+      const host = document.createElement("div");
+      root.append(portal, host);
+      document.body.append(root);
+
+      const ed = new Editor({
+        element: host,
+        extensions: [
+          StarterKit.configure({ link: false }),
+          createLinkExtension(),
+          MaxLengthGuard.configure({ getMaxLength: () => 25 }),
+          MarkdownPaste,
+        ],
+        content: "<p>前缀 /md</p>",
+      });
+      editor = ed;
+
+      // 1) 剪贴板权限拒绝：绝不误删 /md 且在实例 overlayPortal 展示可见提示
+      const readTextMock = vi.fn().mockRejectedValueOnce(new Error("denied"));
+      Object.defineProperty(navigator, "clipboard", {
+        value: { readText: readTextMock },
+        configurable: true,
+      });
+
+      const failed = await pasteClipboardAsMarkdown(ed, undefined, {
+        deleteRange: { from: 4, to: 7 },
+        getLocaleText: (k) => `LOC:${k}`,
+      });
+      expect(failed).toBe(false);
+      expect(ed.getText()).toBe("前缀 /md");
+      expect(portal.textContent).toContain("LOC:editor.pasteAsMarkdown");
+      expect(portal.textContent).toContain("LOC:messages.clipboardReadFailed");
+
+      // 2) 读取成功：同一笔 closeHistory 事务内先删 /md 再插 Markdown，1 次 Undo 完整恢复 `/md`
+      readTextMock.mockResolvedValueOnce("**加粗**");
+      const ok = await pasteClipboardAsMarkdown(ed, undefined, {
+        deleteRange: { from: 4, to: 7 },
+        getLocaleText: (k) => `LOC:${k}`,
+      });
+      expect(ok).toBe(true);
+      expect(ed.getHTML()).toContain("<strong>加粗</strong>");
+      expect(ed.getText()).not.toContain("/md");
+
+      expect(undo(ed.state, ed.view.dispatch)).toBe(true);
+      expect(ed.getText()).toBe("前缀 /md");
+
+      // 3) MaxLengthGuard 拒写时 insertMarkdown 返回真实 false，而 handlePaste 消费事件返回 true 防止原生二次粘贴
+      const tooLongMd =
+        "## 超过二十五个字符上限的超级长标题内容一二三四五六七八九十\n\n- 列表一\n- 列表二";
+      expect(insertMarkdown(ed, tooLongMd)).toBe(false);
+
+      const pasteEv = createClipboardEventStub({ plainText: tooLongMd, html: "" });
+      let handled = false;
+      ed.view.someProp("handlePaste", (fn) => {
+        if (fn(ed.view, pasteEv, null as never)) {
+          handled = true;
+          return true;
+        }
+        return false;
+      });
+      expect(handled).toBe(true);
+    });
+
+    it("[High-4 & Medium-1] 范围选中 code 豁免、macOS Cmd+Opt+Shift+V、HTML 仅扫标签区、单 # 脚本不误转与 100KB 线性防回溯", () => {
+      // 1) 双击范围选中 `<code>inline</code>`（选区含 code Mark）必须豁免自动 Markdown 转换
+      const ed = createTestEditor({ content: "<p>前缀 <code>inline</code> 后缀</p>" });
+      let codeStart = -1;
+      let codeEnd = -1;
+      ed.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === "inline") {
+          codeStart = pos;
+          codeEnd = pos + node.text.length;
+        }
+      });
+      // 选区从 `inline` 前一个空格开始跨入 `<code>`：此时 $from.marks() 不含 code，全靠 rangeHasMark 命中
+      ed.commands.setTextSelection({ from: codeStart - 1, to: codeEnd });
+      const pasteEvent = createClipboardEventStub(MIME_FIXTURES.aiCopyMarkdownButton);
+      let handled = false;
+      ed.view.someProp("handlePaste", (fn) => {
+        if (fn(ed.view, pasteEvent, Slice.empty)) {
+          handled = true;
+          return true;
+        }
+        return false;
+      });
+      expect(handled).toBe(false);
+
+      // 2) macOS Cmd + Option + Shift + V（event.key === "◊", event.code === "KeyV"）必须豁免
+      const edMac = createTestEditor({ content: "<p></p>" });
+      const macKey = new KeyboardEvent("keydown", {
+        key: "◊",
+        code: "KeyV",
+        metaKey: true,
+        altKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      edMac.view.someProp("handleKeyDown", (fn) => fn(edMac.view, macKey));
+      let macHandled = false;
+      edMac.view.someProp("handlePaste", (fn) => {
+        if (fn(edMac.view, pasteEvent, Slice.empty)) {
+          macHandled = true;
+          return true;
+        }
+        return false;
+      });
+      expect(macHandled).toBe(false);
+
+      // 3) VS Code 语法高亮源码正文里讨论 `mso-list` 与 `data-type="callout"` 绝不误判为 office/semantic
+      const vscodeDiscussingOfficeHtml = `<div style="font-family: Menlo, monospace; white-space: pre;"><span>// fix mso-list &amp; data-type="callout"</span></div>`;
+      expect(classifyClipboardHtml(vscodeDiscussingOfficeHtml)).toBe("code-editor-wrapper");
+
+      // 普通网页多段带样式 `<p>` 必须归类为 semantic-rich-html 保留原生富文本
+      const webStyledParas = `<p style="font-size: 16px; color: #222;">第一段</p><p style="font-size: 16px;">第二段</p>`;
+      expect(classifyClipboardHtml(webStyledParas)).toBe("semantic-rich-html");
+
+      // 4) `# 安装依赖\npnpm install` 两行 Shell 脚本仅记 1 分，不误转 Markdown
+      const shellDecision = classifyClipboardForMarkdown({
+        plainText: "# 安装依赖\npnpm install",
+        html: "",
+      });
+      expect(shellDecision.confidenceScore).toBeLessThan(2);
+      expect(shellDecision.shouldParseAsMarkdown).toBe(false);
+
+      // 5) 100KB 畸形未闭合围栏与公式文本 + 32KB 未闭合 `[` 表格行均线性收敛（零 O(N²) / ReDoS 卡顿）
+      const hostileLarge = `${"```\n".repeat(15000)}${"$$\n".repeat(15000)}`;
+      const t0 = performance.now();
+      computeMarkdownConfidenceScore(hostileLarge);
+      expect(performance.now() - t0).toBeLessThan(150);
+
+      const hostileBrackets = `|${"[".repeat(32000)}|\n| --- |`;
+      const t1 = performance.now();
+      computeMarkdownConfidenceScore(hostileBrackets);
+      expect(performance.now() - t1).toBeLessThan(150);
+
+      // 6) >32KB JSON 源码在截断前经首尾护栏短路返回 0 分，不被内嵌 Markdown 片段误转换
+      const hugeJson = `{"readme": "# 标题\\n- 列表\\n[doc](https://example.com)", "pad": "${"a".repeat(40000)}"}`;
+      expect(computeMarkdownConfidenceScore(hugeJson)).toBe(0);
+
+      // 7) 跨块全选文档中仅某一段含单个 `<code>` 时不误豁免整篇替换，且 editor.can().pasteAsMarkdown("") 返回 false
+      const edSelectAll = createTestEditor({ content: "<p>前文 <code>x</code></p><p>后文</p>" });
+      edSelectAll.commands.selectAll();
+      let handledAll = false;
+      edSelectAll.view.someProp("handlePaste", (fn) => {
+        if (fn(edSelectAll.view, pasteEvent, Slice.empty)) {
+          handledAll = true;
+          return true;
+        }
+        return false;
+      });
+      expect(handledAll).toBe(true);
+      expect(edSelectAll.can().pasteAsMarkdown("")).toBe(false);
     });
   });
 });

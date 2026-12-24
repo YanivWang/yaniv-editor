@@ -193,7 +193,7 @@ jobs:
               return seen;
             };
             const files = new Set([...visit(path.resolve("dist/index.esm.js")), ...visit(path.resolve("dist/inline.esm.js"))]);
-            const markers = ["new PluginKey(\"dragHandle\")", "new PluginKey(\"slashCommand\")", "yanivSearchReplace", "chat/completions"];
+            const markers = ["new PluginKey(\"dragHandle\")", "new PluginKey(\"slashCommand\")", "new PluginKey(\"markdownPaste\")", "yanivSearchReplace", "chat/completions"];
             for (const f of files) {
               const txt = fs.readFileSync(f, "utf8");
               for (const mk of markers) {

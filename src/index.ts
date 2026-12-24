@@ -63,6 +63,13 @@ export type {
   PhaseChangeEvent,
 } from "./core/session/types";
 export { countDocumentGraphemes, countGraphemes } from "./utils/graphemeCount";
+export type {
+  InsertMarkdownCommandOptions,
+  MarkdownProfile,
+  MarkdownTransformWarning,
+  MarkdownWarningCode,
+  MentionResolver,
+} from "./markdown/types";
 
 export * from "./appearance";
 export * from "./locales";

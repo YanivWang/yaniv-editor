@@ -84,6 +84,7 @@ import {
 } from "@/core/editorContext";
 import type { MediaUploadHandler } from "@/core/editorTypes";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { showOverlayNotice } from "@/core/overlayFeedback";
 import { blockMenuHostKey } from "@/core/shell/useBlockMenuHost";
 import {
   getBlockMenuAnchorPosition,
@@ -205,42 +206,81 @@ function selectItem(item: BlockMenuItemDef) {
     const currentMode = mode.value;
     const context = insertContext.value;
 
+    const showPasteWarning = (
+      descriptionKey: "messages.clipboardReadFailed" | "messages.clipboardEmpty",
+    ) => {
+      const portal = overlayPortal.value;
+      if (!portal) return;
+      showOverlayNotice(portal, {
+        message: t("editor.pasteAsMarkdown"),
+        description: t(descriptionKey),
+        kind: "warning",
+        duration: 3,
+      });
+    };
+
     if (currentMode === "slash") {
       const pluginState = slashCommandKey.getState(e.state) as SlashCommandState | undefined;
-      const slashRange = pluginState?.range ? { ...pluginState.range } : null;
-      const insertPos = slashRange?.from ?? e.state.selection.from;
-      if (slashRange) {
-        e.chain().focus().deleteRange(slashRange).run();
-      }
+      const slashRange = pluginState?.range ? { ...pluginState.range } : undefined;
+      // 严禁在读取剪贴板成功前就同步删除 /md：将 slashRange 交给异步事务映射跟踪并在同一笔 closeHistory 事务内原子删插
       hide();
       if (typeof e.commands.pasteAsMarkdown === "function") {
-        e.commands.pasteAsMarkdown(undefined, { insertAt: insertPos });
+        e.commands.pasteAsMarkdown(undefined, {
+          deleteRange: slashRange,
+          getLocaleText: t,
+        });
       } else {
         void import("@/markdown/index").then(({ pasteClipboardAsMarkdown }) =>
-          pasteClipboardAsMarkdown(e, undefined, { insertAt: insertPos }),
+          pasteClipboardAsMarkdown(e, undefined, {
+            deleteRange: slashRange,
+            getLocaleText: t,
+          }),
         );
       }
       return;
     }
 
     const releaseBookmark = context?.retainInsertBookmark?.();
+    const clipboardReadPromise =
+      typeof navigator !== "undefined" && navigator.clipboard?.readText
+        ? navigator.clipboard.readText().then(
+            (text) => ({ ok: true as const, text }),
+            () => ({ ok: false as const, text: "" }),
+          )
+        : null;
     hide();
-    void import("@/markdown/index")
-      .then(async ({ insertMarkdown }) => {
-        if (!context || typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
-        const text = await navigator.clipboard.readText().catch(() => "");
-        if (!text) return;
+    void (async () => {
+      try {
+        if (!context) return;
+        if (!clipboardReadPromise) {
+          showPasteWarning("messages.clipboardReadFailed");
+          return;
+        }
+        const [{ insertMarkdown }, readRes] = await Promise.all([
+          import("@/markdown/index"),
+          clipboardReadPromise,
+        ]);
+        if (!readRes.ok) {
+          showPasteWarning("messages.clipboardReadFailed");
+          return;
+        }
+        const text = readRes.text;
+        if (!text || !text.trim()) {
+          showPasteWarning("messages.clipboardEmpty");
+          return;
+        }
+        if (e.isDestroyed || !e.isEditable) return;
         const livePos = context.resolveInsertPos ? context.resolveInsertPos() : context.insertPos;
         if (livePos === null) return;
         if (typeof e.commands.insertMarkdown === "function") {
-          e.commands.insertMarkdown(text, { insertAt: livePos });
+          e.commands.insertMarkdown(text, { insertAt: livePos, getLocaleText: t });
         } else {
-          insertMarkdown(e, text, { insertAt: livePos });
+          insertMarkdown(e, text, { insertAt: livePos, getLocaleText: t });
         }
-      })
-      .finally(() => {
+      } finally {
         releaseBookmark?.();
-      });
+      }
+    })();
     return;
   }
 

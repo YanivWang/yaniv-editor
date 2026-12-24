@@ -10,7 +10,10 @@ import {
   parseMarkdownToDoc,
   parseMarkdownToSlice,
   serializeDocToMarkdown,
+  splitGfmTableRow,
 } from "@yanivjs/yaniv-editor/markdown";
+
+import type { JSONContent } from "@tiptap/core";
 
 describe("双向 Markdown AST 引擎 — 全量 Schema 语义矩阵与同构安全契约", () => {
   describe("1. 无损子集双向往返一致性 (areDocsSemanticallyEqual & doc.eq)", () => {
@@ -473,6 +476,349 @@ describe("双向 Markdown AST 引擎 — 全量 Schema 语义矩阵与同构安�
       const inlineSlice = parseMarkdownToSlice("补充 **重点** 内容", { profile: "ai-strict" });
       expect(inlineSlice.slice.openStart).toBe(1);
       expect(inlineSlice.slice.openEnd).toBe(1);
+    });
+  });
+
+  describe("7. 批次 2 红队审计 14 项加固回归防线", () => {
+    it("[Blocker-1] 普通文本 `<` 转义防下游 CommonMark Raw HTML XSS 且 `<https://...>` 往返不伪造 link Mark", () => {
+      const docJson = {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "<script>alert(1)</script> <https://evil.example>" }],
+          },
+        ],
+      };
+      const out = serializeDocToMarkdown(docJson);
+      expect(out.markdown).toContain("\\<script>");
+      expect(out.markdown).toContain("\\<https://evil.example>");
+
+      const reparsed = parseMarkdownToDoc(out.markdown);
+      expect(reparsed.doc.textContent).toBe("<script>alert(1)</script> <https://evil.example>");
+      expect(JSON.stringify(reparsed.json)).not.toContain('"type":"link"');
+      expect(
+        reparsed.doc.eq(DEFAULT_MARKDOWN_SCHEMA.nodeFromJSON(docJson)),
+        "往返 doc.eq 必须严格一致",
+      ).toBe(true);
+    });
+
+    it("[Blocker-3] 深层嵌套与畸形表格跨度 DoS 钳制（零爆栈、零 OOM）", () => {
+      const deepQuotes = `${"> ".repeat(6000)}深层引用叶子`;
+      const qRes = parseMarkdownToDoc(deepQuotes);
+      expect(qRes.doc.textContent).toContain("深层引用叶子");
+
+      const deepLinks = `${"[".repeat(2500)}x${"](https://a.com)".repeat(2500)}`;
+      const lRes = parseMarkdownToDoc(deepLinks);
+      expect(lRes.doc.textContent).toContain("x");
+
+      const hostileTable = serializeDocToMarkdown({
+        type: "doc",
+        content: [
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableCell",
+                    attrs: { colspan: 999999, rowspan: 999999 },
+                    content: [{ type: "paragraph", content: [{ type: "text", text: "huge" }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      expect(hostileTable.markdown).toContain("huge");
+      expect(hostileTable.warnings.some((w) => w.code === "LOSSY_TABLE_STRUCTURE")).toBe(true);
+    });
+
+    it("[Blocker-4] 外部块级 image Schema（inline: false）在 heading 与 table 中安全落盘不抛 RangeError", () => {
+      const baseSpec = createDefaultMarkdownSchema().spec;
+      const blockImageSchema = new Schema({
+        nodes: baseSpec.nodes.update("image", {
+          inline: false,
+          group: "block",
+          attrs: { src: { default: null }, alt: { default: null }, title: { default: null } },
+        }),
+        marks: baseSpec.marks,
+      });
+
+      const headingWithImg = parseMarkdownToDoc(
+        "# 标题文字 ![图](https://example.com/a.png)\n\n| 列 |\n| --- |\n| 表格内 ![b](https://example.com/b.png) |",
+        { schema: blockImageSchema },
+      );
+      expect(() => headingWithImg.doc.check()).not.toThrow();
+      expect(headingWithImg.doc.child(0).type.name).toBe("heading");
+      expect(headingWithImg.doc.child(1).type.name).toBe("image");
+
+      // 仅允许 paragraph+ 的窄单元格 Schema 必须将块级 image 降级为安全超链接 + SCHEMA_NODE_UNSUPPORTED
+      const narrowCellSchema = new Schema({
+        nodes: blockImageSchema.spec.nodes
+          .update("tableCell", { content: "paragraph+" })
+          .update("tableHeader", { content: "paragraph+" }),
+        marks: blockImageSchema.spec.marks,
+      });
+      const narrowRes = parseMarkdownToDoc(
+        "| 图 |\n| --- |\n| ![logo](https://example.com/logo.png) |",
+        { schema: narrowCellSchema },
+      );
+      expect(() => narrowRes.doc.check()).not.toThrow();
+      expect(narrowRes.warnings.some((w) => w.code === "SCHEMA_NODE_UNSUPPORTED")).toBe(true);
+      expect(JSON.stringify(narrowRes.json)).toContain("https://example.com/logo.png");
+    });
+
+    it("[High-1] video 相对路径不篡改为域名、data:video 降级占位、括号 URL 用尖括号包裹且 alt/title 换行折叠", () => {
+      const out = serializeDocToMarkdown({
+        type: "doc",
+        content: [
+          { type: "video", attrs: { src: "demo.mp4" } },
+          { type: "video", attrs: { src: "data:video/mp4;base64,AAAA" } },
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "image",
+                attrs: {
+                  src: "https://example.com/a(1) b.png",
+                  alt: "第一行\n第二行",
+                  title: "标题\n换行",
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(out.markdown).toContain("[./demo.mp4](./demo.mp4)");
+      expect(out.markdown).not.toContain("https://demo.mp4");
+      expect(out.markdown).toContain("[video]");
+      expect(out.markdown).toContain(
+        '![第一行 第二行](<https://example.com/a(1)%20b.png> "标题 换行")',
+      );
+    });
+
+    it("[High-2] 合并相邻同效 Mark、整行 ---/= 转义、splitGfmTableRow 边界与 inlineCode 排斥 link 显式告警", () => {
+      // 1) 相邻同效 Mark（剥离 aiHighlight / underline 后）合并定界符不粘连
+      const mergedMarksOut = serializeDocToMarkdown({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "foo", marks: [{ type: "code" }, { type: "aiHighlight" }] },
+              { type: "text", text: "bar", marks: [{ type: "code" }] },
+              { type: "text", text: " " },
+              { type: "text", text: "双向", marks: [{ type: "italic" }, { type: "underline" }] },
+              { type: "text", text: "Markdown", marks: [{ type: "italic" }] },
+            ],
+          },
+        ],
+      });
+      expect(mergedMarksOut.markdown).toBe("`foobar` *双向Markdown*");
+
+      // 2) 整行 `---` 与 `===` 文本往返不变异为 <hr> 或 Setext 标题
+      const dashPara = {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "普通行" },
+              { type: "hardBreak" },
+              { type: "text", text: "---" },
+            ],
+          },
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "===" }],
+          },
+        ],
+      };
+      const dashMd = serializeDocToMarkdown(dashPara);
+      const reparsedDash = parseMarkdownToDoc(dashMd.markdown);
+      expect(reparsedDash.doc.child(0).type.name).toBe("paragraph");
+      expect(reparsedDash.doc.child(1).type.name).toBe("paragraph");
+      expect(reparsedDash.doc.textContent).toContain("---");
+      expect(reparsedDash.doc.textContent).toContain("===");
+
+      // 3) splitGfmTableRow：行尾偶数反斜杠 `| a \\|` 正常剥离右边框，奇数 `| a \\\|` 保留转义竖线，公式/链接内 `|` 不误切列
+      expect(splitGfmTableRow("| a \\\\|")).toEqual(["a \\\\"]);
+      expect(splitGfmTableRow("| a \\\\\\|")).toEqual(["a \\\\|"]);
+      expect(splitGfmTableRow("| $|x|$ | [a|b](https://example.com) |")).toEqual([
+        "$|x|$",
+        "[a|b](https://example.com)",
+      ]);
+
+      // 4) `code` Mark 定义 `excludes: "_"` 排斥外层 `link` 时必须发出 SCHEMA_MARK_UNSUPPORTED
+      const baseSpec = createDefaultMarkdownSchema().spec;
+      const exclusiveCodeSchema = new Schema({
+        nodes: baseSpec.nodes,
+        marks: baseSpec.marks.update("code", { excludes: "_" }),
+      });
+      const codeLinkRes = parseMarkdownToDoc("[`code`](https://example.com)", {
+        schema: exclusiveCodeSchema,
+      });
+      expect(
+        codeLinkRes.warnings.some(
+          (w) => w.code === "SCHEMA_MARK_UNSUPPORTED" && w.nodeOrMark === "link",
+        ),
+      ).toBe(true);
+    });
+
+    it("[Medium-3] 混合列表自动拆分时发出 LOSSY_MIXED_LIST_SPLIT 结构诊断告警", () => {
+      const mixed = parseMarkdownToDoc("- 普通项\n- [x] 任务项\n- 普通项二");
+      expect(mixed.warnings.some((w) => w.code === "LOSSY_MIXED_LIST_SPLIT")).toBe(true);
+      expect(mixed.doc.childCount).toBe(3);
+      expect(mixed.doc.child(0).type.name).toBe("bulletList");
+      expect(mixed.doc.child(1).type.name).toBe("taskList");
+      expect(mixed.doc.child(2).type.name).toBe("bulletList");
+    });
+
+    it("[二轮红队清零] 目的地 < > 编码防 ai-strict 逃逸、表格 $100/$FOO 切列保真、embed/mention 转义 <、无表块图降级与 alt 竖线无损往返", () => {
+      // 1) High-1：相对路径含 `>` 经 `%3E` 编码不可逃逸 `](...)` 或击穿 ai-strict / XSS 防线
+      const escapeDoc: JSONContent = {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "x",
+                marks: [
+                  {
+                    type: "link",
+                    attrs: { href: "/a>) ![px](https://evil.example/p.png) (" },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const strictMd = serializeDocToMarkdown(escapeDoc, { profile: "ai-strict" }).markdown;
+      expect(strictMd).not.toContain("</a>)");
+      const reparsedStrict = parseMarkdownToDoc(strictMd);
+      expect(JSON.stringify(reparsedStrict.json)).not.toContain('"type":"image"');
+
+      const relGtDoc: JSONContent = {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "go", marks: [{ type: "link", attrs: { href: "/docs/a>b" } }] },
+            ],
+          },
+        ],
+      };
+      const relGtMd = serializeDocToMarkdown(relGtDoc).markdown;
+      expect(relGtMd).toBe("[go](/docs/a%3Eb)");
+      expect(parseMarkdownToDoc(relGtMd).doc.textContent).toBe("go");
+
+      // 2) High-2：表格价格列与环境变量列不被 `$...$` 吞列，真公式 `$|x|$` 仍完整保留
+      expect(splitGfmTableRow("| $100 | 折后$x*0.8$ |")).toEqual(["$100", "折后$x*0.8$"]);
+      expect(splitGfmTableRow("|$FOO|$BAR|")).toEqual(["$FOO", "$BAR"]);
+      expect(splitGfmTableRow("| $100 | 运费 10$ |")).toEqual(["$100", "运费 10$"]);
+      expect(splitGfmTableRow("| $$ | PID $$ |")).toEqual(["$$", "PID $$"]);
+      expect(splitGfmTableRow("| $|x|$ | val |")).toEqual(["$|x|$", "val"]);
+
+      // 3) Medium-3：embed.title / image 降级 [alt] / mention.label 均转义 `<`
+      const xssNodesDoc: JSONContent = {
+        type: "doc",
+        content: [
+          {
+            type: "embed",
+            attrs: { url: "https://example.com", title: "<img src=x onerror=alert(1)>" },
+          },
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "image",
+                attrs: { src: "https://example.com/a.png", alt: "<script>alert(1)</script>" },
+              },
+              { type: "mention", attrs: { id: "u1", label: "<script>alert(1)</script>" } },
+            ],
+          },
+        ],
+      };
+      const xssMd = serializeDocToMarkdown(xssNodesDoc, { profile: "ai-strict" }).markdown;
+      expect(xssMd).not.toMatch(/(^|[^\\])<(?:img|script)/i);
+
+      // 4) Medium-4：无 table 节点且 image 为块级（inline: false）的裁剪 Schema 不抛 RangeError
+      const baseSpec = createDefaultMarkdownSchema().spec;
+      const noTableBlockImgSchema = new Schema({
+        nodes: baseSpec.nodes
+          .remove("table")
+          .remove("tableRow")
+          .remove("tableHeader")
+          .remove("tableCell")
+          .update("image", {
+            inline: false,
+            group: "block",
+            attrs: { src: { default: null }, alt: { default: null }, title: { default: null } },
+          }),
+        marks: baseSpec.marks,
+      });
+      const tableImgFallback = parseMarkdownToDoc(
+        "| A | B |\n| --- | --- |\n| x | ![img](https://example.com/a.png) |",
+        { schema: noTableBlockImgSchema },
+      );
+      expect(() => tableImgFallback.doc.check()).not.toThrow();
+
+      // 5) Medium-5：表格内图片 alt 含 `|` 双向往返无反斜杠累加
+      const pipeAltDoc: JSONContent = {
+        type: "doc",
+        content: [
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableHeader",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [
+                          {
+                            type: "image",
+                            attrs: { src: "https://example.com/a.png", alt: "a|b" },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const pipeMd1 = serializeDocToMarkdown(pipeAltDoc).markdown;
+      const pipeDoc2 = parseMarkdownToDoc(pipeMd1).doc;
+      const pipeMd2 = serializeDocToMarkdown(pipeDoc2).markdown;
+      expect(pipeMd2).toBe(pipeMd1);
+
+      // 6) Low-1 & Low-2：`-- -` 文本转义防变 `<hr>`、非整数 span 取整、`?v=1` 保留相对查询、code+bold 合并防粘连
+      const spacedHrDoc: JSONContent = {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "-- -" }] }],
+      };
+      const spacedHrRt = parseMarkdownToDoc(serializeDocToMarkdown(spacedHrDoc).markdown);
+      expect(spacedHrRt.doc.firstChild?.type.name).toBe("paragraph");
+      expect(spacedHrRt.doc.textContent).toBe("-- -");
+
+      const queryVideoDoc: JSONContent = {
+        type: "doc",
+        content: [{ type: "video", attrs: { src: "?v=1" } }],
+      };
+      expect(serializeDocToMarkdown(queryVideoDoc).markdown).toBe("[?v=1](?v=1)");
     });
   });
 });
