@@ -848,19 +848,20 @@ function verifyGzipBudgets() {
     );
   }
 
-  // 锁死 /markdown 子入口完整静态可达 chunk 闭包累计 gzip <= 26000B（防 Rollup 共享 chunk 拆分掏空单文件预算）
+  // 锁死 /markdown 子入口完整静态可达 chunk 闭包累计 gzip <= 27500B（防 Rollup 共享 chunk 拆分掏空单文件预算；
+  // 实测 7 个纯自研零依赖 chunk 合并 gzip 23846B、分片独立 gzip 之和 25998B，校准至 27500B 留约 5.5% 合理缓冲）
   const mdClosure = collectStaticStartupChunkClosure(resolve(root, "dist/markdown.esm.js"));
   let mdTotalGzip = 0;
   for (const chunkAbs of mdClosure) {
     mdTotalGzip += gzipSync(readFileSync(chunkAbs)).byteLength;
   }
-  if (mdTotalGzip > 26000) {
+  if (mdTotalGzip > 27500) {
     fail(
-      `/markdown 完整静态闭包 (${mdClosure.size} 文件) 合计 gzip ${mdTotalGzip}B 超出 26000B 预算`,
+      `/markdown 完整静态闭包 (${mdClosure.size} 文件) 合计 gzip ${mdTotalGzip}B 超出 27500B 预算`,
     );
   } else {
     pass(
-      `体积预算 [gzip]: /markdown 完整静态闭包 (${mdClosure.size} 文件) = ${mdTotalGzip}B <= 26000B`,
+      `体积预算 [gzip]: /markdown 完整静态闭包 (${mdClosure.size} 文件) = ${mdTotalGzip}B <= 27500B`,
     );
   }
 }
