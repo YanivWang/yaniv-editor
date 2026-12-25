@@ -1,6 +1,6 @@
 <template>
   <ToolbarDropdownButton
-    :label="currentFont"
+    :label="currentFontLabel"
     :title="t('editor.fontFamily')"
     :items="dropdownItems"
     placement="bottomLeft"
@@ -31,6 +31,11 @@ const editor = useYanivEditor(() => props.editor);
 const runCommand = createCommandRunner(editor);
 
 const currentFont = ref<string>(DEFAULT_VALUES.fontFamily);
+const currentFontLabel = computed(() => {
+  if (!currentFont.value) return t("editor.defaultFont");
+  const matched = FONT_FAMILIES.find((f) => f.value === currentFont.value);
+  return matched ? matched.label : currentFont.value;
+});
 
 watch(
   editor,
@@ -63,26 +68,35 @@ function applyFont(val: string) {
   currentFont.value = val;
 
   const { from, to, empty } = e.state.selection;
+  const runFontCmd = (chain: ReturnType<Editor["chain"]>) =>
+    val ? chain.setFontFamily(val) : chain.unsetFontFamily();
+
   if (empty) {
     const $from = e.state.selection.$from;
     const start = $from.start($from.depth);
     const end = $from.end($from.depth);
     executeBatchCommands(editor, [
       (chain) => chain.setTextSelection({ from: start, to: end }),
-      (chain) => chain.setFontFamily(val),
+      (chain) => runFontCmd(chain),
       (chain) => chain.setTextSelection({ from, to }),
     ]);
   } else {
-    runCommand((chain) => chain.setFontFamily(val))();
+    runCommand((chain) => runFontCmd(chain))();
   }
 }
 
-const dropdownItems = computed<MenuItemConfig[]>(() =>
-  FONT_FAMILIES.map((font) => ({
+const dropdownItems = computed<MenuItemConfig[]>(() => [
+  {
+    key: "",
+    label: t("editor.defaultFont"),
+    active: currentFont.value === "",
+    action: () => applyFont(""),
+  },
+  ...FONT_FAMILIES.map((font) => ({
     key: font.value,
     label: font.label,
     active: currentFont.value === font.value,
     action: () => applyFont(font.value),
   })),
-);
+]);
 </script>

@@ -1,6 +1,12 @@
 <template>
   <div class="yaniv-editor__workspace">
-    <div class="document-body">
+    <div
+      class="document-body"
+      :class="{
+        'has-outline-open': chrome.showOutlineRail && showOutlinePanel,
+        [`is-outline-${presetLayout.outlineAnchor}`]: chrome.showOutlineRail && showOutlinePanel,
+      }"
+    >
       <div v-if="chrome.showOutlineRail" class="document-body__outline-rail">
         <Transition name="outline-panel">
           <OutlinePanel
@@ -28,7 +34,11 @@
           :container="containerRef"
           :zoom-level="zoomLevel"
         />
-        <div class="document-pages" :style="{ transform: `scale(${zoomLevel / 100})` }">
+        <div
+          class="document-pages"
+          :class="{ 'is-zoomed-in': zoomLevel > 100 }"
+          :style="{ transform: `scale(${zoomLevel / 100})` }"
+        >
           <div class="continuous-pages">
             <EditorContent
               v-if="editor"

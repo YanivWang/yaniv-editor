@@ -625,13 +625,19 @@ function createBlockContainer(
 
 function createList(
   schema: Schema,
-  type: "bulletList" | "orderedList",
+  type: "bulletList" | "orderedList" | "taskList",
   runs: Fragment[],
 ): ProseMirrorNode {
-  return schema.nodes[type].create(
+  const listNode = schema.nodes[type];
+  const itemNode = type === "taskList" ? schema.nodes.taskItem : schema.nodes.listItem;
+  if (!listNode || !itemNode) {
+    return createParagraphs(schema, runs)[0];
+  }
+  const attrs = type === "taskList" ? { checked: false } : null;
+  return listNode.create(
     null,
     prepareRuns(schema, runs).map((run) =>
-      schema.nodes.listItem.create(null, schema.nodes.paragraph.create(null, run)),
+      itemNode.create(attrs, schema.nodes.paragraph.create(null, run)),
     ),
   );
 }
@@ -730,6 +736,11 @@ function createTransformItems(
       id: "orderedList",
       slashKey: "orderedList",
       run: () => withLiveRuns((schema, runs) => createList(schema, "orderedList", runs)),
+    },
+    {
+      id: "taskList",
+      slashKey: "taskList",
+      run: () => withLiveRuns((schema, runs) => createList(schema, "taskList", runs)),
     },
     {
       id: "codeBlock",
@@ -1380,6 +1391,19 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               "is-submenu-left",
               shouldFlipSubmenuLeft(rect, SUBMENU_ESTIMATED_WIDTH),
             );
+            // 默认向下展开（top: 0）；仅当视口下方剩余空间不足且上方空间更大时才向上翻展，防止在顶部块打开子菜单冲出视口顶边被裁切
+            const spaceBelow = window.innerHeight - rect.top - FLOATING_MENU_VIEWPORT_MARGIN;
+            const spaceAbove = rect.bottom - FLOATING_MENU_VIEWPORT_MARGIN;
+            const openUp = spaceBelow < 260 && spaceAbove > spaceBelow;
+            menu.classList.toggle("is-submenu-up", openUp);
+            const submenu = menu.querySelector<HTMLElement>(".drag-handle-menu__submenu");
+            if (submenu) {
+              const available = Math.max(
+                120,
+                Math.min(360, Math.floor(openUp ? spaceAbove : spaceBelow)),
+              );
+              submenu.style.maxHeight = `${available}px`;
+            }
           };
 
           const positionBlockMenu = (target: DragTarget, anchor?: HTMLElement) => {
@@ -1445,7 +1469,12 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             activeMenuKind = null;
             activeMenuOpenedViaKeyboard = false;
             handle.setAttribute("aria-expanded", "false");
-            menu.classList.remove("is-visible", "is-actions-menu", "is-submenu-left");
+            menu.classList.remove(
+              "is-visible",
+              "is-actions-menu",
+              "is-submenu-left",
+              "is-submenu-up",
+            );
             menu.onkeydown = null;
             menu.onmouseleave = null;
 

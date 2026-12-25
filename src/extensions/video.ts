@@ -6,6 +6,10 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { Plugin, NodeSelection, TextSelection } from "@tiptap/pm/state";
 
+import {
+  createBlockMediaKeyboardShortcuts,
+  insertBlockMediaAndSelect,
+} from "@/utils/blockMediaSelection";
 import { parseSize } from "@/utils/mediaSize";
 import { applyMediaSrc, createMediaSrcGuardPlugin } from "@/utils/mediaSrcPolicy";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
@@ -34,6 +38,7 @@ declare module "@tiptap/core" {
 
 export const Video = Node.create<VideoOptions>({
   name: "video",
+  priority: 120,
 
   addOptions() {
     return {
@@ -310,16 +315,24 @@ export const Video = Node.create<VideoOptions>({
     ];
   },
 
+  addKeyboardShortcuts() {
+    return createBlockMediaKeyboardShortcuts(this.name);
+  },
+
   addCommands() {
     return {
       setVideo:
         (options) =>
-        ({ commands }) => {
-          return commands.insertContent({
-            type: this.name,
-            attrs: options,
-          });
-        },
+        ({ tr, commands }) =>
+          insertBlockMediaAndSelect(
+            { tr, commands },
+            {
+              type: this.name,
+              attrs: options,
+            },
+            undefined,
+            this.name,
+          ),
     };
   },
 });

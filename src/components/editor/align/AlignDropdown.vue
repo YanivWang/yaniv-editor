@@ -50,18 +50,24 @@ const ALIGN_OPTIONS = [
 const runCommand = createCommandRunner(editor);
 const { isActiveAlign } = createStateCheckers(editor);
 
+const currentAlign = computed<AlignValue>(() => {
+  if (isActiveAlign("center")) return "center";
+  if (isActiveAlign("right")) return "right";
+  if (isActiveAlign("justify")) return "justify";
+  return "left";
+});
+
 // ===== 对齐工具菜单项 =====
 /**
  * 四个对齐项。`active` 不能省：按钮图标会跟着当前对齐变
- * （见 {@link currentAlignIcon}），但菜单**打开后**没有选中态，
- * 用户看不出当前是哪一种——本仓库其它下拉（代码块 / 上下标 / 标题）都设了它。
+ * （见 {@link currentAlignIcon}），未显式设对齐的默认段落归属 `left`，与图标保持一致。
  */
 const alignMenuItems = computed<MenuItemConfig[]>(() =>
   ALIGN_OPTIONS.map(({ value, labelKey, icon }) => ({
     key: `align-${value}`,
     label: t(labelKey),
     icon,
-    active: isActiveAlign(value),
+    active: currentAlign.value === value,
     action: () => setAlign(value),
   })),
 );
@@ -70,9 +76,9 @@ const alignMenuItems = computed<MenuItemConfig[]>(() =>
  * 获取当前激活的对齐图标
  */
 const currentAlignIcon = computed(() => {
-  if (isActiveAlign("center")) return AlignCenterOutlined;
-  if (isActiveAlign("right")) return AlignRightOutlined;
-  if (isActiveAlign("justify")) return MenuOutlined;
+  if (currentAlign.value === "center") return AlignCenterOutlined;
+  if (currentAlign.value === "right") return AlignRightOutlined;
+  if (currentAlign.value === "justify") return MenuOutlined;
   return AlignLeftOutlined;
 });
 

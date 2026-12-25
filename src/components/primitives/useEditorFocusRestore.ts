@@ -83,6 +83,16 @@ export function useEditorFocusRestore(options?: UseEditorFocusRestoreOptions) {
     cleanupTransactionTracking();
   }
 
+  function focusEditorView(editor: Editor): void {
+    if (typeof editor.view?.focus === "function") {
+      editor.view.focus();
+      return;
+    }
+    if (editor.view?.dom instanceof HTMLElement) {
+      editor.view.dom.focus({ preventScroll: true });
+    }
+  }
+
   /** 将之前捕获的选区安全恢复到当前文档（越界自动 clamp） */
   function restoreEditorSelection(focusDom = true): boolean {
     const editor = editorRef.value;
@@ -112,8 +122,8 @@ export function useEditorFocusRestore(options?: UseEditorFocusRestoreOptions) {
       }
     }
 
-    if (focusDom && editor.view?.dom instanceof HTMLElement) {
-      editor.view.dom.focus({ preventScroll: true });
+    if (focusDom) {
+      focusEditorView(editor);
     }
     return true;
   }
@@ -126,7 +136,7 @@ export function useEditorFocusRestore(options?: UseEditorFocusRestoreOptions) {
       editor.isEditable &&
       editor.view?.dom instanceof HTMLElement
     ) {
-      editor.view.dom.focus({ preventScroll: true });
+      focusEditorView(editor);
       return;
     }
     const rootEl = editorRootRef?.value;
@@ -177,7 +187,7 @@ export function useEditorFocusRestore(options?: UseEditorFocusRestoreOptions) {
         active === savedTriggerEl ||
         (active instanceof HTMLElement && !active.isConnected)
       ) {
-        editor.view.dom.focus({ preventScroll: true });
+        focusEditorView(editor);
       }
     };
 

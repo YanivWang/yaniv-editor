@@ -68,7 +68,7 @@ async function createSharedImageExtensions(ctx: BuildExtensionsCtx): Promise<Any
     import("@/extensions/pasteImage"),
   ]);
   return [
-    ResizableImage.configure({ inline: true, allowBase64: true, enableResize: true }),
+    ResizableImage.configure({ inline: false, allowBase64: true, enableResize: true }),
     PasteImage.configure({
       getUploadImage: () => ctx.upload?.image(),
       getMaxImageBytes: () => ctx.upload?.maxImageBytes?.(),
@@ -100,6 +100,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         { Superscript },
         { LineHeight },
         { ListShortcuts },
+        { TrailingBlock },
         { YanivPlaceholder },
       ] = await Promise.all([
         import("@/extensions/codeBlockLowlight"),
@@ -108,6 +109,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         import("@tiptap/extension-superscript"),
         import("@/extensions/lineHeight"),
         import("@/extensions/listShortcuts"),
+        import("@/extensions/trailingBlock"),
         import("@/extensions/yanivPlaceholder"),
       ]);
       return [
@@ -117,6 +119,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           underline: false,
           dropcursor: { width: 6, color: false },
           codeBlock: false,
+          trailingNode: false,
         }),
         codeBlockLowlightExtension,
         YanivPlaceholder.configure({
@@ -143,6 +146,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           onExceed: ctx.onMaxLengthExceed,
         }),
         ListShortcuts,
+        TrailingBlock.configure({ height: 36 }),
         AttributeStyleGuard,
       ];
     },
@@ -363,11 +367,10 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         import("@/extensions/embed"),
         import("@/extensions/markdownInput/NotionMarkdownInput"),
       ]);
+      const getLocaleText = (key: string) => resolveMessage(ctx.locale, key) ?? key;
       return [
-        ToggleBlock.configure({
-          getLocaleText: (key: string) => resolveMessage(ctx.locale, key) ?? key,
-        }),
-        Callout,
+        ToggleBlock.configure({ getLocaleText }),
+        Callout.configure({ getLocaleText }),
         Column,
         ColumnLayout,
         Embed,
@@ -435,7 +438,10 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     inlineToolbarSlugs: ["undoRedo", "heading", "clearFormat"],
     extensions: async (ctx) => {
       const g = ctx.gates;
-      const { YanivPlaceholder } = await import("@/extensions/yanivPlaceholder");
+      const [{ YanivPlaceholder }, { TrailingBlock }] = await Promise.all([
+        import("@/extensions/yanivPlaceholder"),
+        import("@/extensions/trailingBlock"),
+      ]);
       return [
         StarterKit.configure({
           heading: g.heading ? { levels: [1, 2, 3, 4, 5, 6] } : false,
@@ -450,6 +456,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           link: false,
           underline: false,
           codeBlock: false,
+          trailingNode: false,
           dropcursor: { width: 4, color: false },
         }),
         YanivPlaceholder.configure({
@@ -460,6 +467,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
           getMaxLength: () => ctx.maxLength?.(),
           onExceed: ctx.onMaxLengthExceed,
         }),
+        TrailingBlock.configure({ height: 16 }),
         AttributeStyleGuard,
       ];
     },

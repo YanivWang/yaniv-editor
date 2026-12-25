@@ -1,14 +1,21 @@
 /* Yaniv Editor 缩放工具栏样式 */
 
-/* 缩放控制条 */
+/* 缩放控制条：宽屏居中，窄屏自动安全左对齐并可横向滚动（防左右按钮/字数被裁切） */
 .zoom-controls {
+  box-sizing: border-box;
   display: flex;
   gap: 8px;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   padding: 8px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: var(--ye-footer-bg);
   border-bottom: var(--ye-border-width) solid var(--ye-footer-divider);
+}
+
+.zoom-controls::-webkit-scrollbar {
+  display: none;
 }
 
 /* 缩放显示数字 */

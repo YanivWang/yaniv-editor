@@ -577,9 +577,11 @@ watch(
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!isVisible.value) return;
+  if (event.isComposing || event.keyCode === 229) return;
 
   if (event.key === "Escape") {
     event.preventDefault();
+    event.stopPropagation();
     hide();
     return;
   }
@@ -590,16 +592,19 @@ function handleKeyDown(event: KeyboardEvent) {
   switch (event.key) {
     case "ArrowDown":
       event.preventDefault();
+      event.stopPropagation();
       selectedIndex.value = (selectedIndex.value + 1) % totalItems;
       scrollToSelected();
       break;
     case "ArrowUp":
       event.preventDefault();
+      event.stopPropagation();
       selectedIndex.value = (selectedIndex.value - 1 + totalItems) % totalItems;
       scrollToSelected();
       break;
     case "Enter":
       event.preventDefault();
+      event.stopPropagation();
       if (flatItems.value[selectedIndex.value]) {
         selectItem(flatItems.value[selectedIndex.value]);
       }

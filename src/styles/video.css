@@ -16,24 +16,20 @@
   transition: outline 0.2s ease;
 }
 
-.yaniv-editor .ProseMirror .video-wrapper:hover video,
-.yaniv-editor .ProseMirror .video-wrapper.ProseMirror-selectednode video,
+.yaniv-editor .ProseMirror :is(.video-wrapper:hover, .video-wrapper.ProseMirror-selectednode) video,
 .yaniv-editor .ProseMirror .video-wrapper video[data-selected] {
   outline: var(--ye-media-outline-width) solid var(--ye-primary);
   outline-offset: var(--ye-media-outline-offset);
 }
 
 .yaniv-editor .ProseMirror .video-wrapper[data-align="left"] {
-  margin-right: auto;
-  margin-left: 0;
+  margin-inline: 0 auto;
 }
 
 .yaniv-editor .ProseMirror .video-wrapper[data-align="center"] {
-  margin-right: auto;
-  margin-left: auto;
+  margin-inline: auto;
 }
 
 .yaniv-editor .ProseMirror .video-wrapper[data-align="right"] {
-  margin-right: 0;
-  margin-left: auto;
+  margin-inline: auto 0;
 }

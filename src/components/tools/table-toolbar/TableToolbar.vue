@@ -16,8 +16,11 @@
         <YeTooltip :title="item.title" placement="bottom">
           <span class="table-menu-btn-trigger">
             <button
+              type="button"
               class="table-menu-btn"
               :class="{ 'table-menu-btn--danger': item.danger }"
+              :title="item.title"
+              :aria-label="item.title"
               :disabled="item.command ? !canExecute(item.command) : false"
               @mousedown.prevent
               @click="item.action"
@@ -41,6 +44,7 @@ import { shouldShowTableBubbleMenu } from "@/composables/bubbleMenuShouldShow";
 import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import { createSvgIcon } from "@/shared/icons/createSvgIcon";
 import { DeleteColumnOutlined } from "@/shared/icons/DeleteColumnOutlined";
 import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
 import { DeleteRowOutlined } from "@/shared/icons/DeleteRowOutlined";
@@ -50,11 +54,26 @@ import { InsertRowLeftOutlined } from "@/shared/icons/InsertRowLeftOutlined";
 import { InsertRowRightOutlined } from "@/shared/icons/InsertRowRightOutlined";
 import { MergeCellsOutlined } from "@/shared/icons/MergeCellsOutlined";
 import { SplitCellsOutlined } from "@/shared/icons/SplitCellsOutlined";
-import { TableOutlined } from "@/shared/icons/TableOutlined";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { createStateCheckers } from "@/utils/editorState";
 
 import type { Component } from "vue";
+
+const HeaderRowIcon = /*#__PURE__*/ createSvgIcon("HeaderRowIcon", [
+  ["rect", { x: 3, y: 4, width: 18, height: 16, rx: 2 }],
+  ["rect", { x: 3, y: 4, width: 18, height: 5, fill: "currentColor", "fill-opacity": "0.28" }],
+  ["line", { x1: 3, y1: 9, x2: 21, y2: 9 }],
+  ["line", { x1: 9, y1: 9, x2: 9, y2: 20 }],
+  ["line", { x1: 15, y1: 9, x2: 15, y2: 20 }],
+]);
+
+const HeaderColumnIcon = /*#__PURE__*/ createSvgIcon("HeaderColumnIcon", [
+  ["rect", { x: 3, y: 4, width: 18, height: 16, rx: 2 }],
+  ["rect", { x: 3, y: 4, width: 6, height: 16, fill: "currentColor", "fill-opacity": "0.28" }],
+  ["line", { x1: 9, y1: 4, x2: 9, y2: 20 }],
+  ["line", { x1: 9, y1: 10, x2: 21, y2: 10 }],
+  ["line", { x1: 9, y1: 15, x2: 21, y2: 15 }],
+]);
 
 const t = useEditorT();
 
@@ -173,14 +192,14 @@ const menuTools = computed<TableToolItem[]>(() => [
   ),
   tool(
     "toggleHeaderRow",
-    TableOutlined,
+    HeaderRowIcon,
     t("table.toggleHeaderRow"),
     "toggleHeaderRow",
     runCommand((chain) => chain.toggleHeaderRow()),
   ),
   tool(
     "toggleHeaderColumn",
-    TableOutlined,
+    HeaderColumnIcon,
     t("table.toggleHeaderColumn"),
     "toggleHeaderColumn",
     runCommand((chain) => chain.toggleHeaderColumn()),

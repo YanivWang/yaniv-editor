@@ -4,7 +4,6 @@ import {
   assertNoRuntimeErrors,
   attachPageDiagnostics,
   expectEditorReady,
-  insertImageAtEnd,
   readEditorHtml,
   setDemoSelect,
 } from "./helpers";
@@ -273,7 +272,11 @@ test.describe("v0.5.0 阶段 1B：50%–200% 缩放几何、分页观测与手�
     await page.goto("/#/full-editor");
     await expectEditorReady(page);
 
-    await insertImageAtEnd(page, SAMPLE_PNG);
+    // 150% 缩放下 transform: scale 不扩展布局 scrollHeight，将图片置于文档中上部确保缩放后仍完全位于可视区
+    await setEditorHtmlInPage(
+      page,
+      `<p>缩放图片基线</p><img src="${SAMPLE_PNG}"><p>缩放图片尾段</p>`,
+    );
     const image = page.locator('.ProseMirror img[src^="data:image/png"]').last();
     await expect(image).toBeVisible();
 

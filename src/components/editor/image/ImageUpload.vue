@@ -15,9 +15,11 @@
     :title="t('editor.insertImage')"
     :close-label="t('editor.close')"
     wrap-class-name="yaniv-editor-modal"
+    @open-auto-focus="onImageModalOpenAutoFocus"
     @ok="applyImage"
   >
     <YeInput
+      ref="imageUrlInputRef"
       v-model="imageUrl"
       :placeholder="t('editor.imagePlaceholder')"
       :aria-label="t('editor.insertImage')"
@@ -27,6 +29,7 @@
 
   <!-- 本地上传图片（拖拽上传，支持批量） -->
   <YeDialog
+    ref="localUploadDialogRef"
     v-model:open="localUploadOpen"
     :title="t('editor.localUploadImage')"
     :close-label="t('editor.close')"
@@ -56,7 +59,7 @@
 import { computed, ref } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
-import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import type { YeInputExpose, YeOverlayExpose } from "@/components/primitives/exposeTypes";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
 import YeUploadDropzone from "@/components/primitives/YeUploadDropzone.vue";
@@ -70,6 +73,7 @@ import { InboxOutlined } from "@/shared/icons/InboxOutlined";
 import { LinkOutlined } from "@/shared/icons/LinkOutlined";
 import { PictureOutlined } from "@/shared/icons/PictureOutlined";
 import { UploadOutlined } from "@/shared/icons/UploadOutlined";
+import { insertBlockMediaAndSelect } from "@/utils/blockMediaSelection";
 import { createCommandRunner } from "@/utils/editorCommands";
 import { executeImageBatchUploadWorkflow } from "@/utils/imageUploadWorkflow";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
@@ -100,11 +104,19 @@ const runCommand = createCommandRunner(editor);
 
 // ===== 状态 =====
 const imageDialogRef = ref<YeOverlayExpose | null>(null);
+const localUploadDialogRef = ref<YeOverlayExpose | null>(null);
+const imageUrlInputRef = ref<YeInputExpose | null>(null);
 const imageModalOpen = ref(false);
 const imageUrl = ref("");
 const localUploadOpen = ref(false);
-/** 批量拖入时只有整批结束才关弹窗（见 useBatchUploadGate） */
-const localUploadGate = useBatchUploadGate(localUploadOpen);
+/** 批量拖入时只有整批结束才关弹窗（见 useBatchUploadGate）；关闭时保活编辑器焦点且保留新选中的图片选区 */
+const localUploadGate = useBatchUploadGate(localUploadOpen, () => {
+  if (localUploadDialogRef.value) {
+    localUploadDialogRef.value.runCommandAndClose(() => {}, { restoreSelection: false });
+  } else {
+    localUploadOpen.value = false;
+  }
+});
 
 // ===== 媒体上传菜单项 =====
 const imageMenuItems = computed<MenuItemConfig[]>(() => [
@@ -122,6 +134,12 @@ const imageMenuItems = computed<MenuItemConfig[]>(() => [
   },
 ]);
 
+function onImageModalOpenAutoFocus(event: Event) {
+  if (!imageUrlInputRef.value) return;
+  event.preventDefault();
+  imageUrlInputRef.value.focus();
+}
+
 /**
  * 插入图片（网络上传）
  */
@@ -134,7 +152,16 @@ function applyImage() {
 
   if (safeUrl) {
     const insert = () =>
-      runCommand((chain) => chain.insertContent({ type: "image", attrs: { src: safeUrl } }))();
+      runCommand((chain) =>
+        chain.command(({ tr, commands }) =>
+          insertBlockMediaAndSelect(
+            { tr, commands },
+            { type: "image", attrs: { src: safeUrl } },
+            undefined,
+            "image",
+          ),
+        ),
+      )();
     if (imageDialogRef.value) {
       imageDialogRef.value.runCommandAndClose(insert);
     } else {

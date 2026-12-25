@@ -5,6 +5,7 @@ import type { MediaUploadHandler } from "@/core/editorTypes";
 import { showOverlayNotice } from "@/core/overlayFeedback";
 import { resolveEmbedProvider } from "@/extensions/embed";
 import { resolveMentionItems, type MentionItem } from "@/extensions/mention";
+import { insertBlockMediaAndSelect } from "@/utils/blockMediaSelection";
 import { executeImageUploadWorkflow } from "@/utils/imageUploadWorkflow";
 import { resolveMediaUrl, type MediaKind } from "@/utils/mediaUpload";
 
@@ -208,7 +209,7 @@ export async function pickAndInsertBlockImage(options: {
     ? options.resolveInsertPos()
     : (options.insertPos ?? null);
   if (resolvedPos === null) return;
-  await executeImageUploadWorkflow({
+  const result = await executeImageUploadWorkflow({
     editor: options.editor,
     file,
     upload: options.upload,
@@ -218,6 +219,9 @@ export async function pickAndInsertBlockImage(options: {
     overlayPortal: options.overlayPortal,
     registerSessionBlobUrl: options.registerSessionBlobUrl,
   });
+  if (result.ok && !options.editor.isDestroyed && options.editor.isEditable) {
+    options.editor.commands.focus();
+  }
 }
 
 /** 打开系统文件选择器，上传或按策略读取为可插入 URL */
@@ -257,21 +261,39 @@ export function insertBlockMediaAt(
   src: string,
 ): void {
   if (!editor.state.schema.nodes[blockId]) return;
-  editor.chain().insertContentAt(insertPos, { type: blockId, attrs: { src } }).focus().run();
+  editor
+    .chain()
+    .command(({ tr, commands }) =>
+      insertBlockMediaAndSelect(
+        { tr, commands },
+        { type: blockId, attrs: { src } },
+        insertPos,
+        blockId,
+      ),
+    )
+    .focus()
+    .run();
 }
 
 export function insertBlockEmbedAt(editor: Editor, insertPos: number, url: string): void {
   if (!editor.state.schema.nodes.embed) return;
   editor
     .chain()
-    .insertContentAt(insertPos, {
-      type: "embed",
-      attrs: {
-        url,
-        title: url,
-        provider: resolveEmbedProvider(url),
-      },
-    })
+    .command(({ tr, commands }) =>
+      insertBlockMediaAndSelect(
+        { tr, commands },
+        {
+          type: "embed",
+          attrs: {
+            url,
+            title: url,
+            provider: resolveEmbedProvider(url),
+          },
+        },
+        insertPos,
+        "embed",
+      ),
+    )
     .focus()
     .run();
 }

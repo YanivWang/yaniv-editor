@@ -9,10 +9,10 @@
     :should-show="shouldShow"
     class="video-bubble-menu"
   >
-    <div class="video-menu-content">
-      <div class="video-menu-group">
+    <div class="video-menu-content ye-media-menu-content">
+      <div class="video-menu-group ye-media-menu-group">
         <button
-          class="video-menu-btn"
+          class="video-menu-btn ye-media-menu-btn"
           :title="t('editor.mediaPreview')"
           @mousedown.prevent
           @click="previewVideo"
@@ -21,9 +21,9 @@
         </button>
       </div>
 
-      <div class="video-menu-group">
+      <div class="video-menu-group ye-media-menu-group">
         <button
-          class="video-menu-btn video-menu-btn--danger"
+          class="video-menu-btn video-menu-btn--danger ye-media-menu-btn ye-media-menu-btn--danger"
           :title="t('editor.videoDelete')"
           @mousedown.prevent
           @click="deleteVideo"
@@ -75,6 +75,7 @@ import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
 import { EyeOutlined } from "@/shared/icons/EyeOutlined";
+import { deleteBlockMediaAndMoveSelection } from "@/utils/blockMediaSelection";
 
 const props = withDefaults(
   defineProps<{
@@ -168,6 +169,13 @@ function deleteVideo() {
   if (!node || pos === null) return;
 
   closePreview();
+  if (node.isBlock) {
+    e.chain()
+      .focus()
+      .command(({ tr }) => deleteBlockMediaAndMoveSelection(tr, pos, "backward"))
+      .run();
+    return;
+  }
   e.chain().focus().setNodeSelection(pos).deleteSelection().run();
 }
 
@@ -182,75 +190,3 @@ onBeforeUnmount(() => {
   closePreview();
 });
 </script>
-
-<style scoped>
-.video-menu-content {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 8px;
-  background: #fff;
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-
-  [data-color-mode="dark"] & {
-    background: #1f1f1f;
-  }
-}
-
-.video-menu-group {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 0 4px;
-  border-right: var(--ye-border-width) solid var(--ye-border);
-}
-
-.video-menu-group:last-child {
-  border-right: none;
-}
-
-.video-menu-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: #333;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  transition: all 0.2s;
-
-  [data-color-mode="dark"] & {
-    color: #f0f0f0;
-  }
-}
-
-.video-menu-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-
-  [data-color-mode="dark"] & {
-    background: #303030;
-  }
-}
-
-.video-menu-btn--danger {
-  color: #ff4d4f;
-
-  [data-color-mode="dark"] & {
-    color: #ff7875;
-  }
-}
-
-.video-menu-btn--danger:hover {
-  background: #fff1f0;
-
-  [data-color-mode="dark"] & {
-    background: #3a1a1a;
-  }
-}
-</style>

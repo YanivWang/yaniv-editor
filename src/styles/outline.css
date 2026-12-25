@@ -14,6 +14,17 @@
   min-width: 0;
 }
 
+/* 宽屏下大纲展开时自动让出侧边留白，避免遮挡右侧正文与表格；窄屏保持抽屉悬浮 */
+@media (width >= 768px) {
+  .document-body.has-outline-open.is-outline-top-right > .document-container {
+    padding-right: var(--ye-outline-width, 200px);
+  }
+
+  .document-body.has-outline-open.is-outline-top-left > .document-container {
+    padding-left: var(--ye-outline-width, 200px);
+  }
+}
+
 /* 大纲固定层：覆盖工作区，零宽不占文档流；仅 document-container 滚动 */
 .document-body__outline-rail {
   position: absolute;
@@ -223,32 +234,30 @@
   font-weight: 500;
 }
 
+.outline-panel__item--h3,
+.outline-panel__item--h4,
+.outline-panel__item--h5,
+.outline-panel__item--h6 {
+  font-weight: 400;
+}
+
 .outline-panel__item--h3 {
   font-size: var(--ye-outline-h3-size, 12px);
-  font-weight: 400;
 }
 
 .outline-panel__item--h4 {
   font-size: var(--ye-outline-h4-size, 12px);
-  font-weight: 400;
 }
 
 .outline-panel__item--h5 {
   font-size: var(--ye-outline-h5-size, 12px);
-  font-weight: 400;
 }
 
 .outline-panel__item--h6 {
   font-size: var(--ye-outline-h6-size, 12px);
-  font-weight: 400;
 }
 
-.outline-panel__item--h1.is-active,
-.outline-panel__item--h2.is-active,
-.outline-panel__item--h3.is-active,
-.outline-panel__item--h4.is-active,
-.outline-panel__item--h5.is-active,
-.outline-panel__item--h6.is-active {
+.outline-panel__item.is-active {
   font-weight: 500;
 }
 

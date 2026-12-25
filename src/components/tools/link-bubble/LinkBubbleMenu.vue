@@ -26,8 +26,10 @@
 
         <!-- 编辑链接按钮 -->
         <button
+          type="button"
           class="link-action-btn"
           :title="t('editor.editLink')"
+          :aria-label="t('editor.editLink')"
           @mousedown.prevent
           @click="editLink"
         >
@@ -39,8 +41,10 @@
 
         <!-- 打开链接按钮 -->
         <button
+          type="button"
           class="link-action-btn"
           :title="t('editor.openLink')"
+          :aria-label="t('editor.openLink')"
           @mousedown.prevent
           @click="openLink"
         >
@@ -52,8 +56,10 @@
 
         <!-- 删除链接按钮 -->
         <button
+          type="button"
           class="link-action-btn link-action-btn--danger"
           :title="t('editor.removeLink')"
+          :aria-label="t('editor.removeLink')"
           @mousedown.prevent
           @click="removeLink"
         >
@@ -70,9 +76,11 @@
       :close-label="t('editor.close')"
       :width="400"
       wrap-class-name="yaniv-editor-modal"
+      @open-auto-focus="onLinkModalOpenAutoFocus"
       @ok="applyLink"
     >
       <YeInput
+        ref="linkInputRef"
         v-model="linkUrl"
         :placeholder="t('editor.linkPlaceholder')"
         :aria-label="t('editor.editLink')"
@@ -93,7 +101,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { applyLinkToEditor } from "@/components/editor/link/linkActions";
-import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
+import type { YeInputExpose, YeOverlayExpose } from "@/components/primitives/exposeTypes";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
 import { shouldShowLinkBubbleMenu } from "@/composables/bubbleMenuShouldShow";
@@ -133,6 +141,13 @@ const currentLinkUrl = ref("");
 const linkModalOpen = ref(false);
 const linkUrl = ref("");
 const linkDialogRef = ref<YeOverlayExpose | null>(null);
+const linkInputRef = ref<YeInputExpose | null>(null);
+
+function onLinkModalOpenAutoFocus(event: Event) {
+  if (!linkInputRef.value) return;
+  event.preventDefault();
+  linkInputRef.value.focus();
+}
 
 /**
  * 更新当前链接URL
@@ -209,15 +224,15 @@ function applyLink() {
   const finalUrl = linkUrl.value.trim();
 
   if (!finalUrl) {
-    // 清空输入 = 移除链接
+    // 清空输入 = 移除整条链接（兼容折叠光标与部分选区）
     if (linkDialogRef.value) {
       linkDialogRef.value.runCommandAndClose(() => {
-        runCommand((chain: any) => chain.unsetLink())();
+        runCommand((chain: any) => chain.extendMarkRange("link").unsetLink())();
         currentLinkUrl.value = "";
         linkUrl.value = "";
       });
     } else {
-      runCommand((chain: any) => chain.unsetLink())();
+      runCommand((chain: any) => chain.extendMarkRange("link").unsetLink())();
       currentLinkUrl.value = "";
       closeLinkModal();
     }
@@ -271,18 +286,15 @@ function openLink() {
  * 删除链接
  */
 function removeLink() {
-  runCommand((chain: any) => chain.unsetLink())();
+  runCommand((chain: any) => chain.extendMarkRange("link").unsetLink())();
 }
 </script>
 
-<style scoped>
+<style>
 .link-bubble-menu-content {
   display: flex;
   gap: 0;
   align-items: center;
-}
-
-.link-bubble-menu-content:not(.appearance-notion) {
   padding: 8px 12px;
   color: var(--ye-text);
   background: var(--ye-bubble-bg);

@@ -109,6 +109,8 @@ function onClear() {
 function onKeyDown(event: KeyboardEvent) {
   emit("keydown", event);
   if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    event.stopPropagation();
     emit("pressEnter", event);
   }
 }

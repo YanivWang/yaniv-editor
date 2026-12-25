@@ -211,4 +211,86 @@ describe("useResolvedPortalTarget & 无头浮层原语双模 Portal 契约", () 
     expect(openUpdates).toEqual([false]);
     wrapper.unmount();
   });
+
+  it("YeDialog 打开时默认将初始焦点落到对话容器自身，而非右上角关闭按钮", async () => {
+    const host = document.createElement("div");
+    const portal = document.createElement("div");
+    portal.className = "yaniv-editor__overlay-portal";
+    host.appendChild(portal);
+    document.body.appendChild(host);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.textContent = "触发器";
+    host.appendChild(trigger);
+    trigger.focus();
+
+    const wrapper = mount(YeDialog, {
+      attachTo: host,
+      props: {
+        open: true,
+        title: "本地上传图片",
+        closeLabel: "关闭",
+        showFooter: false,
+        portalTarget: portal,
+      },
+      slots: {
+        default: () => h("button", { type: "button", class: "upload-trigger" }, "点击上传"),
+      },
+    });
+
+    await nextTick();
+    await flushPromises();
+
+    const dialogContent = portal.querySelector<HTMLElement>(".ye-dialog-content");
+    const closeBtn = portal.querySelector<HTMLButtonElement>(".ye-dialog-close");
+    const uploadBtn = portal.querySelector<HTMLButtonElement>(".upload-trigger");
+
+    expect(dialogContent).not.toBeNull();
+    expect(closeBtn).not.toBeNull();
+    expect(uploadBtn).not.toBeNull();
+    expect(document.activeElement).toBe(dialogContent);
+    expect(document.activeElement).not.toBe(closeBtn);
+    expect(document.activeElement).not.toBe(uploadBtn);
+
+    wrapper.unmount();
+  });
+
+  it("YeDialog 允许调用方通过 openAutoFocus 接管首焦到指定输入框", async () => {
+    const host = document.createElement("div");
+    const portal = document.createElement("div");
+    portal.className = "yaniv-editor__overlay-portal";
+    host.appendChild(portal);
+    document.body.appendChild(host);
+
+    const wrapper = mount(YeDialog, {
+      attachTo: host,
+      props: {
+        open: true,
+        title: "插入图片",
+        closeLabel: "关闭",
+        portalTarget: portal,
+        onOpenAutoFocus: (event: Event) => {
+          const input = portal.querySelector<HTMLInputElement>("input.target-url");
+          if (!input) return;
+          event.preventDefault();
+          input.focus();
+        },
+      },
+      slots: {
+        default: () => h("input", { type: "text", class: "target-url" }),
+      },
+    });
+
+    await nextTick();
+    await flushPromises();
+
+    const input = portal.querySelector<HTMLInputElement>("input.target-url");
+    const closeBtn = portal.querySelector<HTMLButtonElement>(".ye-dialog-close");
+    expect(input).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(document.activeElement).not.toBe(closeBtn);
+
+    wrapper.unmount();
+  });
 });

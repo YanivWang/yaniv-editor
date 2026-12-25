@@ -6,8 +6,7 @@
  * 确保 `style.css` / `inline.css` / `content.css` 同页以任意顺序加载均零互相覆盖。
  */
 
-.yaniv-inline-editor .ProseMirror,
-.ProseMirror.inline-prose {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) {
   font-family: var(--ye-font-family);
   font-size: var(--ye-font-size);
   line-height: var(--ye-line-height);
@@ -17,89 +16,60 @@
   box-shadow: none;
 }
 
-.yaniv-inline-editor .ProseMirror:focus,
-.yaniv-inline-editor .ProseMirror:focus-visible,
-.ProseMirror.inline-prose:focus,
-.ProseMirror.inline-prose:focus-visible {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose):is(:focus, :focus-visible) {
   outline: none;
   border: none;
   box-shadow: none;
 }
 
-/* Headings */
-.yaniv-inline-editor .ProseMirror h1,
-.ProseMirror.inline-prose h1 {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) :is(h1, h2, h3, h4, h5, h6) {
   margin: 0 0 0.5em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) h1 {
   font-size: 1.75em;
   font-weight: 700;
   line-height: 1.3;
 }
 
-.yaniv-inline-editor .ProseMirror h2,
-.ProseMirror.inline-prose h2 {
-  margin: 0 0 0.5em;
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) h2 {
   font-size: 1.5em;
-  font-weight: 600;
   line-height: 1.35;
 }
 
-.yaniv-inline-editor .ProseMirror h3,
-.ProseMirror.inline-prose h3 {
-  margin: 0 0 0.5em;
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) h3 {
   font-size: 1.25em;
-  font-weight: 600;
-  line-height: 1.4;
 }
 
-.yaniv-inline-editor .ProseMirror h4,
-.yaniv-inline-editor .ProseMirror h5,
-.yaniv-inline-editor .ProseMirror h6,
-.ProseMirror.inline-prose h4,
-.ProseMirror.inline-prose h5,
-.ProseMirror.inline-prose h6 {
-  margin: 0 0 0.5em;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-/* Paragraphs */
-.yaniv-inline-editor .ProseMirror p,
-.ProseMirror.inline-prose p {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) p {
   margin: 0.5em 0;
 }
 
-.yaniv-inline-editor .ProseMirror p:first-child,
-.ProseMirror.inline-prose p:first-child {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) p:first-child {
   margin-top: 0;
 }
 
-.yaniv-inline-editor .ProseMirror p:last-child,
-.ProseMirror.inline-prose p:last-child {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) p:last-child {
   margin-bottom: 0;
 }
 
-/* Lists */
-.yaniv-inline-editor .ProseMirror ul,
-.yaniv-inline-editor .ProseMirror ol,
-.ProseMirror.inline-prose ul,
-.ProseMirror.inline-prose ol {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) :is(ul, ol) {
   padding-left: 1.4em;
   margin: 0.5em 0;
 }
 
-.yaniv-inline-editor .ProseMirror ul li,
-.yaniv-inline-editor .ProseMirror ol li,
-.ProseMirror.inline-prose ul li,
-.ProseMirror.inline-prose ol li {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) :is(ul, ol) li {
   margin: 0.25em 0;
 }
 
-.yaniv-inline-editor .ProseMirror ul:not([data-type="taskList"]) > li,
-.ProseMirror.inline-prose ul:not([data-type="taskList"]) > li {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose)
+  ul:not([data-type="taskList"])
+  > li {
   list-style-type: disc;
 }
 
-.yaniv-inline-editor .ProseMirror ol > li,
-.ProseMirror.inline-prose ol > li {
+:is(.yaniv-inline-editor .ProseMirror, .ProseMirror.inline-prose) ol > li {
   list-style-type: decimal;
 }

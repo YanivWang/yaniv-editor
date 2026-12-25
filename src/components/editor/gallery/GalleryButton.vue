@@ -76,6 +76,7 @@ import { useEditorT } from "@/core/infra/useEditorLocale";
 import { AppstoreOutlined } from "@/shared/icons/AppstoreOutlined";
 import { CheckCircleFilled } from "@/shared/icons/CheckCircleFilled";
 import { FileImageOutlined } from "@/shared/icons/FileImageOutlined";
+import { insertBlockMediaAndSelect } from "@/utils/blockMediaSelection";
 import { createCommandRunner } from "@/utils/editorCommands";
 
 import type { Editor } from "@tiptap/vue-3";
@@ -181,19 +182,27 @@ function insertSelected() {
   if (dialogRef.value) {
     dialogRef.value.runCommandAndClose(() => {
       if (contents.length > 0) {
-        runCommand((chain) => chain.insertContent(contents))();
+        runCommand((chain) =>
+          chain.command(({ tr, commands }) =>
+            insertBlockMediaAndSelect({ tr, commands }, contents, undefined, "image"),
+          ),
+        )();
       }
     });
   } else {
     if (contents.length > 0) {
-      runCommand((chain) => chain.insertContent(contents))();
+      runCommand((chain) =>
+        chain.command(({ tr, commands }) =>
+          insertBlockMediaAndSelect({ tr, commands }, contents, undefined, "image"),
+        ),
+      )();
     }
     galleryOpen.value = false;
   }
 }
 </script>
 
-<style scoped>
+<style>
 /* ===== 空状态 ===== */
 .gallery-empty {
   display: flex;
@@ -201,32 +210,24 @@ function insertSelected() {
   align-items: center;
   justify-content: center;
   padding: 48px 24px;
-  color: #8c8c8c;
+  color: var(--ye-text-muted);
 }
 
 .gallery-empty__icon {
   margin-bottom: 16px;
   font-size: 48px;
-  color: #d9d9d9;
-}
-
-[data-color-mode="dark"] .gallery-empty__icon {
-  color: #434343;
+  color: var(--ye-border-hover);
 }
 
 .gallery-empty__text {
   margin-bottom: 8px;
   font-size: 16px;
-  color: #595959;
-}
-
-[data-color-mode="dark"] .gallery-empty__text {
-  color: #a0a0a0;
+  color: var(--ye-text-secondary);
 }
 
 .gallery-empty__hint {
   font-size: 13px;
-  color: #8c8c8c;
+  color: var(--ye-text-muted);
 }
 
 /* ===== 图片网格 ===== */
@@ -256,20 +257,13 @@ function insertSelected() {
   color: inherit;
   appearance: none;
   cursor: pointer;
-  background: #f5f5f5;
+  background: var(--ye-bg-secondary);
   border: 2px solid transparent;
   border-radius: 8px;
   transition: all 0.2s;
 }
 
-[data-color-mode="dark"] .gallery-item {
-  background: #2a2a2a;
-}
-
-.gallery-item:hover {
-  border-color: #bae0ff;
-}
-
+.gallery-item:hover,
 .gallery-item.is-selected {
   border-color: var(--ye-primary);
 }
@@ -287,13 +281,8 @@ function insertSelected() {
   font-size: 20px;
   line-height: 1;
   color: var(--ye-primary);
-  background: #fff;
+  background: var(--ye-bg);
   border-radius: 50%;
-}
-
-[data-color-mode="dark"] .gallery-item__check {
-  color: #4fc3f7;
-  background: #1a1a1a;
 }
 
 /* ===== 底部操作栏 ===== */
@@ -308,6 +297,6 @@ function insertSelected() {
 
 .gallery-footer__count {
   font-size: 13px;
-  color: #8c8c8c;
+  color: var(--ye-text-muted);
 }
 </style>

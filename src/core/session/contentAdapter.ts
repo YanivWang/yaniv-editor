@@ -145,11 +145,54 @@ function adaptNode(
 
   if (type !== "text") {
     const nodeType = schema.nodes[type];
-    const children =
-      nodeType && !nodeType.inlineContent
-        ? coalesceInlines(adaptedChildren, schema)
-        : adaptedChildren;
-    if (children.length) adapted.content = children;
+    if (nodeType?.inlineContent) {
+      const hasBlockChild = adaptedChildren.some((child) => !isInlineish(child, schema));
+      if (hasBlockChild) {
+        if (type === "paragraph") {
+          const parentAlign =
+            adapted.attrs?.textAlign === "left" ||
+            adapted.attrs?.textAlign === "center" ||
+            adapted.attrs?.textAlign === "right"
+              ? adapted.attrs.textAlign
+              : null;
+          const split: JSONContent[] = [];
+          let inlineBuf: JSONContent[] = [];
+          const flushParagraph = () => {
+            if (!inlineBuf.length) return;
+            const p: JSONContent = { type: "paragraph", content: inlineBuf };
+            if (adapted.attrs !== undefined) p.attrs = { ...adapted.attrs };
+            split.push(p);
+            inlineBuf = [];
+          };
+          for (const child of adaptedChildren) {
+            if (isInlineish(child, schema)) {
+              inlineBuf.push(child);
+            } else {
+              flushParagraph();
+              if (child.type === "image" && parentAlign && !child.attrs?.align) {
+                split.push({
+                  ...child,
+                  attrs: { ...(child.attrs ?? {}), align: parentAlign },
+                });
+              } else {
+                split.push(child);
+              }
+            }
+          }
+          flushParagraph();
+          return split;
+        }
+
+        const inlineChildren = adaptedChildren.filter((child) => isInlineish(child, schema));
+        const hoistedBlocks = adaptedChildren.filter((child) => !isInlineish(child, schema));
+        if (inlineChildren.length) adapted.content = inlineChildren;
+        return [adapted, ...hoistedBlocks];
+      }
+      if (adaptedChildren.length) adapted.content = adaptedChildren;
+    } else {
+      const children = coalesceInlines(adaptedChildren, schema);
+      if (children.length) adapted.content = children;
+    }
   }
 
   return [adapted];

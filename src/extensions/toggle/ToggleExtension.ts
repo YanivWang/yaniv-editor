@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 
 import { createNodeDecorationApplier } from "@/extensions/shared/nodeViewDecorations";
 
@@ -88,6 +89,34 @@ export const ToggleBlock = Node.create<ToggleBlockOptions>({
           }
           return false;
         },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      // 折叠态在标题行按 Enter：直接在折叠块正下方创建新同级段落，避免新内容落入不可见的隐藏区域
+      Enter: ({ editor }) => {
+        const { state, view } = editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const { $from } = selection;
+        for (let depth = $from.depth; depth >= 1; depth -= 1) {
+          const node = $from.node(depth);
+          if (node.type.name !== this.name) continue;
+          if (node.attrs.open) return false;
+          const paragraph = state.schema.nodes.paragraph;
+          if (!paragraph) return false;
+          const insertPos = $from.after(depth);
+          const parent = $from.node(depth - 1);
+          const nextIdx = $from.index(depth - 1) + 1;
+          if (!parent.canReplaceWith(nextIdx, nextIdx, paragraph)) return false;
+          const tr = state.tr.insert(insertPos, paragraph.create());
+          tr.setSelection(TextSelection.near(tr.doc.resolve(insertPos + 1)));
+          view.dispatch(tr.scrollIntoView());
+          return true;
+        }
+        return false;
+      },
     };
   },
 

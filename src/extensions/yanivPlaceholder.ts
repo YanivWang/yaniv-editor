@@ -52,6 +52,7 @@ export const YanivPlaceholder = Placeholder.extend({
         const end = pos + node.nodeSize;
         if (pos < from || end > to) return options.includeChildren;
         const hasAnchor = anchor >= pos && anchor <= end;
+        const isContainer = CONTAINER_PLACEHOLDER_TYPES.has(node.type.name);
         if (
           isVisuallyEmpty(node, CONTAINER_PLACEHOLDER_TYPES) &&
           (!FOCUS_ONLY.has(node.type.name) || hasAnchor)
@@ -71,6 +72,9 @@ export const YanivPlaceholder = Placeholder.extend({
                 "data-placeholder": text,
               }),
             );
+            // 容器节点（callout / toggleBlock / columnLayout）已挂载容器级占位符时停止向下遍历，
+            // 防止内部空段落再次挂出第二份重叠 placeholder。
+            if (isContainer) return false;
           }
         }
         return options.includeChildren;

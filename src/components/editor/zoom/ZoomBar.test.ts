@@ -10,6 +10,7 @@ import { provideEditorRoot, provideOverlayPortal } from "@/core/editorContext";
 import { provideEditorLocale } from "@/core/infra/useEditorLocale";
 import { EDITOR_ROOT_CLASS, OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
 import { countEditorListenersFor, installBrowserStubs } from "@/testing/mountEditor";
+import { countWords } from "@/utils/graphemeCount";
 
 import ZoomBar from "./ZoomBar.vue";
 
@@ -126,5 +127,14 @@ describe("ZoomBar 的编辑器监听随组件生命周期释放", () => {
       wrapper.unmount();
       expect(countEditorListenersFor(second, WATCHED_EVENTS)).toBe(firstBaseline);
     });
+  });
+});
+
+describe("中英文混合词数统计（countWords）", () => {
+  it("准确统计中文单字与英文单词混合文本", () => {
+    expect(countWords("")).toBe(0);
+    expect(countWords("你好世界")).toBe(4);
+    expect(countWords("Hello world")).toBe(2);
+    expect(countWords("Yaniv Editor 富文本编辑器 v3")).toBe(9);
   });
 });

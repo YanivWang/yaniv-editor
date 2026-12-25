@@ -13,7 +13,7 @@
  * 字体系列选项 — `FontFamilySelect` 的下拉项。
  */
 export const FONT_FAMILIES = [
-  { label: "PMingLiU", value: "PMingLiU" },
+  { label: "PingFang SC", value: "PingFang SC" },
   { label: "Microsoft YaHei", value: "Microsoft YaHei" },
   { label: "SimSun", value: "SimSun" },
   { label: "SimHei", value: "SimHei" },
@@ -87,8 +87,8 @@ export const CODE_LANGUAGES = [
  * 真正的默认排版来自 `appearance/styles/*.css` 的 token。
  */
 export const DEFAULT_VALUES = {
-  /** 默认字体 */
-  fontFamily: "PMingLiU",
+  /** 默认字体（空字符串表示跟随主题默认字体栈，由 FontFamilySelect 展示国际化默认文案） */
+  fontFamily: "",
   /** 默认字号 */
   fontSize: "16px",
 } as const;

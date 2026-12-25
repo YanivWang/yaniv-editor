@@ -77,26 +77,44 @@ export function useEditorColorState(editor: MaybeRefOrGetter<Editor | null>) {
     return !e.view.dom.contains(active);
   }
 
-  const setTextColor = (color: string) => {
-    currentTextColor.value = color;
+  function execColor(
+    fn: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>,
+  ): void {
     const e = toValue(editor);
     if (!e) return;
     if (isTypingInExternalInput(e)) {
-      e.chain().setColor(color).run();
+      fn(e.chain()).run();
       return;
     }
-    runCommand((chain) => chain.setColor(color))();
+    runCommand(fn)();
+  }
+
+  const clearTextColor = () => {
+    currentTextColor.value = DEFAULT_TEXT_COLOR;
+    execColor((chain) => chain.unsetColor());
   };
 
-  const setHighlight = (color: string) => {
-    currentBgColor.value = color;
-    const e = toValue(editor);
-    if (!e) return;
-    if (isTypingInExternalInput(e)) {
-      e.chain().setHighlight({ color }).run();
+  const clearHighlight = () => {
+    currentBgColor.value = DEFAULT_BG_COLOR;
+    execColor((chain) => chain.unsetHighlight());
+  };
+
+  const setTextColor = (color: string, meta?: { cleared?: boolean }) => {
+    if (meta?.cleared || !color || color === "default" || color === "inherit") {
+      clearTextColor();
       return;
     }
-    runCommand((chain) => chain.setHighlight({ color }))();
+    currentTextColor.value = color;
+    execColor((chain) => chain.setColor(color));
+  };
+
+  const setHighlight = (color: string, meta?: { cleared?: boolean }) => {
+    if (meta?.cleared || !color || color === DEFAULT_BG_COLOR) {
+      clearHighlight();
+      return;
+    }
+    currentBgColor.value = color;
+    execColor((chain) => chain.setHighlight({ color }));
   };
 
   return {
@@ -104,5 +122,7 @@ export function useEditorColorState(editor: MaybeRefOrGetter<Editor | null>) {
     currentBgColor,
     setTextColor,
     setHighlight,
+    clearTextColor,
+    clearHighlight,
   };
 }

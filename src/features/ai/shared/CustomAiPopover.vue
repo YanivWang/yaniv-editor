@@ -4,7 +4,7 @@
     placement="bottomLeft"
     content-class="custom-ai-popover"
     :virtual-position="resolvedPosition"
-    :trap-open-focus="!isExecuting && !isStreaming"
+    :trap-open-focus="!isExecuting && !isStreaming && !isResultStage && !isConflict"
     :dismiss-on-outside="!isStreaming && !isExecuting"
     :portal-target="resolvedPortalTarget"
     @update:open="handleVisibleChange"

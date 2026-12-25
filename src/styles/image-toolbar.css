@@ -18,8 +18,9 @@
   transition: outline 0.2s ease;
 }
 
-.yaniv-editor .ProseMirror img:hover,
-.yaniv-editor .ProseMirror img[data-selected] {
+.yaniv-editor
+  .ProseMirror
+  :is(img:hover, img[data-selected], .resizable-image-wrapper.ProseMirror-selectednode img) {
   outline: var(--ye-media-outline-width) solid var(--ye-primary);
   outline-offset: var(--ye-media-outline-offset);
 }
@@ -29,8 +30,9 @@
   cursor: default;
 }
 
-.yaniv-editor .ProseMirror[contenteditable="false"] img:hover,
-.yaniv-editor .ProseMirror[contenteditable="false"] img[data-selected] {
+.yaniv-editor
+  .ProseMirror[contenteditable="false"]
+  :is(img:hover, img[data-selected], .resizable-image-wrapper.ProseMirror-selectednode img) {
   outline: none;
 }
 
@@ -39,61 +41,33 @@
   pointer-events: none;
 }
 
-/* 图片包装器样式 */
-.yaniv-editor .ProseMirror .image-wrapper {
-  position: relative;
-  display: inline-block;
-  margin: 8px 0;
-}
-
-.yaniv-editor .ProseMirror .image-wrapper img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-}
-
-/* 可调整大小的图片包装器 */
+/* 块级可调整大小的图片包装器 */
 .yaniv-editor .ProseMirror .resizable-image-wrapper {
   position: relative;
-  display: inline-block;
+  display: block;
   width: fit-content;
   max-width: 100%;
-  margin: 8px 0;
-  vertical-align: middle;
+  margin: 10px auto 10px 0;
 }
 
 .yaniv-editor .ProseMirror .resizable-image-wrapper img {
   display: block;
   max-width: 100%;
   height: auto;
+  margin: 0;
   user-select: none;
 }
 
-.yaniv-editor .ProseMirror .resizable-image-wrapper[data-align] {
-  display: block;
-  width: fit-content;
-}
-
-.yaniv-editor .ProseMirror .resizable-image-wrapper[data-align] img {
-  display: block;
-}
-
 .yaniv-editor .ProseMirror .resizable-image-wrapper[data-align="left"] {
-  margin-right: auto;
-  margin-left: 0;
-  text-align: left;
+  margin-inline: 0 auto;
 }
 
 .yaniv-editor .ProseMirror .resizable-image-wrapper[data-align="center"] {
-  margin-right: auto;
-  margin-left: auto;
-  text-align: center;
+  margin-inline: auto;
 }
 
 .yaniv-editor .ProseMirror .resizable-image-wrapper[data-align="right"] {
-  margin-right: 0;
-  margin-left: auto;
-  text-align: right;
+  margin-inline: auto 0;
 }
 
 .yaniv-editor .ProseMirror .resizable-image-wrapper .resize-handle {
@@ -115,7 +89,10 @@
     transform 0.2s ease;
 }
 
-.yaniv-editor .ProseMirror .resizable-image-wrapper:hover .resize-handle {
+.yaniv-editor
+  .ProseMirror
+  .resizable-image-wrapper:is(:hover, .ProseMirror-selectednode)
+  .resize-handle {
   opacity: 0.8;
 }
 
@@ -131,4 +108,66 @@
 
 .yaniv-editor .ProseMirror .resizable-image-wrapper.resizing img {
   pointer-events: none;
+}
+
+/* 媒体气泡工具栏共享样式（ImageToolbar / VideoToolbar 复用，保留各自语义类名） */
+.ye-media-menu-content {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 8px;
+  color: var(--ye-text);
+  background: var(--ye-bubble-bg);
+  border: var(--ye-border-width) solid var(--ye-border);
+  border-radius: var(--ye-radius-md);
+  box-shadow: var(--ye-bubble-shadow);
+}
+
+.ye-media-menu-group {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 4px;
+  border-right: var(--ye-border-width) solid var(--ye-border);
+}
+
+.ye-media-menu-group:last-child {
+  border-right: none;
+}
+
+.ye-media-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--ye-radius-sm);
+  transition: background-color var(--ye-transition-fast);
+}
+
+.ye-media-menu-btn:hover:not(:disabled) {
+  background: var(--ye-bg-hover);
+}
+
+.ye-media-menu-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ye-media-menu-btn.active {
+  color: var(--ye-primary);
+  background: var(--ye-primary-light);
+}
+
+.ye-media-menu-btn--danger {
+  color: var(--ye-danger);
+}
+
+.ye-media-menu-btn--danger:hover:not(:disabled) {
+  background: var(--ye-danger-bg);
 }

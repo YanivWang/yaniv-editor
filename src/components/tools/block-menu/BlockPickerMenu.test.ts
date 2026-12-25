@@ -613,8 +613,11 @@ describe("块菜单：嵌入与媒体这类要等用户再输入一次的项", (
     await flushPromises();
 
     expect(uploadImage).toHaveBeenCalledWith(file);
-    expect(h.editor.state.doc.resolve(slashPos).nodeAfter?.type.name).toBe("image");
+    // 块级图片落在第一段之后（即 `/` 所在的那一段），第一段「正文」不被挪走的光标劈开
+    expect(childTypes(h.editor).slice(0, 2)).toEqual(["paragraph", "image"]);
+    expect(h.editor.state.doc.child(0).textContent).toBe("正文");
     expect(h.editor.getHTML()).toContain("https://cdn.example.com/a.png");
+    expect(slashPos).toBeGreaterThan(0);
   });
 
   it("+ 号模式取消文件选择时文档纹丝不动", async () => {

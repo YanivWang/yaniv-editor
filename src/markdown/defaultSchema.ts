@@ -138,8 +138,8 @@ export function createDefaultMarkdownSchema(): Schema {
       text: { group: "inline" },
       hardBreak: { inline: true, group: "inline", selectable: false, toDOM: () => ["br"] },
       image: {
-        inline: true,
-        group: "inline",
+        group: "block",
+        atom: true,
         draggable: true,
         attrs: nullAttrs("src", "alt", "title", "width", "height", "align"),
         toDOM: (n) => ["img", { src: n.attrs.src ?? "", alt: n.attrs.alt ?? "" }],

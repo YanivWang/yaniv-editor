@@ -13,19 +13,9 @@
 .ProseMirror pre.is-empty::before {
   float: left;
   height: 0;
+  color: var(--ye-placeholder-color);
   pointer-events: none;
   content: attr(data-placeholder);
-}
-
-.ProseMirror p.is-empty::before,
-.ProseMirror h1.is-empty::before,
-.ProseMirror h2.is-empty::before,
-.ProseMirror h3.is-empty::before,
-.ProseMirror h4.is-empty::before,
-.ProseMirror h5.is-empty::before,
-.ProseMirror h6.is-empty::before,
-.ProseMirror pre.is-empty::before {
-  color: var(--ye-placeholder-color);
 }
 
 /* Notion custom blocks: placeholder decoration is on the container node */
@@ -47,11 +37,13 @@
 }
 
 .ProseMirror .toggle-block.is-empty::before {
+  top: 2px;
   left: 28px;
 }
 
 .ProseMirror .callout-block.is-empty::before {
-  left: 44px;
+  top: 16px;
+  left: 48px;
 }
 
 .ProseMirror .column-layout.is-empty::before {

@@ -235,15 +235,17 @@ describe("ColorPicker 色板与网格", () => {
 });
 
 describe("ColorPicker 选色与清空", () => {
-  it("点色块同时发 update:modelValue 与 select，且值已规范化", async () => {
+  it("点色块同时发 update:modelValue 与 select，值已规范化且自动收起面板", async () => {
     const picker = await mountPicker();
 
-    picker.swatches()[3].click();
+    const target = picker.swatches()[3];
+    const color = target.getAttribute("title")!;
+    target.click();
     await nextTick();
 
-    const color = picker.swatches()[3].getAttribute("title")!;
     expect(picker.emitted.model).toEqual([color.toLowerCase()]);
     expect(picker.emitted.select).toEqual([color.toLowerCase()]);
+    expect(() => picker.panel()).toThrow();
   });
 
   it("当前值大小写不同也算选中，且只标一个", async () => {

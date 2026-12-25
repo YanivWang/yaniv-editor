@@ -16,6 +16,7 @@
     :close-label="t('editor.close')"
     :width="400"
     wrap-class-name="yaniv-editor-modal"
+    @open-auto-focus="onLinkModalOpenAutoFocus"
     @ok="applyLink"
   >
     <YeInput
@@ -29,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { ref } from "vue";
 
 import { ToolbarButton, ToolbarGroup } from "@/components/base";
 import type { YeInputExpose, YeOverlayExpose } from "@/components/primitives/exposeTypes";
@@ -65,11 +66,11 @@ const inputRef = ref<YeInputExpose | null>(null);
 const runCommand = createCommandRunner(editor);
 const { isActive } = createStateCheckers(editor);
 
-watch(linkModalOpen, (opened) => {
-  if (opened) {
-    void nextTick(() => inputRef.value?.focus());
-  }
-});
+function onLinkModalOpenAutoFocus(event: Event) {
+  if (!inputRef.value) return;
+  event.preventDefault();
+  inputRef.value.focus();
+}
 
 function handleClick() {
   const e = editor.value;
@@ -92,11 +93,11 @@ function applyLink() {
   if (!rawUrl) {
     if (dialogRef.value) {
       dialogRef.value.runCommandAndClose(() => {
-        runCommand((chain) => chain.unsetLink())();
+        runCommand((chain) => chain.extendMarkRange("link").unsetLink())();
         linkUrl.value = "";
       });
     } else {
-      runCommand((chain) => chain.unsetLink())();
+      runCommand((chain) => chain.extendMarkRange("link").unsetLink())();
       linkModalOpen.value = false;
       linkUrl.value = "";
     }

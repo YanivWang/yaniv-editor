@@ -171,7 +171,7 @@ describe("预览", () => {
 });
 
 describe("删除", () => {
-  it("删掉被选中的那个视频，前后段落留着", async () => {
+  it("删掉被选中的那个视频，前后段落留着且光标退回前一段末尾", async () => {
     const target = await mountToolbar(withVideo);
     expectHasVideo(target);
     target.commands.setNodeSelection(3);
@@ -182,6 +182,8 @@ describe("删除", () => {
     expect(target.getHTML()).not.toContain("video");
     expect(target.getHTML()).toContain("前");
     expect(target.getHTML()).toContain("后");
+    expect(target.state.selection.$from.parent.textContent).toBe("前");
+    expect(target.state.selection.$from.parentOffset).toBe(1);
   });
 
   it("光标停在视频之前时也认得出它", async () => {

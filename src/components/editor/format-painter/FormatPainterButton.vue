@@ -147,23 +147,13 @@ function toggleFormatPainter(event?: MouseEvent) {
   const active = e.storage.formatPainter?.isActive ?? false;
 
   if (!active) {
-    // 格式刷未激活：检查是否有选中内容
-    try {
-      const selection = e.state.selection;
-      if (!selection || selection.empty) {
-        feedback.toast(t("editor.formatPainterSelectTextFirst"), "warning");
-        return;
-      }
-    } catch (error) {
-      feedback.toast(t("editor.formatPainterSelectTextHint"), "warning");
-      return;
-    }
-
-    // 采样格式并激活格式刷（单次模式）
+    // 采样格式并激活格式刷（单次模式；支持拖选文本或折叠光标在文本内直接采样）
     const success = e.commands.startFormatPainting();
     if (success) {
       feedback.toast(t("editor.formatPainterAppliedOnce"), "success");
       updateFormatPainterActive();
+    } else {
+      feedback.toast(t("editor.formatPainterSelectTextFirst"), "warning");
     }
   } else {
     // 格式刷已激活：取消格式刷状态
@@ -199,23 +189,13 @@ function toggleFormatPainterContinuous() {
   }
   modeBeforeClick = "off";
 
-  // 检查是否有选中内容
-  try {
-    const selection = e.state.selection;
-    if (!selection || selection.empty) {
-      feedback.toast(t("editor.formatPainterDoubleClickSelect"), "warning");
-      return;
-    }
-  } catch (error) {
-    feedback.toast(t("editor.formatPainterSelectTextHint"), "warning");
-    return;
-  }
-
   // 采样格式并激活格式刷（连续模式）。第一次 click 若已以单次模式激活，这里直接覆盖为连续。
   const success = e.commands.startContinuousFormatPainting();
   if (success) {
     feedback.toast(t("editor.formatPainterAppliedMulti"), "success");
     updateFormatPainterActive();
+  } else {
+    feedback.toast(t("editor.formatPainterDoubleClickSelect"), "warning");
   }
 }
 </script>

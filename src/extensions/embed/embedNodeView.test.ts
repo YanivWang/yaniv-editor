@@ -105,4 +105,23 @@ describe("Embed 节点视图跟随属性更新", () => {
     expect(el.querySelector(".embed-block__image")).toBeNull();
     expect(wrapper.hasAttribute("image")).toBe(false);
   });
+
+  it("编辑态单击书签卡片阻止直接跳转并选中节点，按 Delete 可删除该嵌入块", () => {
+    const { el, e } = mountEmbed({
+      url: "https://example.com/article",
+      title: "Article",
+      provider: "bookmark",
+    });
+
+    const link = el.querySelector("a.embed-block__bookmark")!;
+    const clickEv = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(clickEv);
+    expect(clickEv.defaultPrevented).toBe(true);
+    expect(e.state.selection.from).toBe(0);
+
+    e.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }),
+    );
+    expect(e.state.doc.child(0).type.name).not.toBe("embed");
+  });
 });

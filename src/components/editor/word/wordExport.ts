@@ -2105,6 +2105,19 @@ export async function exportDocJsonToWord(
           elements.push(...(await buildBlockElements(node.content, decoration)));
           break;
 
+        case "image": {
+          const runs = await buildInlineRuns([node], decoration?.boldDefault);
+          const rawAlign = typeof node.attrs?.align === "string" ? node.attrs.align : "";
+          elements.push(
+            new Paragraph({
+              ...pickParagraphProps(decoration),
+              alignment: ALIGN_MAP[rawAlign] ?? decoration?.defaultAlignment,
+              children: runs,
+            }),
+          );
+          break;
+        }
+
         case "video":
         case "embed": {
           const isVideo = type === "video";

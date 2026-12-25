@@ -115,9 +115,11 @@
     :close-label="t('editor.close')"
     :ok-disabled="exporting"
     wrap-class-name="yaniv-editor-modal"
+    @open-auto-focus="onExportModalOpenAutoFocus"
     @ok="doExport"
   >
     <YeInput
+      ref="exportInputRef"
       v-model="exportFilename"
       :placeholder="t('editor.exportFilenamePlaceholder')"
       :aria-label="t('editor.exportWord')"
@@ -141,6 +143,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
+import type { YeInputExpose } from "@/components/primitives/exposeTypes";
 import YeButton from "@/components/primitives/YeButton.vue";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
@@ -184,8 +187,15 @@ const importModalOpen = ref(false);
 const importMode = ref<WordImportMode>("replace");
 const exportModalOpen = ref(false);
 const exportFilename = ref("document");
+const exportInputRef = ref<YeInputExpose | null>(null);
 const importing = ref(false);
 const exporting = ref(false);
+
+function onExportModalOpenAutoFocus(event: Event) {
+  if (exporting.value || !exportInputRef.value) return;
+  event.preventDefault();
+  exportInputRef.value.focus();
+}
 
 let savedSelection: { from: number; to: number } | undefined;
 let savedDocSnapshot: unknown = null;

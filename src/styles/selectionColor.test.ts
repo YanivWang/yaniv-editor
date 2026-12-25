@@ -140,6 +140,16 @@ describe("选中底色与品牌主色同源", () => {
     expect(base).toMatch(/::selection[^{]*\{[^}]*var\(--ye-selection\)/s);
   });
 
+  test("ProseMirror-hideselection 与 table:has(.selectedCell) 均显式将 ::selection 与 caret-color 置为 transparent（覆盖 Chrome 拖拽延迟空窗期）", () => {
+    const base = maskComments(readFileSync("src/styles/base.css", "utf8"));
+    expect(base).toMatch(
+      /\.yaniv-editor\s+\.ProseMirror-hideselection\s+::selection,\s*\.yaniv-editor\s+\.ProseMirror\s+table:has\(\.selectedCell\)\s+::selection\s*\{[^}]*background-color:\s*transparent/s,
+    );
+    expect(base).toMatch(
+      /\.yaniv-editor\s+\.ProseMirror\.ProseMirror-hideselection,\s*\.yaniv-editor\s+\.ProseMirror\s+table:has\(\.selectedCell\)\s*\{[^}]*caret-color:\s*transparent/s,
+    );
+  });
+
   test("扫描器认得出主色与选中色跑偏（护栏自检）", () => {
     const drifted = `.a { --ye-primary: #0078d4; --ye-selection: rgb(51 112 255 / 30%); }`;
     expect(findSelectionColorDrift(drifted)).toHaveLength(1);

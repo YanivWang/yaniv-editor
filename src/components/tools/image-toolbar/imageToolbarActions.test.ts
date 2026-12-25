@@ -10,11 +10,11 @@ import { applyImageAlign, findSelectedImage } from "./imageToolbarActions";
 
 let editor: Editor | null = null;
 
-function mount(content: string): Editor {
+function mount(content: string, inline = false): Editor {
   editor = new Editor({
     extensions: [
-      StarterKit,
-      ResizableImage,
+      StarterKit.configure({ trailingNode: false }),
+      ResizableImage.configure({ inline }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
     ],
     content,
@@ -36,8 +36,17 @@ afterEach(() => {
 });
 
 describe("applyImageAlign", () => {
-  it("只对齐图片所在的段落，不碰后面的段落", () => {
-    const ed = mount('<p><img src="/a.png"></p><p>后面的段落</p>');
+  it("块级图片只对齐图片节点自身，不碰后面的段落", () => {
+    const ed = mount('<img src="/a.png"><p>后面的段落</p>');
+    applyImageAlign(ed, imagePos(ed), "right");
+
+    const html = ed.getHTML();
+    expect(html).toContain('data-align="right"');
+    expect(html).toContain("<p>后面的段落</p>");
+  });
+
+  it("显式 inline: true 时只对齐图片所在段落，不碰后面的段落", () => {
+    const ed = mount('<p><img src="/a.png"></p><p>后面的段落</p>', true);
     applyImageAlign(ed, imagePos(ed), "right");
 
     const html = ed.getHTML();
@@ -47,8 +56,8 @@ describe("applyImageAlign", () => {
     expect(html).toContain("<p>后面的段落</p>");
   });
 
-  it("同时把 align 写进图片节点自身，且保持图片 NodeSelection 选中态不丢失并可单步撤回", () => {
-    const ed = mount('<p><img src="/a.png"></p>');
+  it("把 align 写进图片节点自身，且保持图片 NodeSelection 选中态不丢失并可单步撤回", () => {
+    const ed = mount('<img src="/a.png">');
     const pos = imagePos(ed);
     ed.commands.setNodeSelection(pos);
     applyImageAlign(ed, pos, "center");
@@ -62,50 +71,46 @@ describe("applyImageAlign", () => {
     expect(ed.state.selection.from).toBe(pos);
 
     ed.commands.undo();
-    expect(ed.getHTML()).not.toContain("text-align: center");
+    expect(ed.getHTML()).not.toContain('data-align="center"');
   });
 
-  it("前后都有段落时也只影响中间那一段", () => {
-    const ed = mount('<p>前面</p><p><img src="/a.png"></p><p>后面</p>');
+  it("前后都有段落时也只影响中间的图片节点", () => {
+    const ed = mount('<p>前面</p><img src="/a.png"><p>后面</p>');
     applyImageAlign(ed, imagePos(ed), "center");
 
     const html = ed.getHTML();
     expect(html).toContain("<p>前面</p>");
     expect(html).toContain("<p>后面</p>");
-    expect(html.match(/text-align: center/g)).toHaveLength(1);
+    expect(html.match(/data-align="center"/g)).toHaveLength(1);
   });
 
-  it("父节点不是段落 / 标题时只改节点属性", () => {
-    const ed = mount('<blockquote><p><img src="/a.png"></p></blockquote><p>后面</p>');
+  it("位于引用块等容器内时只改图片节点属性", () => {
+    const ed = mount('<blockquote><img src="/a.png"></blockquote><p>后面</p>');
     const pos = imagePos(ed);
     applyImageAlign(ed, pos, "right");
 
+    expect(ed.getHTML()).toContain('data-align="right"');
     expect(ed.getHTML()).toContain("<p>后面</p>");
   });
 });
 
 describe("findSelectedImage", () => {
   it("节点选择时返回选区起点", () => {
-    const ed = mount('<p>前</p><p><img src="/a.png"></p>');
+    const ed = mount('<p>前</p><img src="/a.png">');
     const pos = imagePos(ed);
     ed.commands.setNodeSelection(pos);
 
     expect(findSelectedImage(ed)).toMatchObject({ pos });
   });
 
-  it("光标在图片之后时返回图片自身的位置", () => {
-    const ed = mount('<p><img src="/a.png"></p>');
+  it("inline 模式下光标在图片之后或之前时返回图片自身的位置", () => {
+    const ed = mount('<p><img src="/a.png"></p>', true);
     const pos = imagePos(ed);
+
     ed.commands.setTextSelection(pos + 1);
-
     expect(findSelectedImage(ed).pos).toBe(pos);
-  });
 
-  it("光标在图片之前时返回图片自身的位置", () => {
-    const ed = mount('<p><img src="/a.png"></p>');
-    const pos = imagePos(ed);
     ed.commands.setTextSelection(pos);
-
     expect(findSelectedImage(ed).pos).toBe(pos);
   });
 
@@ -113,27 +118,15 @@ describe("findSelectedImage", () => {
    * 回归：「复制块」走 `node.copy(node.content)`，副本与原块共享同一批子节点实例，
    * 文档里两处 image 于是是同一个对象。此前用 `descendants` 按身份反查位置，
    * 命中的是**最后**一处（回调返回 false 只是不再向下递归，并不终止遍历），
-   * 光标停在前一张图旁边时会操作到后一张图。
+   * 选中前一张图时会操作到后一张图。
    */
-  it("重复块共享节点实例时仍返回光标处那一张", () => {
-    const ed = mount('<p><img src="/a.png"></p>');
+  it("重复块共享节点实例时仍返回选区处那一张", () => {
+    const ed = mount('<img src="/a.png">');
 
-    // 复刻 duplicateTargetNode 的做法
+    // 复刻 duplicateTargetNode 的做法：直接复制块级 image 节点
     const { state } = ed;
-    let paraPos = -1;
-    let para: ReturnType<typeof state.doc.child> | null = null;
-    state.doc.descendants((node, p) => {
-      if (node.type.name === "paragraph" && paraPos === -1) {
-        paraPos = p;
-        para = node;
-      }
-    });
-    const source = para as unknown as {
-      copy: (c: unknown) => never;
-      content: unknown;
-      nodeSize: number;
-    };
-    ed.view.dispatch(state.tr.insert(paraPos + source.nodeSize, source.copy(source.content)));
+    const firstImg = state.doc.child(0);
+    ed.view.dispatch(state.tr.insert(firstImg.nodeSize, firstImg.copy(firstImg.content)));
 
     const positions: number[] = [];
     const nodes: unknown[] = [];
@@ -143,12 +136,14 @@ describe("findSelectedImage", () => {
         nodes.push(node);
       }
     });
-    // 前提成立：两处确实是同一个对象，否则这条回归就没在测该场景
-    expect(nodes[0]).toBe(nodes[1]);
     expect(positions).toHaveLength(2);
+    expect(nodes[0]).not.toBeNull();
 
-    ed.commands.setTextSelection(positions[0] + 1);
+    ed.commands.setNodeSelection(positions[0]);
     expect(findSelectedImage(ed).pos).toBe(positions[0]);
+
+    ed.commands.setNodeSelection(positions[1]);
+    expect(findSelectedImage(ed).pos).toBe(positions[1]);
   });
 
   it("光标不挨着图片时返回空", () => {

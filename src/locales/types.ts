@@ -138,6 +138,7 @@ export interface TiptapLocale {
     formatPainter: string;
 
     fontFamily: string;
+    defaultFont: string;
     fontSize: string;
     lineHeight: string;
 

@@ -300,7 +300,7 @@ function deleteTable() {
 }
 </script>
 
-<style scoped>
+<style>
 /* ===== 插入表格面板 ===== */
 .table-insert-panel {
   display: grid;
@@ -308,27 +308,23 @@ function deleteTable() {
   gap: 12px;
 }
 
-.grid {
+.table-insert-panel .grid {
   display: grid;
   grid-template-rows: repeat(10, 1fr);
   gap: 4px;
   padding: 8px;
-  background: #fafafa;
+  background: var(--ye-bg-secondary);
   border: var(--ye-border-width) dashed var(--ye-border);
   border-radius: 6px;
 }
 
-[data-color-mode="dark"] .grid {
-  background: #262626;
-}
-
-.grid-row {
+.table-insert-panel .grid-row {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   gap: 4px;
 }
 
-.grid-cell {
+.table-insert-panel .grid-cell {
   width: 18px;
   height: 18px;
 
@@ -336,40 +332,27 @@ function deleteTable() {
   padding: 0;
   appearance: none;
   cursor: pointer;
-  background: #fff;
+  background: var(--ye-bg);
   border: var(--ye-border-width) solid var(--ye-border);
   border-radius: 2px;
   transition: all 0.15s;
 }
 
-[data-color-mode="dark"] .grid-cell {
-  background: #1f1f1f;
+.table-insert-panel .grid-cell:hover {
+  border-color: var(--ye-primary);
 }
 
-.grid-cell:hover {
-  border-color: #40a9ff;
+.table-insert-panel .grid-cell.active {
+  background: var(--ye-primary-light);
+  border-color: var(--ye-primary);
 }
 
-[data-color-mode="dark"] .grid-cell:hover {
-  border-color: #4fc3f7;
-}
-
-.grid-cell.active {
-  background: #e6f4ff;
-  border-color: #91caff;
-}
-
-[data-color-mode="dark"] .grid-cell.active {
-  background: #1a4d6e;
-  border-color: #4fc3f7;
-}
-
-.attrs {
+.table-insert-panel .attrs {
   display: grid;
   gap: 8px;
 }
 
-.attr-row {
+.table-insert-panel .attr-row {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -379,13 +362,9 @@ function deleteTable() {
 .table-toolbar-section {
   padding: 8px;
   margin-bottom: 8px;
-  background: #fafafa;
+  background: var(--ye-bg-secondary);
   border: var(--ye-border-width) solid var(--ye-border);
   border-radius: 6px;
-
-  [data-color-mode="dark"] & {
-    background: #262626;
-  }
 }
 
 .table-menu-row {
@@ -418,24 +397,16 @@ function deleteTable() {
   width: 28px;
   height: 28px;
   padding: 0;
-  color: #333;
+  color: var(--ye-text);
   cursor: pointer;
   background: transparent;
   border: none;
   border-radius: 4px;
   transition: all 0.2s;
-
-  [data-color-mode="dark"] & {
-    color: #f0f0f0;
-  }
 }
 
 .table-menu-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-
-  [data-color-mode="dark"] & {
-    background: #303030;
-  }
+  background: var(--ye-bg-hover);
 }
 
 .table-menu-btn:disabled {

@@ -14,8 +14,8 @@
         class="math-editor__input"
         :aria-label="t('editor.mathLatexInput')"
         :placeholder="t('editor.mathPlaceholder')"
-        @keydown.enter.ctrl="saveAndClose"
-        @keydown.enter.meta="saveAndClose"
+        @keydown.enter.ctrl="saveAndClose()"
+        @keydown.enter.meta="saveAndClose()"
         @keydown.escape="cancelEdit"
         @blur="handleBlur"
       />
@@ -27,7 +27,7 @@
         <button type="button" class="math-btn math-btn--cancel" @click="cancelEdit">
           {{ t("editor.cancel") }}
         </button>
-        <button type="button" class="math-btn math-btn--save" @click="saveAndClose">
+        <button type="button" class="math-btn math-btn--save" @click="saveAndClose()">
           {{ t("editor.accept") }}
         </button>
       </div>
@@ -110,17 +110,40 @@ function startEdit() {
 }
 
 // 保存并关闭
-function saveAndClose() {
+function saveAndClose(restoreFocus = true) {
+  const trimmed = latexInput.value.trim();
+  if (!trimmed) {
+    isEditing.value = false;
+    if (typeof props.deleteNode === "function") {
+      props.deleteNode();
+    } else if (latexInput.value !== props.node.attrs.latex) {
+      props.updateAttributes({ latex: "" });
+    }
+    if (restoreFocus) {
+      props.editor?.view?.focus?.();
+    }
+    return;
+  }
   if (latexInput.value !== props.node.attrs.latex) {
     props.updateAttributes({ latex: latexInput.value });
   }
   isEditing.value = false;
+  if (restoreFocus) {
+    props.editor?.view?.focus?.();
+  }
 }
 
 // 取消编辑
 function cancelEdit() {
   isEditing.value = false;
-  latexInput.value = props.node.attrs.latex || "";
+  const original = String(props.node.attrs.latex || "");
+  if (!original.trim() && typeof props.deleteNode === "function") {
+    props.deleteNode();
+    props.editor?.view?.focus?.();
+    return;
+  }
+  latexInput.value = original;
+  props.editor?.view?.focus?.();
 }
 
 // 处理失焦
@@ -130,7 +153,7 @@ function handleBlur(e: FocusEvent) {
   if (relatedTarget?.closest(".math-editor")) {
     return;
   }
-  saveAndClose();
+  saveAndClose(false);
 }
 
 /**
@@ -212,11 +235,7 @@ watch(
   padding: 8px 16px;
 }
 
-.math-empty {
-  font-style: italic;
-  color: var(--ye-text-muted);
-}
-
+.math-empty,
 .math-placeholder {
   font-style: italic;
   color: var(--ye-text-muted);

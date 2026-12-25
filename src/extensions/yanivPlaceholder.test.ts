@@ -110,6 +110,9 @@ describe("YanivPlaceholder — 增量装饰维护与边界语义等价", () => {
 
     expect(calloutEl().classList.contains("is-empty")).toBe(true);
     expect(toggleEl().classList.contains("is-empty")).toBe(true);
+    // 空容器已挂载容器级 placeholder，内部空段落不再重复挂 is-empty，彻底消除双占位重叠
+    expect(calloutEl().querySelector("p")?.classList.contains("is-empty")).toBe(false);
+    expect(toggleEl().querySelector("p")?.classList.contains("is-empty")).toBe(false);
 
     // 向 Callout 内部段落写入文字：Callout 容器占位消失，相邻 ToggleBlock 占位保持完好
     ed.commands.insertContentAt(2, "高亮块内容");

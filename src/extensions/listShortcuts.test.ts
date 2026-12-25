@@ -186,3 +186,76 @@ describe("列表内的 Enter", () => {
     expect(json.content.filter((node) => node.type === "paragraph").length).toBeGreaterThan(1);
   });
 });
+
+describe("代码块增强键盘交互（Tab / Shift-Tab / Mod-a / 文末 ArrowDown）", () => {
+  function pressKey(
+    editor: Editor,
+    key: string,
+    mods: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean } = {},
+  ) {
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        code: key,
+        bubbles: true,
+        cancelable: true,
+        ...mods,
+      }),
+    );
+  }
+
+  const codeText = (editor: Editor) => {
+    const json = editor.getJSON() as {
+      content: { type: string; content?: { text?: string }[] }[];
+    };
+    return json.content.find((n) => n.type === "codeBlock")?.content?.[0]?.text ?? "";
+  };
+
+  it("单行 Tab 插入 2 空格缩进，Shift-Tab 反缩进 2 空格", () => {
+    const editor = makeEditor("<pre><code>const x = 1;</code></pre>");
+    editor.commands.setTextSelection(1);
+
+    pressKey(editor, "Tab");
+    expect(codeText(editor)).toBe("  const x = 1;");
+
+    pressKey(editor, "Tab", { shiftKey: true });
+    expect(codeText(editor)).toBe("const x = 1;");
+  });
+
+  it("多行选区 Tab / Shift-Tab 批量缩进与反缩进", () => {
+    const editor = makeEditor("<pre><code>a\nb</code></pre>");
+    editor.commands.setTextSelection({ from: 1, to: 4 });
+
+    pressKey(editor, "Tab");
+    expect(codeText(editor)).toBe("  a\n  b");
+
+    pressKey(editor, "Tab", { shiftKey: true });
+    expect(codeText(editor)).toBe("a\nb");
+  });
+
+  it("Mod-a 首按全选代码块内部，已全选再按交还整篇文档全选", () => {
+    const editor = makeEditor("<p>外部</p><pre><code>inner</code></pre>");
+    selectAfter(editor, "in");
+    const modKey =
+      typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform)
+        ? { metaKey: true }
+        : { ctrlKey: true };
+
+    pressKey(editor, "a", modKey);
+    const sel1 = editor.state.selection;
+    expect(editor.state.doc.textBetween(sel1.from, sel1.to)).toBe("inner");
+
+    pressKey(editor, "a", modKey);
+    const sel2 = editor.state.selection;
+    expect(sel2.from).toBeLessThan(sel1.from);
+  });
+
+  it("文末代码块最后一行按 ArrowDown 在下方插入新段落并落入光标", () => {
+    const editor = makeEditor("<pre><code>line1\nline2</code></pre>");
+    selectAfter(editor, "line2");
+
+    pressKey(editor, "ArrowDown");
+    const json = editor.getJSON() as { content: { type: string }[] };
+    expect(json.content.map((n) => n.type)).toEqual(["codeBlock", "paragraph"]);
+  });
+});

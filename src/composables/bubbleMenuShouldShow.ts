@@ -82,12 +82,17 @@ export function shouldShowFloatingTextToolbar(
   if (!hasTextSelection(props)) return false;
 
   const e = props.editor;
-  if (e.isActive("codeBlock")) return false;
-  if (e.isActive("table")) return false;
-  if (e.isActive("image")) return false;
-  if (e.isActive("video")) return false;
-  if (e.isActive("link")) return false;
-  if (selectionTouchesMedia(props.state)) return false;
+  if (
+    e.isActive("codeBlock") ||
+    e.isActive("table") ||
+    e.isActive("image") ||
+    e.isActive("video") ||
+    e.isActive("link") ||
+    selectionTouchesMedia(props.state) ||
+    (e.storage as { searchReplace?: { searchTerm?: string } })?.searchReplace?.searchTerm?.trim()
+  ) {
+    return false;
+  }
 
   return true;
 }
@@ -116,20 +121,15 @@ export function shouldShowTableBubbleMenu(
   return props.state.selection instanceof CellSelection;
 }
 
-/** 选中范围内是否为同一链接；无链接时返回 null */
+/** 选中范围内或折叠光标处是否为同一链接；无链接时返回 null */
 export function findLinkHrefInSelection(
   state: BubbleMenuShowProps["state"],
   from: number,
   to: number,
 ): string | null {
-  if (isEmptyTextSelection({ from, to })) return null;
+  if (state.selection instanceof NodeSelection) return null;
 
   try {
-    const start = Math.min(from, to);
-    const end = Math.max(from, to);
-    const $from = state.doc.resolve(start);
-    const $to = state.doc.resolve(end);
-
     const findLinkMark = (
       marks: Iterable<{ type?: { name: string }; attrs?: { href?: string } }>,
     ) => {
@@ -138,6 +138,16 @@ export function findLinkHrefInSelection(
       }
       return null;
     };
+
+    if (isEmptyTextSelection({ from, to })) {
+      const $pos = state.doc.resolve(from);
+      return findLinkMark($pos.marks())?.attrs?.href ?? null;
+    }
+
+    const start = Math.min(from, to);
+    const end = Math.max(from, to);
+    const $from = state.doc.resolve(start);
+    const $to = state.doc.resolve(end);
 
     const linkMarkAtStart = findLinkMark($from.marks());
     const linkMarkAtEnd = findLinkMark($to.marks());
@@ -189,7 +199,6 @@ export function shouldShowLinkBubbleMenu(
   onLinkFound?: (href: string) => void,
 ): boolean {
   if (!isBubbleMenuVisible(props, disabled)) return false;
-  if (!hasTextSelection(props)) return false;
 
   const href = findLinkHrefInSelection(props.state, props.from, props.to);
   if (href) {

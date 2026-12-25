@@ -319,11 +319,42 @@ describe("关闭", () => {
     await nextTick();
 
     expect(storage(target).searchTerm, "留着搜索词等于留着满屏高亮").toBe("");
+    expect(storage(target).replaceTerm, "关闭时同步清掉替换词").toBe("");
     expect(panel!.visible.value).toBe(false);
     /**
      * 「焦点还给正文」这半在 jsdom 里断言不了：tiptap 的 focus 命令把
      * `view.focus()` 丢进 requestAnimationFrame，而 jsdom 既没有真实焦点管理、
      * rAF 时序也与浏览器不同。这里只锁住可观察的两条，焦点交接由人工/真实浏览器验。
      */
+  });
+
+  it("实时展示命中计数（如 1 / 2 与 0 / 0）并支持 Shift+Enter 反向查找", async () => {
+    const target = await mountDialog();
+    await openPanel();
+
+    await typeInto(inputs()[0], "甲");
+    const countEl = () => document.querySelector(".find-replace-form__count")?.textContent?.trim();
+    expect(countEl()).toBe("1 / 2");
+
+    inputs()[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(countEl()).toBe("2 / 2");
+
+    inputs()[0].dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await nextTick();
+    expect(countEl()).toBe("1 / 2");
+
+    await typeInto(inputs()[0], "不存在的词");
+    expect(countEl()).toBe("0 / 0");
+    expect(storage(target).results).toHaveLength(0);
   });
 });

@@ -69,12 +69,13 @@
  */
 .document-container {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0; /* 关键：允许 flex 子元素收缩 */
   padding: var(--ye-doc-container-padding-y) 0;
-  overflow: hidden auto;
+  overflow: auto;
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -86,6 +87,11 @@
   width: 100%;
   transform-origin: top center;
   transition: transform 0.2s ease;
+}
+
+/* 放大超 100% 时改以左上角为缩放原点，避免纸张向左侧负坐标溢出导致横向滚动条滚不到左边缘 */
+.document-pages.is-zoomed-in {
+  transform-origin: top left;
 }
 
 /* 连续页面容器 */
@@ -114,7 +120,7 @@
 .document-content.cursor-format-painter,
 .document-content .ProseMirror.cursor-format-painter {
   cursor:
-    url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(-30 12 12)"><rect x="8" y="2" width="8" height="10" rx="1" fill="%233b82f6" stroke="%232563eb" stroke-width="0.5"/><rect x="7" y="11" width="10" height="8" rx="1" fill="%239ca3af" stroke="%236b7280" stroke-width="0.5"/><path d="M8 19 L8 22 L16 22 L16 19" fill="%234b5563"/></g></svg>')
+    url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><g transform="rotate(-30 12 12)"><rect x="8" y="2" width="8" height="10" rx="1" fill="%233b82f6"/><rect x="7" y="11" width="10" height="8" rx="1" fill="%239ca3af"/><path d="M8 19v3h8v-3" fill="%234b5563"/></g></svg>')
       12 12,
     pointer;
 }
@@ -181,20 +187,61 @@
   resize: none;
 }
 
-.yaniv-editor[data-phase="preview"] .ProseMirror img:hover,
-.yaniv-editor[data-phase="preview"] .ProseMirror img[data-selected],
-.yaniv-editor[data-phase="preview"] .ProseMirror .video-wrapper:hover video,
-.yaniv-editor[data-phase="preview"] .ProseMirror .video-wrapper.ProseMirror-selectednode video,
-.yaniv-editor[data-phase="preview"] .ProseMirror .video-wrapper video[data-selected] {
+.yaniv-editor[data-phase="preview"]
+  .ProseMirror
+  :is(
+    img:hover,
+    img[data-selected],
+    .resizable-image-wrapper.ProseMirror-selectednode img,
+    .video-wrapper:hover video,
+    .video-wrapper.ProseMirror-selectednode video,
+    .video-wrapper video[data-selected]
+  ) {
   outline: none;
+}
+
+/* ===== 窄屏顶栏溢出「更多」托盘（复用 .ye-popover-content 皮肤，仅补布局） ===== */
+.toolbar-overflow-anchor {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-left: 6px;
+  border-left: var(--ye-border-width) solid var(--ye-toolbar-divider);
+}
+
+.toolbar-overflow-anchor[hidden],
+.toolbar-overflow-tray[hidden] {
+  display: none;
+}
+
+.toolbar-overflow-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 6px 8px;
+}
+
+.toolbar-overflow-tray .tool-row {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  min-height: 32px;
+}
+
+.toolbar-overflow-tray .tool-row + .tool-row {
+  padding-left: 6px;
+  border-left: var(--ye-border-width) solid var(--ye-toolbar-divider);
 }
 
 /* ===== 查找 / 替换命中高亮 ===== */
 .ProseMirror .search-result {
-  background: rgb(255 235 59 / 42%);
+  background: rgb(255 235 59 / 38%);
   border-radius: 2px;
 }
 
 .ProseMirror .search-result-current {
-  background: rgb(255 193 7 / 50%);
+  outline: 1px solid rgb(245 124 0 / 75%);
+  background: rgb(255 152 0 / 55%);
 }

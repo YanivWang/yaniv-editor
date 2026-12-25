@@ -11,13 +11,13 @@
     :class="appearanceClass"
     :data-color-mode="resolvedColorMode"
   >
-    <div class="image-menu-content">
+    <div class="image-menu-content ye-media-menu-content">
       <!-- 对齐方式 -->
-      <div class="image-menu-group">
+      <div class="image-menu-group ye-media-menu-group">
         <button
           v-for="alignOption in alignOptions"
           :key="alignOption.value"
-          class="image-menu-btn"
+          class="image-menu-btn ye-media-menu-btn"
           :class="{ active: currentAlign === alignOption.value }"
           :title="t(alignOption.titleKey)"
           @mousedown.prevent
@@ -28,9 +28,9 @@
       </div>
 
       <!-- 预览 -->
-      <div class="image-menu-group">
+      <div class="image-menu-group ye-media-menu-group">
         <button
-          class="image-menu-btn"
+          class="image-menu-btn ye-media-menu-btn"
           :title="t('editor.mediaPreview')"
           @mousedown.prevent
           @click="previewImage"
@@ -40,9 +40,9 @@
       </div>
 
       <!-- 删除 -->
-      <div class="image-menu-group">
+      <div class="image-menu-group ye-media-menu-group">
         <button
-          class="image-menu-btn image-menu-btn--danger"
+          class="image-menu-btn image-menu-btn--danger ye-media-menu-btn ye-media-menu-btn--danger"
           :title="t('editor.imageDelete')"
           @mousedown.prevent
           @click="deleteImage"
@@ -91,6 +91,7 @@ import { AlignLeftOutlined } from "@/shared/icons/AlignLeftOutlined";
 import { AlignRightOutlined } from "@/shared/icons/AlignRightOutlined";
 import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";
 import { EyeOutlined } from "@/shared/icons/EyeOutlined";
+import { deleteBlockMediaAndMoveSelection } from "@/utils/blockMediaSelection";
 import { createCommandRunner, type EditorChain } from "@/utils/editorCommands";
 
 import { applyImageAlign, findSelectedImage } from "./imageToolbarActions";
@@ -206,69 +207,13 @@ function previewImage() {
  * 删除图片
  */
 function deleteImage() {
+  const { node, pos } = findSelectedImage(editor.value);
+  if (node?.isBlock && pos !== null) {
+    runCommand((chain: EditorChain) =>
+      chain.command(({ tr }) => deleteBlockMediaAndMoveSelection(tr, pos, "backward")),
+    )();
+    return;
+  }
   runCommand((chain: EditorChain) => chain.deleteSelection())();
 }
 </script>
-
-<style scoped>
-.image-menu-content {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 8px;
-  color: var(--ye-text);
-  background: var(--ye-bubble-bg);
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-bubble-shadow);
-}
-
-.image-menu-group {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 0 4px;
-  border-right: var(--ye-border-width) solid var(--ye-border);
-}
-
-.image-menu-group:last-child {
-  border-right: none;
-}
-
-.image-menu-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--ye-radius-sm);
-  transition: background-color var(--ye-transition-fast);
-}
-
-.image-menu-btn:hover:not(:disabled) {
-  background: var(--ye-bg-hover);
-}
-
-.image-menu-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.image-menu-btn.active {
-  color: var(--ye-primary);
-  background: var(--ye-primary-light);
-}
-
-.image-menu-btn--danger {
-  color: var(--ye-danger);
-}
-
-.image-menu-btn--danger:hover:not(:disabled) {
-  background: var(--ye-danger-bg);
-}
-</style>

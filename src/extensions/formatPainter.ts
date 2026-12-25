@@ -4,7 +4,7 @@
  */
 import { Extension } from "@tiptap/core";
 import "@tiptap/extension-highlight";
-import { Plugin } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
 
 import type { Editor } from "@tiptap/core";
 
@@ -145,6 +145,68 @@ function updateCursorStyle(editor: Editor, add: boolean): void {
   }
 }
 
+function canSampleFromSelection(editor: Editor): boolean {
+  const sel = editor.state.selection;
+  if (!sel || sel instanceof NodeSelection) return false;
+  return Boolean(sel.$from?.parent?.isTextblock);
+}
+
+/**
+ * 解析折叠光标所在词的文档范围（用于支持与 Word/飞书一致的「单击目标词应用格式」）。
+ * 优先使用 `Intl.Segmenter` 精确切分中英文词边界，不支持的环境回退到 Unicode 词字符扫描。
+ */
+function resolveWordRangeAtCursor(editor: Editor): { from: number; to: number } | null {
+  const { selection } = editor.state;
+  if (!selection.empty || selection instanceof NodeSelection) return null;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock) return null;
+
+  const text = $from.parent.textContent;
+  if (!text) return null;
+
+  const blockStart = $from.start();
+  const offset = $from.parentOffset;
+
+  const IntlWithSegmenter = Intl as typeof Intl & {
+    Segmenter?: new (
+      locales?: string,
+      options?: { granularity?: "grapheme" | "word" | "sentence" },
+    ) => {
+      segment(input: string): Iterable<{ segment: string; index: number; isWordLike?: boolean }>;
+    };
+  };
+
+  if (typeof IntlWithSegmenter.Segmenter === "function") {
+    try {
+      const segmenter = new IntlWithSegmenter.Segmenter(undefined, { granularity: "word" });
+      for (const part of segmenter.segment(text)) {
+        const start = part.index;
+        const end = start + part.segment.length;
+        if (offset >= start && offset <= end && part.isWordLike) {
+          return { from: blockStart + start, to: blockStart + end };
+        }
+      }
+    } catch {
+      // 回退至正则词边界扫描
+    }
+  }
+
+  const isWordChar = (ch: string) => /[\p{L}\p{N}_]/u.test(ch);
+  let start = offset;
+  let end = offset;
+  if (start > 0 && (end >= text.length || !isWordChar(text[end])) && isWordChar(text[start - 1])) {
+    start -= 1;
+  }
+  if (start < text.length && isWordChar(text[start])) {
+    while (start > 0 && isWordChar(text[start - 1])) start -= 1;
+    end = start + 1;
+    while (end < text.length && isWordChar(text[end])) end += 1;
+    return { from: blockStart + start, to: blockStart + end };
+  }
+
+  return null;
+}
+
 export const FormatPainter = Extension.create<Record<string, never>, FormatPainterStorage>({
   name: "formatPainter",
 
@@ -166,10 +228,9 @@ export const FormatPainter = Extension.create<Record<string, never>, FormatPaint
       startFormatPainting:
         (mode?: 1 | 2) =>
         ({ editor }) => {
-          // 检查是否有选中内容
+          // 允许拖选或折叠光标位于文本块内直接采样当前光标格式（对齐 Word / 飞书 / Google Docs）
           try {
-            const sel = editor.state.selection;
-            if (!sel || sel.empty) {
+            if (!canSampleFromSelection(editor)) {
               return false;
             }
           } catch (error) {
@@ -323,25 +384,43 @@ export const FormatPainter = Extension.create<Record<string, never>, FormatPaint
             return false;
           },
 
-          // 监听鼠标抬起事件，在格式刷激活时自动应用格式
+          // 监听鼠标抬起事件，在格式刷激活时自动应用格式（支持拖选区间与单击目标词）
           handleDOMEvents: {
             mouseup: () => {
               if (storage.isActive && editor) {
                 // 使用 requestAnimationFrame 代替 setTimeout，确保在下一帧执行
                 requestAnimationFrame(() => {
                   // 再次检查格式刷是否仍然激活（可能在延迟期间被取消）
-                  if (!storage.isActive || !editor) {
+                  if (!storage.isActive || !editor || editor.isDestroyed) {
                     return;
                   }
 
                   try {
-                    // 获取当前最新的选区状态
-                    const { state } = editor;
-                    const { empty } = state.selection;
+                    const { state, view } = editor;
+                    const { selection } = state;
 
-                    // 如果有选区，自动应用格式
-                    if (!empty) {
+                    if (!selection.empty) {
                       editor.commands.applyFormat();
+                      return;
+                    }
+
+                    // 单击折叠光标：自动识别光标所在词并刷入格式，刷完后光标归位原点击位置
+                    const wordRange = resolveWordRangeAtCursor(editor);
+                    if (wordRange) {
+                      const clickPos = selection.from;
+                      view.dispatch(
+                        state.tr.setSelection(
+                          TextSelection.create(state.doc, wordRange.from, wordRange.to),
+                        ),
+                      );
+                      editor.commands.applyFormat();
+                      const nextDoc = editor.state.doc;
+                      const clampedPos = Math.min(clickPos, nextDoc.content.size);
+                      editor.view.dispatch(
+                        editor.state.tr.setSelection(
+                          TextSelection.create(nextDoc, clampedPos, clampedPos),
+                        ),
+                      );
                     }
                   } catch (error) {
                     // ignore

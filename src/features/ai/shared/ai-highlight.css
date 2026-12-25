@@ -123,16 +123,10 @@
   padding: 6px 10px;
   font-size: 12px;
   line-height: 1.5;
-  color: #b91c1c;
-  background-color: #fef2f2;
-  border: 1px solid #fecaca;
+  color: var(--ye-danger);
+  background-color: var(--ye-danger-bg);
+  border: 1px solid color-mix(in sRGB, var(--ye-danger) 35%, transparent);
   border-radius: 4px;
-}
-
-[data-color-mode="dark"] .ye-ai-conflict-banner {
-  color: #fca5a5;
-  background-color: rgb(239 68 68 / 14%);
-  border-color: rgb(239 68 68 / 35%);
 }
 
 .ye-ai-panel .ai-loading-icon {

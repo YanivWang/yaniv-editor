@@ -19,6 +19,7 @@ import {
   AiSuggestionPopover,
   ContinueWritingExtension,
   CustomAiExtension,
+  CustomAiPopover,
   getAiSessionController,
   getAiSessionState,
   PolishExtension,
@@ -1050,5 +1051,53 @@ describe("v0.5.0 批次 3 — AI 子系统三层解耦、DecorationSet 状态机
     expect(getAiSessionController(edHeading).accept()).toBe(true);
     expect(edHeading.state.doc.childCount).toBe(3);
     expect(edHeading.getHTML()).toBe("<h2>新二级标题</h2><p>新正文段落</p><p>原有尾段</p>");
+
+    // 6) CustomAiPopover 在结果态与冲突态不得抢焦到底部按钮（仅输入态允许 trapOpenFocus）
+    const pCustom = document.createElement("div");
+    pCustom.className = "yaniv-editor__overlay-portal";
+    document.body.append(pCustom);
+    const customTrigger = document.createElement("button");
+    customTrigger.type = "button";
+    document.body.append(customTrigger);
+    customTrigger.focus();
+
+    const customResultW = mount(CustomAiPopover, {
+      attachTo: pCustom,
+      props: {
+        visible: true,
+        isResultStage: true,
+        suggestedText: "生成结果",
+        portalTarget: pCustom,
+        t: (k) => k,
+      },
+    });
+    try {
+      await nextTick();
+      await flushPromises();
+      expect(customResultW.findComponent({ name: "YePopover" }).props("trapOpenFocus")).toBe(false);
+      expect(pCustom.contains(document.activeElement)).toBe(false);
+    } finally {
+      customResultW.unmount();
+    }
+
+    const customConflictW = mount(CustomAiPopover, {
+      attachTo: pCustom,
+      props: {
+        visible: true,
+        isConflict: true,
+        portalTarget: pCustom,
+        t: (k) => k,
+      },
+    });
+    try {
+      await nextTick();
+      await flushPromises();
+      expect(customConflictW.findComponent({ name: "YePopover" }).props("trapOpenFocus")).toBe(
+        false,
+      );
+      expect(pCustom.contains(document.activeElement)).toBe(false);
+    } finally {
+      customConflictW.unmount();
+    }
   });
 });

@@ -27,8 +27,7 @@
   border-collapse: collapse;
 }
 
-.yaniv-editor .ProseMirror table td,
-.yaniv-editor .ProseMirror table th {
+.yaniv-editor .ProseMirror table :is(td, th) {
   position: relative;
   box-sizing: border-box;
   min-width: 1em;
@@ -39,8 +38,7 @@
   border: var(--ye-border-width) solid var(--ye-table-border);
 }
 
-.yaniv-editor .ProseMirror table td > *,
-.yaniv-editor .ProseMirror table th > * {
+.yaniv-editor .ProseMirror table :is(td, th) > * {
   margin-bottom: 0;
 }
 
@@ -65,13 +63,11 @@
  * 每行会插入独立的 .column-resize-handle（仅 hover 列边界时出现）；拖拽时需隐藏同列边界上的单元格边框，
  * 避免灰色边框与蓝色指示线叠加。视觉宽度 3px，命中区域由 prosemirror 默认 handleWidth=5px 控制。
  */
-.yaniv-editor .ProseMirror table td:has(> .column-resize-handle),
-.yaniv-editor .ProseMirror table th:has(> .column-resize-handle) {
+.yaniv-editor .ProseMirror table :is(td, th):has(> .column-resize-handle) {
   border-right-color: transparent;
 }
 
-.yaniv-editor .ProseMirror table td:has(> .column-resize-handle) + td,
-.yaniv-editor .ProseMirror table th:has(> .column-resize-handle) + th {
+.yaniv-editor .ProseMirror table :is(td, th):has(> .column-resize-handle) + :is(td, th) {
   border-left-color: transparent;
 }
 

@@ -126,6 +126,7 @@ export const enUS: TiptapLocale = {
     formatPainter: "Format Painter",
 
     fontFamily: "Font",
+    defaultFont: "Default",
     fontSize: "Font Size",
     lineHeight: "Line Height",
 

@@ -29,7 +29,7 @@
 }
 
 .yaniv-editor.appearance-default .document-content .ProseMirror {
-  color: #1f2329;
+  color: var(--ye-text);
 }
 
 /* 文档主标题（首个 H1） */
@@ -38,7 +38,6 @@
   font-size: 2.125rem;
   font-weight: 600;
   line-height: 1.3;
-  color: #1f2329;
   letter-spacing: -0.01em;
 }
 
@@ -48,7 +47,6 @@
   font-size: 1.625rem;
   font-weight: 600;
   line-height: 1.35;
-  color: #1f2329;
 }
 
 .yaniv-editor.appearance-default .document-content .ProseMirror h2 {
@@ -56,7 +54,6 @@
   font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.4;
-  color: #1f2329;
 }
 
 .yaniv-editor.appearance-default .document-content .ProseMirror h3 {
@@ -64,7 +61,6 @@
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.45;
-  color: #1f2329;
 }
 
 .yaniv-editor.appearance-default .document-content .ProseMirror h4,
@@ -73,14 +69,12 @@
   margin: 18px 0 6px;
   font-weight: 600;
   line-height: 1.45;
-  color: #1f2329;
 }
 
 /* 正文段落（排版差异，结构见 content.css） */
 .yaniv-editor.appearance-default .document-content .ProseMirror p {
   margin: 0 0 10px;
   line-height: 1.7;
-  color: #1f2329;
 }
 
 /* 列表（排版差异） */
@@ -125,17 +119,6 @@
   /* 与浅色同一比例：全局深色是 15%，本外观取其 0.8 → 12% */
   --ye-primary-light: rgb(76 136 255 / 12%);
   --ye-mark-bg: rgb(255 243 202 / 22%);
-}
-
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror p,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h1,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h2,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h3,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h4,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h5,
-.yaniv-editor.appearance-default[data-color-mode="dark"] .document-content .ProseMirror h6 {
-  color: var(--ye-text);
 }
 
 /* 任务列表间距 */

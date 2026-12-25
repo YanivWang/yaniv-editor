@@ -135,17 +135,27 @@ describe("ToggleBlock 折叠块", () => {
 describe("FormatPainter 格式刷", () => {
   const content = "<p><strong>bold text</strong> plain text</p>";
 
-  it("空选区不能采样", () => {
+  it("文本内折叠光标可直接采样当前格式，非文本块 NodeSelection 拒绝采样", () => {
     const e = mount([FormatPainter], content);
-    expect(e.commands.startFormatPainting()).toBe(false);
+    e.commands.setTextSelection(3);
+    expect(e.commands.startFormatPainting()).toBe(true);
     expect(
       (
         e.storage as unknown as Record<
           string,
-          { isActive: boolean; isContinuous: boolean; formats: unknown }
+          { isActive: boolean; isContinuous: boolean; formats: { bold?: boolean } }
         >
       ).formatPainter.isActive,
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      (
+        e.storage as unknown as Record<
+          string,
+          { isActive: boolean; isContinuous: boolean; formats: { bold?: boolean } }
+        >
+      ).formatPainter.formats.bold,
+    ).toBe(true);
+    e.commands.cancelFormatPainting();
   });
 
   it("有选区时采样成功并进入激活态", () => {

@@ -161,13 +161,15 @@ export const Mention = Node.create<MentionOptions>({
             },
           };
 
+          const contentWithSpace = [nodePayload, { type: "text", text: " " }];
+
           if (!isValidMentionTriggerRange(state, range)) {
             return chain()
               .command(({ tr }) => {
                 tr.setMeta(mentionPluginKey, { deactivate: true } satisfies MentionPluginMeta);
                 return true;
               })
-              .insertContent(nodePayload)
+              .insertContent(contentWithSpace)
               .run();
           }
 
@@ -177,8 +179,7 @@ export const Mention = Node.create<MentionOptions>({
               return true;
             })
             .deleteRange(range)
-            .insertContent(nodePayload)
-            .insertContent(" ")
+            .insertContent(contentWithSpace)
             .run();
         },
     };
@@ -405,7 +406,7 @@ export function resolveMentionItems(editor: Editor | null | undefined): MentionI
 
 export function getMentionSuggestions(query: string, items: MentionItem[] = []): MentionItem[] {
   if (!items.length) return [];
-  const normalized = query.trim().toLowerCase();
+  const normalized = query.trim().replace(/^#/, "").toLowerCase();
   if (!normalized) return items;
   return items.filter((item) => item.label.toLowerCase().includes(normalized));
 }

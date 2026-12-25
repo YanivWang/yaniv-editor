@@ -35,10 +35,12 @@ interface NodeStub {
 
 const updateAttributes = vi.fn();
 const setNodeSelection = vi.fn();
+const deleteNode = vi.fn();
 
 async function mountView(latex: string, options: { editable?: boolean; block?: boolean } = {}) {
   updateAttributes.mockClear();
   setNodeSelection.mockClear();
+  deleteNode.mockClear();
 
   const node: NodeStub = { attrs: { latex, block: options.block ?? false } };
   const editor = {
@@ -55,6 +57,7 @@ async function mountView(latex: string, options: { editable?: boolean; block?: b
           node,
           editor,
           updateAttributes,
+          deleteNode,
           getPos: () => 3,
           selected: false,
           extension: { options: {} },
@@ -235,5 +238,15 @@ describe("编辑态", () => {
     const preview = wrapper!.find(".math-editor__preview");
     expect(preview.exists()).toBe(true);
     expect(preview.html().length).toBeGreaterThan(0);
+  });
+
+  it("新建空公式点击取消或空内容点接受自动删除空节点，不残留占位块", async () => {
+    await mountView("");
+    await wrapper!.find(".math-btn--cancel").trigger("click");
+    expect(deleteNode).toHaveBeenCalledTimes(1);
+
+    await mountView("");
+    await wrapper!.find(".math-btn--save").trigger("click");
+    expect(deleteNode).toHaveBeenCalledTimes(1);
   });
 });

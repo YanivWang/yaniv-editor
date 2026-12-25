@@ -91,7 +91,7 @@ function insertTemplate(tpl: TemplateItem) {
 }
 </script>
 
-<style scoped>
+<style>
 .template-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -120,13 +120,8 @@ function insertTemplate(tpl: TemplateItem) {
 }
 
 .template-card:hover {
-  background: #f0f5ff;
+  background: var(--ye-primary-light);
   border-color: var(--ye-primary);
-}
-
-[data-color-mode="dark"] .template-card:hover {
-  background: #1a3a4d;
-  border-color: #4fc3f7;
 }
 
 .template-card__icon {
@@ -138,13 +133,8 @@ function insertTemplate(tpl: TemplateItem) {
   height: 36px;
   font-size: 20px;
   color: var(--ye-primary);
-  background: #e6f4ff;
+  background: var(--ye-primary-light);
   border-radius: 8px;
-}
-
-[data-color-mode="dark"] .template-card__icon {
-  color: #4fc3f7;
-  background: #1a4d6e;
 }
 
 .template-card__body {
@@ -156,17 +146,13 @@ function insertTemplate(tpl: TemplateItem) {
   margin-bottom: 4px;
   font-size: 14px;
   font-weight: 500;
-  color: #262626;
-}
-
-[data-color-mode="dark"] .template-card__name {
-  color: #e0e0e0;
+  color: var(--ye-text);
 }
 
 .template-card__desc {
   font-size: 12px;
   line-height: 1.4;
-  color: #8c8c8c;
+  color: var(--ye-text-muted);
 }
 
 @media (width <= 480px) {

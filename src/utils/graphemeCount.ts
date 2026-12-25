@@ -55,3 +55,14 @@ export function extractCountableDocumentText(doc: ProseMirrorNode): string {
 export function countDocumentGraphemes(doc: ProseMirrorNode): number {
   return countGraphemes(extractCountableDocumentText(doc));
 }
+
+const WORD_RE =
+  /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g;
+
+export function countWords(text: string | null | undefined): number {
+  return text ? (text.match(WORD_RE)?.length ?? 0) : 0;
+}
+
+export function countDocumentWords(doc: ProseMirrorNode): number {
+  return countWords(extractCountableDocumentText(doc));
+}

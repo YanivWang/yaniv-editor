@@ -89,4 +89,20 @@ describe("useBatchUploadGate", () => {
     gate.end();
     expect(open.value).toBe(true);
   });
+
+  it("提供自定义 onClose 回调时，批次成功结束交由回调关闭弹窗", () => {
+    const open = ref(true);
+    let closedViaCallback = 0;
+    const gate = useBatchUploadGate(open, () => {
+      closedViaCallback += 1;
+      open.value = false;
+    });
+
+    gate.begin();
+    gate.markSuccess();
+    gate.end();
+
+    expect(closedViaCallback).toBe(1);
+    expect(open.value).toBe(false);
+  });
 });

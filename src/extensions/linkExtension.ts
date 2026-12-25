@@ -2,6 +2,7 @@
  * Shared Link extension factory — used by Full and Inline extension builders
  */
 import { Link } from "@tiptap/extension-link";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { registerCustomProtocol } from "linkifyjs";
 
 import { createLinkHrefGuardPlugin } from "@/utils/linkHrefPolicy";
@@ -13,19 +14,38 @@ import { normalizeSafeUrl } from "@/utils/safeUrl";
 // 因此这里提前注册，并把 configure 的 protocols 传成空数组。
 registerCustomProtocol("tel");
 
-/**
- * `isAllowedUri` 只管 DOM 边界与命令；JSON 与任意事务这两条要靠守卫插件兜底，
- * 见 `utils/linkHrefPolicy.ts` 文件头。
- */
+const linkModClickKey = new PluginKey("linkModClick");
+
 const SafeLink = Link.extend({
+  inclusive: () => false,
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), createLinkHrefGuardPlugin(this.type)];
+    return [
+      ...(this.parent?.() ?? []),
+      createLinkHrefGuardPlugin(this.type),
+      new Plugin({
+        key: linkModClickKey,
+        props: {
+          handleClick(view, _pos, event) {
+            if (!view.editable || event.button !== 0 || !(event.metaKey || event.ctrlKey)) {
+              return false;
+            }
+            const link = event.target instanceof Element ? event.target.closest("a") : null;
+            if (!link || !view.dom.contains(link)) return false;
+            const href = normalizeSafeUrl(link.getAttribute("href") ?? "");
+            if (!href) return false;
+            event.preventDefault();
+            window.open(href, "_blank", "noopener,noreferrer");
+            return true;
+          },
+        },
+      }),
+    ];
   },
 });
 
 export function createLinkExtension() {
   return SafeLink.configure({
-    openOnClick: true,
+    openOnClick: false,
     protocols: [],
     isAllowedUri: (url) => normalizeSafeUrl(url) !== null,
     HTMLAttributes: {

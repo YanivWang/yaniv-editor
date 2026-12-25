@@ -8,6 +8,7 @@
     :width="420"
     :wrap-class-name="modalWrapClass"
     :content-style="dialogContentStyle"
+    @open-auto-focus="onOpenAutoFocus"
     @cancel="onClose"
   >
     <div class="find-replace-form">
@@ -18,13 +19,20 @@
           :placeholder="t('editor.findPlaceholder')"
           :aria-label="t('editor.findPlaceholder')"
           allow-clear
-          @press-enter="handleFindNext"
-        />
+          @press-enter="handleTermEnter"
+        >
+          <template #suffix>
+            <span v-if="matchCounterText" class="find-replace-form__count" aria-live="polite">
+              {{ matchCounterText }}
+            </span>
+          </template>
+        </YeInput>
         <YeInput
           v-model="replaceWith"
           :placeholder="t('editor.replacePlaceholder')"
           :aria-label="t('editor.replacePlaceholder')"
           allow-clear
+          @press-enter="handleReplace"
         />
         <YeCheckbox v-model="caseSens">{{ t("editor.findReplaceMatchCase") }}</YeCheckbox>
         <p
@@ -122,6 +130,14 @@ const caseSens = ref(false);
 const regexRejected = ref(false);
 const searchTruncated = ref(false);
 const matchCount = ref(0);
+const resultIndex = ref(0);
+
+const matchCounterText = computed(() => {
+  if (!term.value.trim()) return "";
+  return matchCount.value > 0
+    ? `${Math.min(resultIndex.value + 1, matchCount.value)} / ${matchCount.value}`
+    : "0 / 0";
+});
 
 const statusNotice = computed(() => {
   if (regexRejected.value) return t("editor.findReplaceRegexRejected");
@@ -135,6 +151,7 @@ function syncStatusFromStorage() {
   const raw = e.storage as unknown as {
     searchReplace?: {
       results?: Array<{ from: number; to: number }>;
+      resultIndex?: number;
       regexRejected?: boolean;
       searchTruncated?: boolean;
     };
@@ -143,6 +160,7 @@ function syncStatusFromStorage() {
   regexRejected.value = Boolean(s?.regexRejected);
   searchTruncated.value = Boolean(s?.searchTruncated);
   matchCount.value = s?.results?.length ?? 0;
+  resultIndex.value = s?.resultIndex ?? 0;
 }
 
 function syncStorageToVue() {
@@ -185,11 +203,15 @@ watch(visible, (opened, _prev, onCleanup) => {
   if (opened) {
     syncStorageToVue();
     updateDialogPosition();
+    const e = editor.value;
+    if (e) e.on("transaction", syncStatusFromStorage);
     const stop = subscribeEditorScroll(() => editorRoot?.value ?? null, updateDialogPosition);
-    onCleanup(stop);
+    onCleanup(() => {
+      stop();
+      e?.off("transaction", syncStatusFromStorage);
+    });
     void nextTick(() => {
       updateDialogPosition();
-      termInputRef.value?.focus();
     });
   } else {
     dialogContentStyle.value = undefined;
@@ -197,17 +219,32 @@ watch(visible, (opened, _prev, onCleanup) => {
   }
 });
 
+function onOpenAutoFocus(event: Event) {
+  if (!termInputRef.value) return;
+  event.preventDefault();
+  termInputRef.value.focus();
+}
+
 useFindReplaceHotkey({
   enabled: () => true,
   onOpen: () => {
     syncStorageToVue();
+    const wasVisible = visible.value;
     open();
+    if (wasVisible) {
+      termInputRef.value?.focus();
+    }
   },
 });
 
 function onClose() {
   const e = editor.value;
-  if (e) e.commands.setSearchReplaceTerm("");
+  if (e) {
+    e.commands.setSearchReplaceTerm("");
+    e.commands.setSearchReplaceReplaceTerm("");
+  }
+  term.value = "";
+  replaceWith.value = "";
   close();
   editor.value?.commands.focus();
 }
@@ -216,12 +253,22 @@ function revealHit() {
   editor.value?.commands.searchReplaceSelectCurrent();
 }
 
+function handleTermEnter(event: KeyboardEvent) {
+  if (event.shiftKey) {
+    handleFindPrev();
+  } else {
+    handleFindNext();
+  }
+}
+
 function handleFindNext() {
   editor.value?.commands.searchReplaceFindNext();
+  syncStatusFromStorage();
 }
 
 function handleFindPrev() {
   editor.value?.commands.searchReplaceFindPrevious();
+  syncStatusFromStorage();
 }
 
 function handleReplace() {
@@ -245,6 +292,14 @@ function handleReplaceAll() {
   flex-direction: column;
   gap: 8px;
   width: 100%;
+}
+
+.find-replace-form__count {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ye-text-secondary);
+  white-space: nowrap;
 }
 
 .find-replace-form__actions {

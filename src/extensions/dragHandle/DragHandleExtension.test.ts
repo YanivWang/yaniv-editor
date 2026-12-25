@@ -303,6 +303,7 @@ describe("块菜单：结构、目标与开合", () => {
       "blockquote",
       "bulletList",
       "orderedList",
+      "taskList",
       "codeBlock",
       "toggleBlock",
       "callout",

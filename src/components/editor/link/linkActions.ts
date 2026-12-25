@@ -1,3 +1,5 @@
+import { TextSelection } from "@tiptap/pm/state";
+
 import type { Editor } from "@tiptap/core";
 
 /** 写进文档的链接属性（与 `linkExtension` 的渲染属性各司其职） */
@@ -21,12 +23,19 @@ export function shouldReplaceExistingLink(editor: Editor): boolean {
   return !editor.state.selection.empty || editor.isActive("link");
 }
 
-/** 应用链接：按 {@link shouldReplaceExistingLink} 选择命令路径 */
+/** 应用链接：按 {@link shouldReplaceExistingLink} 选择命令路径，完成后折叠光标至链接末尾避免继续打字误覆写 */
 export function applyLinkToEditor(editor: Editor, safeUrl: string): void {
   const chain = editor.chain().focus();
 
   if (shouldReplaceExistingLink(editor)) {
-    chain.extendMarkRange("link").setLink(buildLinkAttrs(safeUrl)).run();
+    chain
+      .extendMarkRange("link")
+      .setLink(buildLinkAttrs(safeUrl))
+      .command(({ tr }) => {
+        tr.setSelection(TextSelection.create(tr.doc, tr.selection.to));
+        return true;
+      })
+      .run();
     return;
   }
 

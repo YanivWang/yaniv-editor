@@ -14,6 +14,7 @@
 import type { MediaUploadHandler } from "@/core/editorTypes";
 import { showOverlayNotice, showOverlayToast } from "@/core/overlayFeedback";
 import { EDITOR_ROOT_CLASS, OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
+import { insertBlockMediaAndSelect } from "@/utils/blockMediaSelection";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
 
 import type { Editor } from "@tiptap/core";
@@ -151,8 +152,20 @@ export async function executeImageBatchUploadWorkflow(
   const onTransaction = ({ transaction }: { transaction: Transaction }) => {
     if (!transaction.docChanged) return;
     if (isInternalInsert) {
-      // `assoc = 1` 精确映射到刚插入图片节点切片的正后方，使下一张图片严格紧接其后正序排布
-      const afterInserted = transaction.mapping.map(internalInsertTargetEnd, 1);
+      // 追踪本次插入实际写入切片的结束位置（支持块级 image 插入段落后或替换空段），
+      // 确保下一张图片严格紧接刚插入图片的正后方正序排布
+      let afterInserted = transaction.mapping.map(internalInsertTargetEnd, 1);
+      for (let i = transaction.steps.length - 1; i >= 0; i -= 1) {
+        const map = transaction.mapping.maps[i];
+        let stepEnd: number | null = null;
+        map.forEach((_oldStart, _oldEnd, _newStart, newEnd) => {
+          stepEnd = newEnd;
+        });
+        if (stepEnd !== null) {
+          afterInserted = transaction.mapping.slice(i + 1).map(stepEnd, 1);
+          break;
+        }
+      }
       cursorFrom = afterInserted;
       cursorTo = afterInserted;
       return;
@@ -245,7 +258,14 @@ export async function executeImageBatchUploadWorkflow(
         try {
           inserted = editor
             .chain()
-            .insertContentAt({ from, to }, { type: "image", attrs: { src: resolvedUrl } })
+            .command(({ tr, commands }) =>
+              insertBlockMediaAndSelect(
+                { tr, commands },
+                { type: "image", attrs: { src: resolvedUrl } },
+                { from, to },
+                "image",
+              ),
+            )
             .run();
         } finally {
           isInternalInsert = false;

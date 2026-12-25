@@ -19,6 +19,7 @@
           ]"
           :style="resolvedContentStyle"
           :aria-modal="modal ? 'true' : undefined"
+          @open-auto-focus="onOpenAutoFocus"
           @escape-key-down="onEscapeKeyDown"
           @pointer-down-outside="onPointerDownOutside"
           @interact-outside="onInteractOutside"
@@ -139,6 +140,7 @@ const props = withDefaults(defineProps<YeDialogProps>(), {
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
+  openAutoFocus: [event: Event];
   ok: [];
   cancel: [];
 }>();
@@ -215,6 +217,25 @@ function onInteractOutside(event: Event) {
 
 function onCloseAutoFocus(event: Event) {
   focusRestore.handleCloseAutoFocus(event);
+}
+
+/**
+ * 接管 reka-ui FocusScope 挂载首焦：
+ * - 优先透传 `openAutoFocus` 给调用方；若调用方已 `event.preventDefault()`（如输入类弹窗显式聚焦输入框），直接尊重；
+ * - 否则阻止 FocusScope 默认将首焦打到 DOM 首个可 Tab 子元素（即 header 中的 `.ye-dialog-close` 关闭按钮，
+ *   那会导致从正文或下拉菜单打开弹窗时右上角关闭按钮直接亮起 `:focus-visible` 焦点环，且误按 Enter/Space 会立刻关闭弹窗），
+ *   改为将初始焦点落到 `DialogContent` 容器自身（`role="dialog"`、`tabindex="-1"`，无视觉焦点环，
+ *   同时完整保留读屏播报、`Esc` 关闭、焦点陷阱与 `Tab` 键盘导航）。
+ */
+function onOpenAutoFocus(event: Event) {
+  emit("openAutoFocus", event);
+  if (event.defaultPrevented) return;
+
+  event.preventDefault();
+  const contentEl = event.target instanceof HTMLElement ? event.target : event.currentTarget;
+  if (contentEl instanceof HTMLElement) {
+    contentEl.focus({ preventScroll: true });
+  }
 }
 
 defineExpose({

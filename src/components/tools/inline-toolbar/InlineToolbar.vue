@@ -5,27 +5,42 @@
     role="toolbar"
     :aria-label="t('editor.toolbarLabel')"
   >
-    <component :is="UndoRedoButton" v-if="config.undoRedo" :editor="editor" />
-    <component :is="HeadingControl" v-if="config.heading" variant="dropdown" :editor="editor" />
-    <component :is="TextFormatButtons" v-if="config.textFormat" :editor="editor" />
-    <component :is="ListTools" v-if="config.list" :editor="editor" />
-    <component :is="AlignDropdown" v-if="config.align" :editor="editor" />
-    <component :is="LinkButton" v-if="config.link" :editor="editor" />
-    <component :is="EmojiPickerButton" v-if="config.emoji" :editor="editor" />
-    <component :is="MentionTriggerButton" v-if="config.mention" :editor="editor" />
-    <component
-      :is="ImageUpload"
-      v-if="config.image"
-      :editor="editor"
-      :upload-image="uploadImage"
-      :max-image-size-bytes="maxImageSizeBytes"
-    />
-    <component :is="ClearFormatButton" v-if="config.clearFormat" :editor="editor" />
-    <template v-if="config.font">
-      <component :is="FontFamilySelect" :editor="editor" />
-      <component :is="FontSizeSelect" :editor="editor" />
-    </template>
-    <component :is="CodeBlockDropdown" v-if="config.codeBlock" :editor="editor" />
+    <div class="inline-toolbar__track">
+      <div v-if="config.undoRedo" class="inline-toolbar__group">
+        <component :is="UndoRedoButton" :editor="editor" />
+      </div>
+      <div v-if="config.heading || config.font" class="inline-toolbar__group">
+        <component :is="HeadingControl" v-if="config.heading" variant="dropdown" :editor="editor" />
+        <template v-if="config.font">
+          <component :is="FontFamilySelect" :editor="editor" />
+          <component :is="FontSizeSelect" :editor="editor" />
+        </template>
+      </div>
+      <div v-if="config.textFormat || config.clearFormat" class="inline-toolbar__group">
+        <component :is="TextFormatButtons" v-if="config.textFormat" :editor="editor" />
+        <component :is="ClearFormatButton" v-if="config.clearFormat" :editor="editor" />
+      </div>
+      <div v-if="config.list || config.align" class="inline-toolbar__group">
+        <component :is="ListTools" v-if="config.list" :editor="editor" />
+        <component :is="AlignDropdown" v-if="config.align" :editor="editor" />
+      </div>
+      <div
+        v-if="config.link || config.emoji || config.mention || config.image || config.codeBlock"
+        class="inline-toolbar__group"
+      >
+        <component :is="LinkButton" v-if="config.link" :editor="editor" />
+        <component :is="EmojiPickerButton" v-if="config.emoji" :editor="editor" />
+        <component :is="MentionTriggerButton" v-if="config.mention" :editor="editor" />
+        <component
+          :is="ImageUpload"
+          v-if="config.image"
+          :editor="editor"
+          :upload-image="uploadImage"
+          :max-image-size-bytes="maxImageSizeBytes"
+        />
+        <component :is="CodeBlockDropdown" v-if="config.codeBlock" :editor="editor" />
+      </div>
+    </div>
   </div>
 </template>
 

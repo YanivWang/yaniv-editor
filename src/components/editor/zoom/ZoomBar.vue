@@ -36,7 +36,7 @@ import YeButton from "@/components/primitives/YeButton.vue";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { normalizeMaxLengthLimit } from "@/extensions/maxLengthGuard";
-import { countDocumentGraphemes } from "@/utils/graphemeCount";
+import { countDocumentGraphemes, countDocumentWords } from "@/utils/graphemeCount";
 
 import type { Editor } from "@tiptap/core";
 
@@ -114,10 +114,9 @@ const updateCounts = () => {
   }
 
   try {
-    // Full 与 Inline 共用同一 Intl.Segmenter 字素簇计数真源（闭环 H11）
+    // Full 与 Inline 共用同一 Intl.Segmenter 字素簇计数真源（闭环 H11）；字数同时支持 CJK 汉字与英文按词统计
     characterCount.value = countDocumentGraphemes(editor.value.state.doc);
-    const storage = editor.value.storage.characterCount;
-    wordCount.value = storage?.words?.() ?? 0;
+    wordCount.value = countDocumentWords(editor.value.state.doc);
   } catch (error) {
     console.warn("Failed to get character count:", error);
     characterCount.value = 0;

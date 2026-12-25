@@ -54,17 +54,14 @@
 }
 
 /* ===== Notion 风格 - 全宽无纸张边框布局 ===== */
-.yaniv-editor.appearance-notion.document-layout {
-  background: #ffffff;
-}
-
-.yaniv-editor.appearance-notion .document-container {
+.yaniv-editor.appearance-notion.document-layout,
+.yaniv-editor.appearance-notion .document-container,
+.yaniv-editor.appearance-notion .continuous-pages {
   background: var(--ye-bg);
 }
 
 /* 隐藏纸张阴影和边框 */
 .yaniv-editor.appearance-notion .continuous-pages {
-  background: var(--ye-bg);
   border-radius: 0;
   box-shadow: none;
 }
@@ -76,60 +73,50 @@
 }
 
 /* ===== Notion 风格 - 大标题 ===== */
+.yaniv-editor.document-layout.appearance-notion .ProseMirror :is(h1, h2, h3, h4, h5) {
+  color: var(--ye-text);
+}
+
+.yaniv-editor.document-layout.appearance-notion .ProseMirror :is(h2, h3, h4, h5, h6) {
+  margin-bottom: 4px;
+  line-height: 1.3;
+}
+
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h1 {
   margin-top: 2rem;
   margin-bottom: 4px;
   font-size: 1.875rem;
   font-weight: 700;
-  color: #37352f;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h1:first-child {
   margin-top: 0;
   font-size: 2.5rem;
-  font-weight: 700;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h2 {
   margin-top: 1.5rem;
-  margin-bottom: 4px;
   font-size: 1.5rem;
-  line-height: 1.3;
-  color: #37352f;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h3 {
   margin-top: 1rem;
-  margin-bottom: 4px;
   font-size: 1.25rem;
-  line-height: 1.3;
-  color: #37352f;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h4 {
   margin-top: 0.75rem;
-  margin-bottom: 4px;
   font-size: 1.125rem;
   font-weight: 600;
-  line-height: 1.3;
-  color: #37352f;
 }
 
-.yaniv-editor.document-layout.appearance-notion .ProseMirror h5 {
+.yaniv-editor.document-layout.appearance-notion .ProseMirror :is(h5, h6) {
   margin-top: 0.5rem;
-  margin-bottom: 4px;
   font-size: 1rem;
   font-weight: 600;
-  line-height: 1.3;
-  color: #37352f;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror h6 {
-  margin-top: 0.5rem;
-  margin-bottom: 4px;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.3;
   color: var(--ye-text-secondary);
 }
 
@@ -160,8 +147,9 @@
   color: var(--ye-text);
 }
 
-/* 任务列表：与 Notion 列表项保持相同行距 */
+/* 任务列表：与 Notion 列表项保持相同行距 + 自定义 checkbox */
 .yaniv-editor.document-layout.appearance-notion .ProseMirror ul[data-type="taskList"] > li {
+  gap: 8px;
   padding: 3px 0;
 }
 
@@ -172,11 +160,6 @@
   > div
   > p {
   padding: 0;
-}
-
-/* 任务列表：Notion 风格自定义 checkbox */
-.yaniv-editor.document-layout.appearance-notion .ProseMirror ul[data-type="taskList"] > li {
-  gap: 8px;
 }
 
 .yaniv-editor.document-layout.appearance-notion .ProseMirror ul[data-type="taskList"] > li > label {
@@ -431,29 +414,6 @@
   --ye-code-inline-border: transparent;
 }
 
-.yaniv-editor.appearance-notion.document-layout[data-color-mode="dark"],
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .document-container,
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .continuous-pages {
-  background: #191919;
-}
-
-.yaniv-editor.appearance-notion[data-color-mode="dark"] .document-content .ProseMirror {
-  color: rgba(255, 255, 255, 0.9);
-  background: #191919;
-}
-
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h1,
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h2,
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h3,
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h4,
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h5 {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"] .ProseMirror h6 {
-  color: rgba(255, 255, 255, 0.6);
-}
-
 .yaniv-editor.document-layout.appearance-notion[data-color-mode="dark"]
   .ProseMirror
   ul[data-type="taskList"]
@@ -464,10 +424,9 @@
 }
 
 /* ===== Notion 拖拽手柄与块菜单（自 drag-handle.css 收拢） ===== */
-.yaniv-editor.appearance-notion .drag-handle-plus {
+.yaniv-editor.appearance-notion :is(.drag-handle, .drag-handle-plus) {
   width: 24px;
   height: 24px;
-  color: #cfcfcf;
   border: 1px solid transparent;
   border-radius: 5px;
   transition:
@@ -477,17 +436,12 @@
     box-shadow 0.12s ease;
 }
 
+.yaniv-editor.appearance-notion .drag-handle-plus {
+  color: #cfcfcf;
+}
+
 .yaniv-editor.appearance-notion .drag-handle {
   left: max(12px, var(--drag-handle-left, 0px));
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  transition:
-    opacity 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease,
-    box-shadow 0.12s ease;
 }
 
 .yaniv-editor.appearance-notion .drag-handle:hover,
@@ -523,17 +477,9 @@
   padding: 0 2px;
 }
 
-/* ===== Notion 链接悬浮框 ===== */
+/* ===== Notion 链接悬浮框（仅覆写与 LinkBubbleMenu.vue 不同的紧凑尺寸与配色） ===== */
 .link-bubble-menu-content.appearance-notion {
   padding: 6px 8px;
-  background: var(--ye-bubble-bg);
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-bubble-shadow);
-}
-
-.link-bubble-menu-content.appearance-notion .link-url-text {
-  color: var(--ye-text);
 }
 
 .link-bubble-menu-content.appearance-notion .link-divider {
@@ -543,20 +489,10 @@
 .link-bubble-menu-content.appearance-notion .link-action-btn {
   width: 28px;
   height: 28px;
-  color: var(--ye-text);
-  border-radius: var(--ye-radius-sm);
-}
-
-.link-bubble-menu-content.appearance-notion .link-action-btn:hover:not(:disabled) {
-  background: var(--ye-bg-hover);
 }
 
 .link-bubble-menu-content.appearance-notion .link-action-btn--danger {
   color: var(--ye-code-text);
-}
-
-.link-bubble-menu-content.appearance-notion .link-action-btn--danger:hover:not(:disabled) {
-  background: var(--ye-danger-bg);
 }
 
 /* ===== Notion 移动端 padding ===== */
@@ -574,21 +510,11 @@
   }
 }
 
-/* ===== Notion 大纲面板 ===== */
+/* ===== Notion 大纲面板（与 outline.css 同值的 border / empty / item 基础色直接继承） ===== */
 .yaniv-editor.appearance-notion .outline-panel {
   color: var(--ye-text);
   background: var(--ye-bubble-bg);
-  border-right: var(--ye-border-width) solid var(--ye-border);
   box-shadow: var(--ye-bubble-shadow);
-}
-
-.yaniv-editor.appearance-notion .outline-panel--top-right {
-  border-right: none;
-  border-left: var(--ye-border-width) solid var(--ye-border);
-}
-
-.yaniv-editor.appearance-notion .outline-panel__header {
-  border-bottom: var(--ye-border-width) solid var(--ye-border);
 }
 
 .yaniv-editor.appearance-notion .outline-panel__title {
@@ -599,57 +525,31 @@
   color: var(--ye-text-secondary);
 }
 
-.yaniv-editor.appearance-notion .outline-panel__close:hover {
+.yaniv-editor.appearance-notion
+  :is(.outline-panel__close:hover, .outline-panel__item:hover, .outline-panel__item.is-active) {
   color: var(--ye-text);
   background: var(--ye-bg-hover);
 }
 
-.yaniv-editor.appearance-notion .outline-panel__item {
-  color: var(--ye-text-secondary);
-}
-
-.yaniv-editor.appearance-notion .outline-panel__item:hover,
-.yaniv-editor.appearance-notion .outline-panel__item.is-active {
-  color: var(--ye-text);
-  background: var(--ye-bg-hover);
-}
-
-.yaniv-editor.appearance-notion .outline-panel__empty {
-  color: var(--ye-text-muted);
-}
-
-/* ===== Notion 图片/表格工具条（overlay portal 内 BubbleMenu 浮层） ===== */
-.yaniv-editor.appearance-notion .image-bubble-menu,
-.yaniv-editor.appearance-notion .table-bubble-menu,
-.image-bubble-menu.appearance-notion,
-.table-bubble-menu.appearance-notion {
+/* ===== Notion 图片/表格工具条（基础背景与色值继承自 ImageToolbar/table.css，仅覆写紧凑间距与细描边） ===== */
+.yaniv-editor.appearance-notion :is(.image-bubble-menu, .table-bubble-menu),
+:is(.image-bubble-menu, .table-bubble-menu).appearance-notion {
   padding: 2px;
-  background: var(--ye-bubble-bg);
   border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-md);
-  box-shadow: var(--ye-bubble-shadow);
 }
 
-.yaniv-editor.appearance-notion .image-menu-btn,
-.yaniv-editor.appearance-notion .table-menu-btn,
-.image-bubble-menu.appearance-notion .image-menu-btn,
-.table-bubble-menu.appearance-notion .table-menu-btn {
-  color: var(--ye-text);
+:is(
+    .yaniv-editor.appearance-notion,
+    .image-bubble-menu.appearance-notion,
+    .table-bubble-menu.appearance-notion
+  )
+  :is(.image-menu-btn, .table-menu-btn) {
   border-radius: 4px;
 }
 
-.yaniv-editor.appearance-notion .image-menu-btn:hover,
-.yaniv-editor.appearance-notion .table-menu-btn:hover:not(:disabled),
-.image-bubble-menu.appearance-notion .image-menu-btn:hover,
-.table-bubble-menu.appearance-notion .table-menu-btn:hover:not(:disabled) {
+:is(.yaniv-editor.appearance-notion, .table-bubble-menu.appearance-notion)
+  .table-menu-btn:hover:not(:disabled) {
   color: var(--ye-text);
-  background: var(--ye-bg-hover);
-}
-
-.yaniv-editor.appearance-notion .image-menu-btn.active,
-.image-bubble-menu.appearance-notion .image-menu-btn.active {
-  color: var(--ye-primary);
-  background: var(--ye-primary-light);
 }
 
 /* ===== Notion 查找替换弹窗 ===== */
@@ -657,8 +557,4 @@
   background: var(--ye-bubble-bg);
   border-radius: var(--ye-radius-md);
   box-shadow: var(--ye-bubble-shadow);
-}
-
-.yaniv-editor.appearance-notion .yaniv-find-replace-modal .ye-dialog-header {
-  border-bottom: var(--ye-border-width) solid var(--ye-border);
 }

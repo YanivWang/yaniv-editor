@@ -5,6 +5,10 @@
 
 import Image from "@tiptap/extension-image";
 
+import {
+  createBlockMediaKeyboardShortcuts,
+  insertBlockMediaAndSelect,
+} from "@/utils/blockMediaSelection";
 import { parseSize } from "@/utils/mediaSize";
 import { applyMediaSrc, createMediaSrcGuardPlugin } from "@/utils/mediaSrcPolicy";
 import { normalizeSafeMediaUrl } from "@/utils/safeUrl";
@@ -29,15 +33,38 @@ export interface ResizableImageOptions {
 
 export const ResizableImage = Image.extend<ResizableImageOptions>({
   name: "image",
+  priority: 120,
 
   addOptions() {
     return {
       ...this.parent?.(),
       HTMLAttributes: {},
-      inline: true,
+      inline: false,
       allowBase64: true,
       enableResize: true,
     };
+  },
+
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      setImage:
+        (options) =>
+        ({ tr, commands }) =>
+          insertBlockMediaAndSelect(
+            { tr, commands },
+            {
+              type: this.name,
+              attrs: options,
+            },
+            undefined,
+            this.name,
+          ),
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return createBlockMediaKeyboardShortcuts(this.name);
   },
 
   addAttributes() {
@@ -104,6 +131,7 @@ export const ResizableImage = Image.extend<ResizableImageOptions>({
       const dom = document.createElement("div");
       dom.className = "resizable-image-wrapper";
       dom.setAttribute("data-type", "resizable-image-wrapper");
+      dom.setAttribute("contenteditable", "false");
 
       if (node.attrs.align) {
         dom.style.textAlign = node.attrs.align;

@@ -28,6 +28,18 @@
 }
 
 /*
+ * 保护 ProseMirror `.ProseMirror-hideselection`（表格多格 CellSelection / 块级 NodeSelection）：
+ * 1. 上方的 `.yaniv-editor ::selection` 与 `.yaniv-editor .ProseMirror` 优先级高于/晚于 Tiptap 内置样式；
+ * 2. Chrome 下 `prosemirror-view` 在 `mouseDown.delaySelUpdate()` 拖拽期间会延迟添加 `.ProseMirror-hideselection`，
+ *    而 `.selectedCell` 已同步挂载，需以 `table:has(.selectedCell)` 在按住左键拖选全程即时隐藏原生线性蓝条与光标。
+ */
+.yaniv-editor .ProseMirror-hideselection::selection,
+.yaniv-editor .ProseMirror-hideselection ::selection,
+.yaniv-editor .ProseMirror table:has(.selectedCell) ::selection {
+  background-color: transparent;
+}
+
+/*
  * 光标色。`--ye-caret` 早就按不变量 26 的形状 C 分层声明好了（`:root`、
  * `.yaniv-editor` 实例作用域、深色段各一份，值都是 `var(--ye-primary)`），
  * 却一直没有任何规则读它——「配了值却没写规则」，与选中色同型。
@@ -38,6 +50,11 @@
  */
 .yaniv-editor .ProseMirror {
   caret-color: var(--ye-caret);
+}
+
+.yaniv-editor .ProseMirror.ProseMirror-hideselection,
+.yaniv-editor .ProseMirror table:has(.selectedCell) {
+  caret-color: transparent;
 }
 
 /* ========== 内置 SVG 图标基线 ========== */

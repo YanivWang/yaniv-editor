@@ -349,6 +349,9 @@ function flattenCellBlocksToInlineText(
       if (b.type === "paragraph" || b.type === "heading") {
         return serializeInlineSequence(cellCtx, b.content, `${bPath}.content`).trim();
       }
+      if (b.type === "image") {
+        return serializeInlineNode(cellCtx, b, bPath);
+      }
       addWarning(ctx, "LOSSY_TABLE_STRUCTURE", bPath, b.type ?? "block");
       if (b.type === "codeBlock") {
         return wrapInlineCodeSpan((b.content ?? []).map((t) => t.text ?? "").join(""), true);
@@ -515,6 +518,10 @@ function serializeBlockNode(ctx: SerializerContext, node: JSONContent, path: str
 
     case "table": {
       return serializeTableNode(ctx, node, path);
+    }
+
+    case "image": {
+      return serializeInlineNode(ctx, node, path);
     }
 
     case "video":

@@ -690,6 +690,16 @@ function focusSearchHit(
   tr.setSelection(TextSelection.create(tr.doc, hit.from, hit.to));
   if (scroll) tr.scrollIntoView();
 
+  // 用户正在外部输入框（如查找/替换框）中通过 Enter / Shift+Enter 连续跳转时，
+  // 不得把焦点偷回正文，否则下一次 Enter 会直接删除选中的命中词；点击按钮时照常交还焦点（不变量 #58）。
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  if (
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+    !editor.view.dom.contains(active)
+  ) {
+    return true;
+  }
+
   const storage = (editor.storage as unknown as { searchReplace: SearchReplaceStorage })
     .searchReplace;
   if (storage.pendingFocusRafId !== null) {

@@ -1,5 +1,9 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 
+import {
+  createBlockMediaKeyboardShortcuts,
+  insertBlockMediaAndSelect,
+} from "@/utils/blockMediaSelection";
 import { normalizeSafeFrameUrl, normalizeSafeMediaUrl, normalizeSafeUrl } from "@/utils/safeUrl";
 import { createStyleAndAttrGuardPlugin } from "@/utils/styleValuePolicy";
 
@@ -160,10 +164,11 @@ export const Embed = Node.create({
     return {
       setEmbed:
         (options) =>
-        ({ chain }) => {
+        ({ tr, commands }) => {
           const provider = options.provider ?? resolveEmbedProvider(options.url);
-          return chain()
-            .insertContent({
+          return insertBlockMediaAndSelect(
+            { tr, commands },
+            {
               type: this.name,
               attrs: {
                 url: options.url,
@@ -172,10 +177,16 @@ export const Embed = Node.create({
                 image: options.image ?? null,
                 provider,
               },
-            })
-            .run();
+            },
+            undefined,
+            this.name,
+          );
         },
     };
+  },
+
+  addKeyboardShortcuts() {
+    return createBlockMediaKeyboardShortcuts(this.name);
   },
 
   addNodeView() {
@@ -282,7 +293,14 @@ export const Embed = Node.create({
       renderContent();
       syncWrapperAttributes();
 
-      dom.addEventListener("click", () => {
+      dom.addEventListener("click", (event) => {
+        const isBookmarkClick =
+          event.target instanceof Element &&
+          Boolean(event.target.closest("a.embed-block__bookmark"));
+        // 编辑态单击书签卡片仅选中节点不误跳走；按住 Cmd/Ctrl+点击 或预览态放行正常导航
+        if (isBookmarkClick && editor.isEditable && !(event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+        }
         const pos = typeof getPos === "function" ? getPos() : null;
         if (pos == null) return;
         editor.commands.setNodeSelection(pos);

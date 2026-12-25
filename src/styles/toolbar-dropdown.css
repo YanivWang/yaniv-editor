@@ -68,6 +68,9 @@
 
 .ye-dropdown-btn__label {
   flex-shrink: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   line-height: 1;
 }
@@ -118,7 +121,7 @@
   gap: 8px;
   align-items: center;
   width: 100%;
-  min-width: 120px;
+  min-width: 72px;
   font-size: 14px;
 }
 

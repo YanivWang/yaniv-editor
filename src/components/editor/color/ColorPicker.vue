@@ -41,7 +41,7 @@
           <!-- 分隔线 -->
           <div class="ye-color-picker-separator" />
           <!-- 标题 -->
-          <div class="ye-color-picker-title">{{ t("editor.colors") }}</div>
+          <div class="ye-color-picker-title">{{ buttonTitle }}</div>
           <!-- 预览文字：根据类型显示文字颜色或背景颜色效果 -->
           <div
             class="ye-color-picker-preview-text"
@@ -225,8 +225,8 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   /** 颜色值更新事件（v-model 支持） */
   (e: "update:modelValue", value: string | undefined): void;
-  /** 颜色选择事件 */
-  (e: "select", value: string): void;
+  /** 颜色选择事件（点击清空按钮时附加 `{ cleared: true }`，供编辑器调用 unsetColor / unsetHighlight） */
+  (e: "select", value: string, meta?: { cleared?: boolean }): void;
 }>();
 
 /**
@@ -466,31 +466,42 @@ watch(showAdvancedPicker, (isOpen) => {
  * 统一触发颜色变化事件
  * @param color - 颜色值
  */
-const updateColor = (color: string) => {
+const updateColor = (color: string, meta?: { cleared?: boolean }) => {
   emit("update:modelValue", color);
-  emit("select", color);
+  emit("select", color, meta);
 };
 
 /**
- * 处理颜色选择
+ * 处理颜色选择（点选色块后自动收起弹层，与主流文档编辑器保持一致）
  * @param color - 选中的颜色值
  */
 const handleSelectColor = (color: string) => {
-  updateColor(normalizeColor(color));
+  const normalized = normalizeColor(color);
+  const isNotionDefault =
+    props.palette === "notion" &&
+    ((props.type === "text" && normalized === normalizeColor(NOTION_DEFAULT_TEXT)) ||
+      (props.type === "background" && normalized === normalizeColor(NOTION_DEFAULT_HIGHLIGHT)));
+  updateColor(normalized, isNotionDefault ? { cleared: true } : undefined);
+  showPicker.value = false;
 };
 
 /**
  * 清空颜色
- * @description 按 type 与色板取默认值：
- *   - text：office → '#000000'，notion → NOTION_DEFAULT_TEXT
- *   - background：office → 'transparent'，notion → NOTION_DEFAULT_HIGHLIGHT
+ * @description 附加 `{ cleared: true }` 元信息通知编辑器调用真正的 `unsetColor()` / `unsetHighlight()`
+ * （避免暗色下写死 `#000000` 变黑字或残留 `<mark data-color="transparent">`），
+ * 同时保留默认色值作为首参兼容外部消费者；完成后自动收起弹层。
  */
 const clearColor = () => {
-  if (props.type === "text") {
-    updateColor(props.palette === "notion" ? NOTION_DEFAULT_TEXT : "#000000");
-    return;
-  }
-  updateColor(props.palette === "notion" ? NOTION_DEFAULT_HIGHLIGHT : "transparent");
+  const fallback =
+    props.type === "text"
+      ? props.palette === "notion"
+        ? NOTION_DEFAULT_TEXT
+        : "#000000"
+      : props.palette === "notion"
+        ? NOTION_DEFAULT_HIGHLIGHT
+        : "transparent";
+  updateColor(fallback, { cleared: true });
+  showPicker.value = false;
 };
 
 /**
@@ -551,7 +562,7 @@ watch(normalizedColor, (newColor) => {
 });
 </script>
 
-<style lang="scss" scoped>
+<style lang="scss">
 /* ===== 颜色选择按钮 ===== */
 .ye-color-current-btn {
   position: relative;
@@ -597,7 +608,7 @@ watch(normalizedColor, (newColor) => {
   line-height: 0;
   color: inherit;
 
-  :deep(.color-icon) {
+  .color-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -606,14 +617,14 @@ watch(normalizedColor, (newColor) => {
     line-height: 0;
   }
 
-  :deep(.color-icon--text) {
+  .color-icon--text {
     font-family: var(--ye-font-family);
     font-size: 16px;
     font-weight: 600;
     line-height: 1;
   }
 
-  :deep(.color-icon--background .ye-icon) {
+  .color-icon--background .ye-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -621,7 +632,7 @@ watch(normalizedColor, (newColor) => {
     line-height: 0;
   }
 
-  :deep(.color-icon--background .ye-icon svg) {
+  .color-icon--background .ye-icon svg {
     display: block;
   }
 }
@@ -724,8 +735,11 @@ watch(normalizedColor, (newColor) => {
 .ye-color-clear-icon {
   font-size: 18px;
   line-height: 1;
-  color: var(--ye-text-secondary);
-  transition: color var(--ye-transition-fast);
+  color: var(--ye-text);
+  opacity: 0.78;
+  transition:
+    color var(--ye-transition-fast),
+    opacity var(--ye-transition-fast);
 }
 
 .ye-color-picker-section {
@@ -832,11 +846,9 @@ watch(normalizedColor, (newColor) => {
   align-items: center;
 }
 
-.ye-color-picker-color-input {
-  width: 60px;
+.ye-color-picker-color-input,
+.ye-color-picker-color-text {
   height: 32px;
-  padding: 0;
-  cursor: pointer;
   background: var(--ye-bg);
   border: var(--ye-border-width) solid var(--ye-border);
   border-radius: var(--ye-radius-sm);
@@ -848,22 +860,18 @@ watch(normalizedColor, (newColor) => {
   }
 }
 
+.ye-color-picker-color-input {
+  width: 60px;
+  padding: 0;
+  cursor: pointer;
+}
+
 .ye-color-picker-color-text {
   flex: 1;
-  height: 32px;
   padding: 4px 10px;
   font: inherit;
   font-size: 14px;
   color: var(--ye-text);
-  background: var(--ye-bg);
-  border: var(--ye-border-width) solid var(--ye-border);
-  border-radius: var(--ye-radius-sm);
-
-  &:hover,
-  &:focus {
-    outline: none;
-    border-color: var(--ye-primary);
-  }
 
   &::placeholder {
     color: var(--ye-placeholder-color);

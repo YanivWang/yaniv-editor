@@ -122,6 +122,7 @@ export const zhCN: TiptapLocale = {
     formatPainter: "格式刷",
 
     fontFamily: "字体",
+    defaultFont: "默认字体",
     fontSize: "字号",
     lineHeight: "行距",
 

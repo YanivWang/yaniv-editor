@@ -105,4 +105,203 @@ test.describe("图片拖拽改尺寸", () => {
 
     assertNoRuntimeErrors(errors, "image resize click only");
   });
+
+  test("块级图片独立成块（不包在 p 内）、不污染文末 HTML，点击图片下方空白自动落新段落光标并可输入", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+
+    await insertImageAtEnd(page, SAMPLE_PNG);
+    const wrapper = page.locator(".ProseMirror > .resizable-image-wrapper").last();
+    await expect(wrapper).toBeVisible();
+    await wrapper.evaluate((el) => el.scrollIntoView({ block: "center" }));
+
+    // 1) 图片是顶层块级节点（非 <p><img></p>），且未点击下方前文末零多余 <p></p>
+    const htmlBeforeClick = await readEditorHtml(page);
+    expect(htmlBeforeClick.trimEnd()).toMatch(/<img\b[^>]*>$/);
+
+    // 2) 虚拟尾随点击区已挂载在图片正下方，且为非编辑态装饰（不进入文档内容）
+    const trailing = page.locator(".ProseMirror > .ye-trailing-block");
+    await expect(trailing).toBeVisible();
+
+    // 3) 点击图片下方空白区域（模拟用户在图片下边空白处点击继续打字）
+    const imgBox = await wrapper.boundingBox();
+    expect(imgBox).not.toBeNull();
+    await page.mouse.click(imgBox!.x + 24, imgBox!.y + imgBox!.height + 24);
+    await page.keyboard.type("图片下方的正文");
+
+    const htmlAfterType = await readEditorHtml(page);
+    expect(htmlAfterType).toMatch(/<img\b[^>]*><p>图片下方的正文<\/p>$/);
+
+    // 4) 选中图片后按 Enter 同样在图片正下方插入新段落（不会误插到图片上面）
+    const image = wrapper.locator("img");
+    await image.click();
+    await expect(wrapper).toHaveClass(/ProseMirror-selectednode/);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("回车新段落");
+
+    const htmlAfterEnter = await readEditorHtml(page);
+    expect(htmlAfterEnter).toMatch(/<img\b[^>]*><p>回车新段落<\/p><p>图片下方的正文<\/p>$/);
+
+    assertNoRuntimeErrors(errors, "block image trailing click & enter");
+  });
+
+  test("在有内容标题上方的空行插入图片后：图片自动高亮选中且工具栏可用，按 Enter 在图与标题间新起段落不误改标题", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+
+    // 1) 在文档首个标题（Yaniv Editor — Full）上方插入一个空行并将光标放入空行
+    const firstHeading = page.locator(".ProseMirror h1").first();
+    await expect(firstHeading).toBeVisible();
+    const originalTitle = (await firstHeading.textContent())?.trim() ?? "";
+    expect(originalTitle.length).toBeGreaterThan(0);
+
+    await readEditorHtml(page);
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      ed.chain().focus().insertContentAt(0, { type: "paragraph" }).setTextSelection(1).run();
+    });
+
+    // 2) 通过顶部工具栏「图片 -> 本地上传」真实上传 PNG 文件（与用户截图场景完全一致）
+    const imageDropdownBtn = page
+      .locator('.yaniv-editor button[title*="图片"], .yaniv-editor button[aria-label*="图片"]')
+      .first();
+    await imageDropdownBtn.click();
+    const localUploadItem = page.locator('[role="menuitem"]', { hasText: /本地|Local/i }).first();
+    await localUploadItem.click();
+
+    const fileInput = page.locator('[role="dialog"] input[type="file"]').first();
+    await expect(fileInput).toBeAttached();
+    const pngBase64 = SAMPLE_PNG.replace(/^data:image\/png;base64,/, "");
+    await fileInput.setInputFiles({
+      name: "banner.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(pngBase64, "base64"),
+    });
+
+    // 3) 弹窗关闭，图片自动处于 NodeSelection 选中态（蓝框 + 缩放手柄 + 图片气泡菜单），且无多余空行
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    const firstWrapper = page.locator(".ProseMirror > .resizable-image-wrapper").first();
+    await expect(firstWrapper).toBeVisible();
+    await expect(firstWrapper).toHaveClass(/ProseMirror-selectednode/);
+    await expect(page.locator(".image-bubble-menu")).toBeVisible();
+
+    const htmlAfterInsert = await readEditorHtml(page);
+    expect(htmlAfterInsert).toMatch(/^<img\b[^>]*><h1\b/);
+
+    // 4) 紧接着直接按 Enter 并输入文字：落在图片正下方新段落中，绝不污染下方原有标题
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("图片下方新段落");
+
+    const htmlAfterEnter = await readEditorHtml(page);
+    expect(htmlAfterEnter).toMatch(/^<img\b[^>]*><p>图片下方新段落<\/p><h1\b/);
+    await expect(page.locator(".ProseMirror h1").first()).toHaveText(originalTitle);
+
+    assertNoRuntimeErrors(errors, "image insert auto-select above heading");
+  });
+
+  test("在「表格示例」标题与下方表格之间的空行插图后按 Backspace 删除：光标退回上一行末尾而非跳进表格第一格", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+    await readEditorHtml(page);
+
+    // 1) 在首个 table 正上方插入空段落并将光标定位到该空段落，再插入图片（模拟：标题后回车建空行 -> 插图）
+    const inserted = await page.evaluate((src) => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      let tablePos = -1;
+      ed.state.doc.forEach((node: { type: { name: string } }, offset: number) => {
+        if (tablePos === -1 && node.type.name === "table") {
+          tablePos = offset;
+        }
+      });
+      if (tablePos <= 0) return false;
+      ed.chain().focus().insertContentAt(tablePos, { type: "paragraph" }).run();
+      ed.chain()
+        .focus()
+        .setTextSelection(tablePos + 1)
+        .setImage({ src })
+        .run();
+      return true;
+    }, SAMPLE_PNG);
+    expect(inserted).toBe(true);
+
+    const selectedWrapper = page.locator(
+      ".ProseMirror > .resizable-image-wrapper.ProseMirror-selectednode",
+    );
+    await expect(selectedWrapper).toBeVisible();
+
+    const firstCell = page.locator(".ProseMirror table th, .ProseMirror table td").first();
+    const originalFirstCellText = (await firstCell.textContent())?.trim() ?? "";
+
+    // 2) 按 Backspace 删除选中的图片，接着输入标记文本验证光标落在上一行末尾而非下方表格首格
+    await page.keyboard.press("Backspace");
+    await expect(selectedWrapper).toHaveCount(0);
+    await page.keyboard.type("（已退回）");
+
+    // 表格第一格内容必须毫发无损，标记文本落在表格上方标题末尾
+    await expect(firstCell).toHaveText(originalFirstCellText);
+    const prevBlockText = await page.evaluate(() => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      return ed.state.selection.$from.parent.textContent;
+    });
+    expect(prevBlockText).toContain("（已退回）");
+
+    assertNoRuntimeErrors(errors, "image backspace before table stays on previous block");
+  });
+
+  test("在「表格示例」标题与下方表格之间的空行插入视频后：自动选中并弹出工具栏，Backspace 删除退回上一行末尾", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+    await readEditorHtml(page);
+
+    const inserted = await page.evaluate(() => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      let tablePos = -1;
+      ed.state.doc.forEach((node: { type: { name: string } }, offset: number) => {
+        if (tablePos === -1 && node.type.name === "table") {
+          tablePos = offset;
+        }
+      });
+      if (tablePos <= 0) return false;
+      ed.chain().focus().insertContentAt(tablePos, { type: "paragraph" }).run();
+      ed.chain()
+        .focus()
+        .setTextSelection(tablePos + 1)
+        .setVideo({ src: "data:video/mp4;base64," })
+        .run();
+      return true;
+    });
+    expect(inserted).toBe(true);
+
+    const selectedVideo = page.locator(".ProseMirror > .video-wrapper.ProseMirror-selectednode");
+    await expect(selectedVideo).toBeVisible();
+    await expect(page.locator(".video-bubble-menu")).toBeVisible();
+
+    const firstCell = page.locator(".ProseMirror table th, .ProseMirror table td").first();
+    const originalFirstCellText = (await firstCell.textContent())?.trim() ?? "";
+
+    await page.keyboard.press("Backspace");
+    await expect(selectedVideo).toHaveCount(0);
+    await page.keyboard.type("（视频已退回）");
+
+    await expect(firstCell).toHaveText(originalFirstCellText);
+    const prevBlockText = await page.evaluate(() => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      return ed.state.selection.$from.parent.textContent;
+    });
+    expect(prevBlockText).toContain("（视频已退回）");
+
+    assertNoRuntimeErrors(errors, "video auto-select and backspace before table");
+  });
 });

@@ -99,6 +99,12 @@ describe("isBubbleMenuVisible 前置拦截", () => {
 });
 
 describe("shouldShowFloatingTextToolbar", () => {
+  it("查找高亮激活期间抑制浮动文本菜单，避免与查找替换面板打架", () => {
+    const editor = makeEditor();
+    (editor.storage as unknown as Record<string, unknown>).searchReplace = { searchTerm: "alpha" };
+    expect(shouldShowFloatingTextToolbar(makeProps({ editor }), false)).toBe(false);
+  });
+
   it("普通文本选区显示", () => {
     expect(shouldShowFloatingTextToolbar(makeProps(), false)).toBe(true);
   });
@@ -264,8 +270,15 @@ describe("shouldShowLinkBubbleMenu", () => {
     expect(seen).toEqual([]);
   });
 
-  it("空选区不显示", () => {
+  it("空选区无链接时不显示，折叠光标落在链接内部时显示并回调 href", () => {
     expect(shouldShowLinkBubbleMenu(makeProps({ from: 2, to: 2 }), false)).toBe(false);
+
+    const state = makeState({ marksAt: { 2: [linkMark(HREF)] } });
+    const seen: string[] = [];
+    expect(
+      shouldShowLinkBubbleMenu(makeProps({ state, from: 2, to: 2 }), false, (h) => seen.push(h)),
+    ).toBe(true);
+    expect(seen).toEqual([HREF]);
   });
 });
 

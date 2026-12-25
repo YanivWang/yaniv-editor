@@ -109,8 +109,20 @@ const focusRestore = useEditorFocusRestore();
 
 watch(
   modelOpen,
-  (next) => {
+  (next, _prev, onCleanup) => {
     focusRestore.onOverlayOpenChange(next, props.triggerEl);
+    if (next && !props.trapOpenFocus && typeof document !== "undefined") {
+      const onEsc = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        focusRestore.markCancelClose();
+        emit("escapeKeyDown", e);
+        handleOpenChange(false);
+      };
+      document.addEventListener("keydown", onEsc, true);
+      onCleanup(() => document.removeEventListener("keydown", onEsc, true));
+    }
   },
   { immediate: true },
 );

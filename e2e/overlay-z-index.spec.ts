@@ -5,6 +5,7 @@ import {
   attachPageDiagnostics,
   expectEditorReady,
   readBubbleZIndex,
+  readEditorHtml,
   selectEditorText,
   setDemoSelect,
 } from "./helpers";
@@ -133,6 +134,201 @@ test.describe("Overlay portal & z-index", () => {
     assertNoRuntimeErrors(errors, "editor modal");
   });
 
+  test("all editor dialogs never auto-focus the close button with a focus-visible ring", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+
+    async function assertDialogFocus(expected: "container" | "input") {
+      const dialog = page
+        .locator('.yaniv-editor__overlay-portal [role="dialog"].ye-dialog-content')
+        .first();
+      await expect(dialog).toBeVisible();
+
+      if (expected === "container") {
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const d = document.querySelector(
+                '.yaniv-editor__overlay-portal [role="dialog"].ye-dialog-content',
+              );
+              const closeBtn = d?.querySelector<HTMLElement>(".ye-dialog-close");
+              if (!d || !closeBtn) return null;
+              return {
+                activeIsDialog: document.activeElement === d,
+                closeFocused: document.activeElement === closeBtn || closeBtn.matches(":focus"),
+                closeFocusVisible: closeBtn.matches(":focus-visible"),
+                closeOutlineStyle: getComputedStyle(closeBtn).outlineStyle,
+              };
+            }),
+          )
+          .toEqual({
+            activeIsDialog: true,
+            closeFocused: false,
+            closeFocusVisible: false,
+            closeOutlineStyle: "none",
+          });
+      } else {
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const d = document.querySelector(
+                '.yaniv-editor__overlay-portal [role="dialog"].ye-dialog-content',
+              );
+              const closeBtn = d?.querySelector<HTMLElement>(".ye-dialog-close");
+              const input = d?.querySelector<HTMLInputElement>("input.ye-input");
+              if (!d || !closeBtn || !input) return null;
+              return {
+                activeIsInput: document.activeElement === input,
+                closeFocused: document.activeElement === closeBtn || closeBtn.matches(":focus"),
+                closeFocusVisible: closeBtn.matches(":focus-visible"),
+                closeOutlineStyle: getComputedStyle(closeBtn).outlineStyle,
+              };
+            }),
+          )
+          .toEqual({
+            activeIsInput: true,
+            closeFocused: false,
+            closeFocusVisible: false,
+            closeOutlineStyle: "none",
+          });
+      }
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+
+    // 先把焦点放在编辑器正文（模拟用户正在编辑时点击各类顶栏按钮/菜单）
+    const lastParagraph = page.locator(".ProseMirror > p").last();
+    await lastParagraph.click();
+
+    const imageTrigger = page
+      .locator(
+        [
+          '.yaniv-editor .ye-dropdown-btn[aria-label*="图片"]',
+          '.yaniv-editor .ye-dropdown-btn[aria-label*="Image"]',
+        ].join(", "),
+      )
+      .first();
+    await expect(imageTrigger).toBeVisible({ timeout: 15_000 });
+
+    // 1) 本地上传图片（非输入弹窗 -> 容器首焦）
+    await imageTrigger.click();
+    await page
+      .locator('.yaniv-editor__overlay-portal [role="menuitem"]', {
+        hasText: /本地上传|Local Upload/,
+      })
+      .first()
+      .click();
+    await assertDialogFocus("container");
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".ProseMirror"))))
+      .toBe(true);
+
+    // 2) 网络上传图片（输入弹窗 -> 输入框首焦）
+    await imageTrigger.click();
+    await page
+      .locator('.yaniv-editor__overlay-portal [role="menuitem"]', {
+        hasText: /网络上传|Web URL|From URL/,
+      })
+      .first()
+      .click();
+    await assertDialogFocus("input");
+
+    // 3) 上传视频（非输入弹窗 -> 容器首焦）
+    await page
+      .locator(
+        [
+          '.yaniv-editor .ye-toolbar-button[aria-label*="视频"]',
+          '.yaniv-editor .ye-toolbar-button[aria-label*="Video"]',
+        ].join(", "),
+      )
+      .first()
+      .click();
+    await assertDialogFocus("container");
+
+    // 4) 插入链接（输入弹窗 -> 输入框首焦）
+    await page
+      .locator(
+        [
+          '.yaniv-editor .ye-toolbar-button[aria-label*="链接"]',
+          '.yaniv-editor .ye-toolbar-button[aria-label*="Link"]',
+        ].join(", "),
+      )
+      .first()
+      .click();
+    await assertDialogFocus("input");
+
+    // 5) 插入模板（非输入弹窗 -> 容器首焦）
+    await page
+      .locator(
+        [
+          '.yaniv-editor .ye-toolbar-button[aria-label*="模板"]',
+          '.yaniv-editor .ye-toolbar-button[aria-label*="Template"]',
+        ].join(", "),
+      )
+      .first()
+      .click();
+    await assertDialogFocus("container");
+
+    // 6) 图库（非输入弹窗 -> 容器首焦）
+    await page
+      .locator(
+        [
+          '.yaniv-editor .ye-toolbar-button[aria-label*="图库"]',
+          '.yaniv-editor .ye-toolbar-button[aria-label*="Gallery"]',
+        ].join(", "),
+      )
+      .first()
+      .click();
+    await assertDialogFocus("container");
+
+    // 7) 导入 Word（非输入弹窗 -> 容器首焦）与导出 Word（输入弹窗 -> 输入框首焦）
+    const wordTrigger = page.locator('.yaniv-editor .ye-dropdown-btn[aria-label*="Word"]').first();
+    await wordTrigger.click();
+    await page
+      .locator('.yaniv-editor__overlay-portal [role="menuitem"]', {
+        hasText: /导入 Word|Import Word/,
+      })
+      .first()
+      .click();
+    await assertDialogFocus("container");
+
+    await wordTrigger.click();
+    await page
+      .locator('.yaniv-editor__overlay-portal [role="menuitem"]', {
+        hasText: /导出 Word|Export Word/,
+      })
+      .first()
+      .click();
+    await assertDialogFocus("input");
+
+    // 8) 查找替换（非模态输入弹窗 -> 查找输入框首焦）
+    await page
+      .locator(
+        [
+          '.yaniv-editor .ye-toolbar-button[aria-label*="查找"]',
+          '.yaniv-editor .ye-toolbar-button[aria-label*="Find"]',
+        ].join(", "),
+      )
+      .first()
+      .click();
+    await assertDialogFocus("input");
+
+    // 9) 链接气泡 -> 编辑链接（输入弹窗 -> 输入框首焦）
+    const link = page.locator(".ProseMirror a[href='https://example.com']");
+    await link.selectText();
+    await page.waitForTimeout(350);
+    const editLinkBtn = page
+      .locator(".yaniv-editor__overlay-portal .link-bubble-menu .link-action-btn")
+      .first();
+    await expect(editLinkBtn).toBeVisible();
+    await editLinkBtn.click();
+    await assertDialogFocus("input");
+
+    assertNoRuntimeErrors(errors, "all editor dialogs initial focus");
+  });
+
   test("appearance='shadcn' bridges both css-color (v4) and hsl-channels (v3) in Chromium", async ({
     page,
   }) => {
@@ -229,6 +425,29 @@ test.describe("Overlay portal & z-index", () => {
       .first();
     await expect(dialog).toBeVisible();
 
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const d = document.querySelector(
+            '.yaniv-editor__overlay-portal [role="dialog"].ai-settings-modal',
+          );
+          const closeBtn = d?.querySelector<HTMLElement>(".ye-dialog-close");
+          if (!d || !closeBtn) return null;
+          return {
+            activeIsDialog: document.activeElement === d,
+            closeFocused: document.activeElement === closeBtn || closeBtn.matches(":focus"),
+            closeFocusVisible: closeBtn.matches(":focus-visible"),
+            closeOutlineStyle: getComputedStyle(closeBtn).outlineStyle,
+          };
+        }),
+      )
+      .toEqual({
+        activeIsDialog: true,
+        closeFocused: false,
+        closeFocusVisible: false,
+        closeOutlineStyle: "none",
+      });
+
     // 点击模态框内部的第一个 YeSelect（AI 提供商）并真实点击一个选项（若 z-index 低于 modal 则会被拦截报错）
     const providerTrigger = dialog.getByRole("combobox").first();
     await providerTrigger.click();
@@ -303,5 +522,89 @@ test.describe("Overlay portal & z-index", () => {
     expect(mobilePaddingLeft).toBeLessThanOrEqual(32);
 
     assertNoRuntimeErrors(errors, "host coexistence responsive & toast");
+  });
+
+  test("table multi-cell drag keeps native ::selection and caret transparent under ProseMirror-hideselection", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await readEditorHtml(page);
+
+    // 插入一张 4x5 空表格，模拟跨行纵向拖选单元格时中间经过多个空单元格的场景
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __yanivE2eEditor: Record<string, any> }).__yanivE2eEditor;
+      ed.chain().focus("end").insertTable({ rows: 4, cols: 5, withHeaderRow: true }).run();
+    });
+
+    const table = page.locator(".ProseMirror table").last();
+    await expect(table).toBeVisible();
+    await table.evaluate((el) => el.scrollIntoView({ block: "center" }));
+
+    const startCell = table.locator("tr").nth(1).locator("td, th").nth(2);
+    const endCell = table.locator("tr").nth(2).locator("td, th").nth(2);
+    const bypassedCell = table.locator("tr").nth(1).locator("td, th").nth(3);
+
+    const startBox = await startCell.boundingBox();
+    const endBox = await endCell.boundingBox();
+    expect(startBox && endBox).toBeTruthy();
+
+    // 先点击起始单元格使光标停留在起始格内（复现 Chrome mouseDown.delaySelUpdate() 延迟加 ProseMirror-hideselection 的真实路径），
+    // 再按住鼠标左键不松，从 (row 2, col 3) 纵向拖到 (row 3, col 3)
+    await startCell.click();
+    await page.mouse.move(startBox!.x + startBox!.width / 2, startBox!.y + startBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(endBox!.x + endBox!.width / 2, endBox!.y + endBox!.height / 2, {
+      steps: 8,
+    });
+
+    const duringDrag = await page.evaluate(() => {
+      const pm = document.querySelector(".yaniv-editor .ProseMirror");
+      const lastTable = pm?.querySelectorAll("table");
+      const targetTable = lastTable?.[lastTable.length - 1];
+      const bypassedP = targetTable
+        ?.querySelectorAll("tr")[1]
+        ?.querySelectorAll("td, th")[3]
+        ?.querySelector("p");
+      return {
+        selectedCells: targetTable?.querySelectorAll(".selectedCell").length ?? 0,
+        tableCaretColor: targetTable ? getComputedStyle(targetTable).caretColor : "",
+        bypassedSelectionBg: bypassedP
+          ? getComputedStyle(bypassedP, "::selection").backgroundColor
+          : "",
+      };
+    });
+
+    expect(duringDrag.selectedCells).toBe(2);
+    expect(duringDrag.tableCaretColor).toBe("rgba(0, 0, 0, 0)");
+    expect(duringDrag.bypassedSelectionBg).toBe("rgba(0, 0, 0, 0)");
+
+    await page.mouse.up();
+
+    // 松手后二维 CellSelection 仍处于 hideselection 态且中间空单元格无原生选区色
+    const afterDrag = await bypassedCell.locator("p").evaluate((p) => {
+      const pm = document.querySelector(".yaniv-editor .ProseMirror");
+      return {
+        hasHideSelection: pm?.classList.contains("ProseMirror-hideselection") ?? false,
+        caretColor: pm ? getComputedStyle(pm).caretColor : "",
+        selectionBg: getComputedStyle(p, "::selection").backgroundColor,
+      };
+    });
+    expect(afterDrag.hasHideSelection).toBe(true);
+    expect(afterDrag.caretColor).toBe("rgba(0, 0, 0, 0)");
+    expect(afterDrag.selectionBg).toBe("rgba(0, 0, 0, 0)");
+
+    // 对照：切回普通文本后，品牌选区色依然正常生效
+    const normalP = page.locator(".ProseMirror > p").first();
+    await normalP.scrollIntoViewIfNeeded();
+    await normalP.click();
+    await expect(page.locator(".yaniv-editor .ProseMirror")).not.toHaveClass(
+      /ProseMirror-hideselection/,
+    );
+    const normalSelectionBg = await normalP.evaluate(
+      (p) => getComputedStyle(p, "::selection").backgroundColor,
+    );
+    expect(normalSelectionBg).not.toBe("rgba(0, 0, 0, 0)");
+
+    assertNoRuntimeErrors(errors, "table multi-cell drag hideselection");
   });
 });

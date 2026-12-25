@@ -69,4 +69,13 @@ describe("InlineToolbar 的键盘可达性", () => {
     expect(tabbable, "只有当前项可 Tab 到达").toHaveLength(1);
     expect(tabbable[0].getAttribute("tabindex")).toBe("0");
   });
+
+  it("按逻辑分组包裹且不为关闭项渲染空分组", async () => {
+    const multi = await mountToolbar({ undoRedo: true, textFormat: true, link: true });
+    expect(multi.find(".inline-toolbar__track").exists()).toBe(true);
+    expect(multi.findAll(".inline-toolbar__track > .inline-toolbar__group")).toHaveLength(3);
+
+    const single = await mountToolbar({ textFormat: true });
+    expect(single.findAll(".inline-toolbar__track > .inline-toolbar__group")).toHaveLength(1);
+  });
 });

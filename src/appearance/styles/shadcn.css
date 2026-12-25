@@ -45,6 +45,8 @@
   --ye-table-header-bg: var(--muted, #f4f4f5);
   --ye-table-selected-bg: rgb(24 24 27 / 10%);
   --ye-blockquote-bg: var(--muted, #fafafa);
+  --ye-link: #2563eb;
+  --ye-link-hover: #1d4ed8;
   --ye-radius-sm: calc(var(--radius, 8px) - 2px);
   --ye-radius-md: var(--radius, 8px);
   --ye-radius-lg: calc(var(--radius, 8px) + 4px);
@@ -91,6 +93,8 @@
   --ye-table-header-bg: var(--muted, #18181b);
   --ye-table-selected-bg: rgb(250 250 250 / 14%);
   --ye-blockquote-bg: var(--muted, #18181b);
+  --ye-link: #60a5fa;
+  --ye-link-hover: #93c5fd;
 }
 
 /* ========== Tailwind v3 裸通道格式：hsl-channels 浅色 ========== */

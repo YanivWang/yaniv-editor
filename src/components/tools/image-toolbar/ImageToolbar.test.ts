@@ -166,7 +166,7 @@ describe("对齐", () => {
 });
 
 describe("预览与删除", () => {
-  it("删除移除被选中的图片，前后段落留着", async () => {
+  it("删除移除被选中的图片，前后段落留着且光标退回前一段末尾", async () => {
     const target = await mountToolbar(withImage);
     target.commands.setNodeSelection(3);
 
@@ -176,6 +176,8 @@ describe("预览与删除", () => {
     expect(target.getHTML()).not.toContain("<img");
     expect(target.getHTML()).toContain("前");
     expect(target.getHTML()).toContain("后");
+    expect(target.state.selection.$from.parent.textContent).toBe("前");
+    expect(target.state.selection.$from.parentOffset).toBe(1);
   });
 
   it("预览弹窗带上图片地址", async () => {

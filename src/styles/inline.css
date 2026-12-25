@@ -21,7 +21,6 @@
 @import "./toolbar-dropdown.css";
 @import "./heading-dropdown.css";
 @import "./overlay-portal.css";
-@import "./floating-menu-toolbar.css";
 
 /* Content features required by the first inline entry surface. */
 @import "./content.css";
@@ -41,26 +40,78 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transition: border-color var(--ye-transition-fast);
+}
+
+.yaniv-inline-editor:focus-within {
+  border-color: var(--ye-primary);
+}
+
+.yaniv-inline-editor > .yaniv-editor__chrome {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .inline-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-shrink: 0;
   align-items: center;
-  padding: 8px 12px;
+  padding: 6px 10px;
   background: var(--ye-toolbar-bg);
 
   /* 工具栏边框走工具栏自己的 token：宿主单独覆盖 --ye-toolbar-border 时要跟随 */
   border-bottom: var(--ye-border-width) solid var(--ye-toolbar-border);
 }
 
+/* 内轨配合 overflow:hidden 裁切每行首组左侧的 ::before 分隔线，同时保留 2px 焦点环呼吸空间 */
+.inline-toolbar__track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.inline-toolbar__group {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+}
+
+.inline-toolbar__group::before {
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: var(--ye-border-width);
+  height: 18px;
+  pointer-events: none;
+  content: "";
+  background: var(--ye-toolbar-divider);
+  transform: translateY(-50%);
+}
+
+.yaniv-inline-editor__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .yaniv-inline-editor__content {
+  flex: 1 1 auto;
   min-height: 120px;
   padding: 12px 16px;
+  overflow-y: auto;
 }
 
 .yaniv-inline-editor__char-count {
+  flex-shrink: 0;
   padding: 4px 12px 8px;
   font-size: 12px;
   line-height: 1.4;

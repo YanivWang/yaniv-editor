@@ -7,6 +7,7 @@
  * ——同一张图在文档里出现三次，图库里不该列三遍。
  */
 import ImageExtension from "@tiptap/extension-image";
+import { NodeSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Editor } from "@tiptap/vue-3";
 import { mount } from "@vue/test-utils";
@@ -204,6 +205,10 @@ describe("插入", () => {
     expect(a).toBeGreaterThan(-1);
     expect(b).toBeGreaterThan(-1);
     expect(a, "第一张要排在第二张前面").toBeLessThan(b);
+    expect(target.state.selection instanceof NodeSelection).toBe(true);
+    if (target.state.selection instanceof NodeSelection) {
+      expect(target.state.selection.node.attrs.src).toBe("https://host.example.com/b.png");
+    }
   });
 
   it("带上 alt，并在有尺寸时带上宽高", async () => {

@@ -66,8 +66,10 @@
   border-radius: 4px;
 }
 
-.yaniv-editor .ProseMirror .embed-block.ProseMirror-selectednode .embed-block__bookmark,
-.yaniv-editor .ProseMirror .embed-block.ProseMirror-selectednode .embed-block__iframe {
+.yaniv-editor
+  .ProseMirror
+  .embed-block.ProseMirror-selectednode
+  :is(.embed-block__bookmark, .embed-block__iframe) {
   outline: 2px solid var(--ye-primary);
   outline-offset: 2px;
 }

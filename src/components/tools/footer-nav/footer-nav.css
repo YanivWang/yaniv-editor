@@ -42,7 +42,5 @@
 }
 
 [data-color-mode="dark"] .footer-nav-container .ye-btn:hover:not(:disabled) {
-  color: var(--ye-text);
   background: var(--ye-bg-tertiary);
-  border-color: var(--ye-border);
 }

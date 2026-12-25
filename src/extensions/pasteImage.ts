@@ -145,6 +145,15 @@ export const PasteImage = Extension.create<PasteImageOptions>({
               translate: options.getLocaleText,
               overlayPortal: options.getOverlayPortal?.(),
               registerSessionBlobUrl: options.registerSessionBlobUrl,
+            }).then((results) => {
+              if (
+                results.some((r) => r.ok) &&
+                !editor.isDestroyed &&
+                checkEditable(view) &&
+                !editor.isFocused
+              ) {
+                editor.commands.focus();
+              }
             });
 
             return true;

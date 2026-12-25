@@ -219,6 +219,8 @@
 
 /* ===== Dark Mode（唯一约定：data-color-mode="dark"） ===== */
 [data-color-mode="dark"] {
+  color-scheme: dark;
+
   --ye-primary: #4c88ff;
   --ye-primary-hover: #6b9bff;
   --ye-primary-light: rgb(76 136 255 / 15%);
@@ -232,8 +234,8 @@
   --ye-bg-hover: #374151;
   --ye-text: #e5e5e5;
   --ye-text-secondary: #a3a3a3;
-  --ye-text-muted: #737373;
-  --ye-placeholder-color: #666;
+  --ye-text-muted: #8e8e93;
+  --ye-placeholder-color: #7c7c82;
   --ye-border: #373737;
   --ye-border-hover: #464646;
   --ye-toolbar-bg: #262626;

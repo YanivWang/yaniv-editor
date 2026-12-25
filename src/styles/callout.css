@@ -1,20 +1,126 @@
 /* Callout block（编辑态作用域严格限定于 .yaniv-editor .ProseMirror，静态展示态归 prose-entry.css） */
 .yaniv-editor .ProseMirror .callout-block {
+  position: relative;
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 16px 16px 16px 12px;
+  padding: 16px 24px 16px 12px;
   margin: 4px 0;
   border-radius: 4px;
 }
 
+.yaniv-editor .ProseMirror :is(.callout-block__icon, .callout-block__palette-btn),
+:is(.callout-picker__reset, .callout-picker__icon-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--ye-radius-sm);
+}
+
+.yaniv-editor .ProseMirror :is(.callout-block__icon, .callout-block__palette-btn):hover,
+:is(.callout-picker__reset, .callout-picker__icon-btn):hover {
+  background: var(--ye-bg-hover);
+}
+
+.yaniv-editor .ProseMirror :is(.callout-block__icon, .callout-block__palette-btn) {
+  width: 24px;
+  height: 24px;
+}
+
 .yaniv-editor .ProseMirror .callout-block__icon {
   flex-shrink: 0;
-  width: 24px;
   font-size: 20px;
   line-height: 1.4;
-  text-align: center;
   user-select: none;
+}
+
+.yaniv-editor .ProseMirror .callout-block__palette-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--ye-text-secondary);
+  opacity: 0;
+  transition: opacity var(--ye-transition-fast);
+}
+
+.yaniv-editor .ProseMirror .callout-block:is(:hover, :focus-within) .callout-block__palette-btn {
+  opacity: 1;
+}
+
+.yaniv-editor .ProseMirror[contenteditable="false"] .callout-block__palette-btn {
+  display: none;
+}
+
+.yaniv-editor .ProseMirror[contenteditable="false"] .callout-block__icon {
+  cursor: default;
+  background: transparent;
+}
+
+.callout-picker {
+  width: 240px;
+  padding: 8px;
+}
+
+.callout-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.callout-picker__title,
+.callout-picker__reset {
+  font-size: 12px;
+  color: var(--ye-text-secondary);
+}
+
+.callout-picker__title--color {
+  margin: 8px 0 6px;
+}
+
+.callout-picker__reset {
+  padding: 2px 6px;
+}
+
+.callout-picker__icons,
+.callout-picker__colors {
+  display: grid;
+}
+
+.callout-picker__icons {
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.callout-picker__icon-btn {
+  height: 26px;
+  font-size: 16px;
+}
+
+.callout-picker__icon-btn.is-active {
+  background: var(--ye-primary-light);
+}
+
+.callout-picker__colors {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.callout-picker__color-btn {
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--ye-border-hover);
+  border-radius: var(--ye-radius-sm);
+}
+
+.callout-picker__color-btn.is-active {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
 }
 
 .yaniv-editor .ProseMirror :is(.callout-block__content, .callout-block__body) {

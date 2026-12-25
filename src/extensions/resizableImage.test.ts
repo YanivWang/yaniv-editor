@@ -14,8 +14,8 @@ function mount(content: Content = "<p></p>", enableResize = true): Editor {
   editor = new Editor({
     element,
     extensions: [
-      StarterKit,
-      ResizableImage.configure({ inline: true, allowBase64: true, enableResize }),
+      StarterKit.configure({ trailingNode: false }),
+      ResizableImage.configure({ allowBase64: true, enableResize }),
     ],
     content,
   });
