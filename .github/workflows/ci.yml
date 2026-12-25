@@ -152,28 +152,37 @@ jobs:
           }
           budget "$(ls dist/useEditorKernel*.js | head -1)" 35000 "共享内核主 chunk (ESM)"
           budget dist/inline.esm.js                          5500 "inline 壳层入口 (ESM)"
-          budget dist/content.esm.js                        90000 "content 入口 (ESM)"
           budget dist/style.css                             19000 "style.css"
           budget dist/inline.css                            10500 "inline.css"
           budget dist/content.css                            8500 "content.css"
           node -e '
             const fs = require("fs"), path = require("path"), zlib = require("zlib");
+            const mask = (c) => c.replace(/"(?:\\.|[^"\\])*"|'\''(?:\\.|[^'\''\\])*'\''|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => (m.startsWith("/") ? " " : m));
             const visit = (abs, seen = new Set()) => {
               if (seen.has(abs) || !fs.existsSync(abs)) return seen;
               seen.add(abs);
-              for (const m of fs.readFileSync(abs, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*)["'\''](\.[^"'\'']+)["'\'']/g)) {
+              for (const m of mask(fs.readFileSync(abs, "utf8")).matchAll(/(?:\bfrom\s*|\bimport\s*)["'\''](\.[^"'\'']+)["'\'']/g)) {
                 const next = path.resolve(path.dirname(abs), m[1]);
-                if (fs.existsSync(next)) visit(next, seen);
+                for (const ext of ["", ".js"]) if (fs.existsSync(next + ext)) visit(next + ext, seen);
               }
               return seen;
             };
-            let total = 0;
-            const closure = visit(path.resolve("dist/markdown.esm.js"));
-            for (const f of closure) total += zlib.gzipSync(fs.readFileSync(f)).byteLength;
-            console.log(`markdown 完整静态闭包 (${closure.size} ESM chunks): ${total}B (预算 27500B)`);
-            if (total > 27500) {
-              console.error(`::error::markdown 完整静态闭包 gzip ${total}B 超出预算 27500B`);
-              process.exit(1);
+            const targets = [
+              ["dist/index.esm.js", 76000, "Full 主入口完整静态闭包"],
+              ["dist/inline.esm.js", 62000, "/inline 完整静态闭包"],
+              ["dist/content.esm.js", 98000, "/content 完整静态闭包"],
+              ["dist/ai.esm.js", 70000, "/ai 完整静态闭包"],
+              ["dist/markdown.esm.js", 27500, "/markdown 完整静态闭包"],
+            ];
+            for (const [entry, limit, label] of targets) {
+              let total = 0;
+              const closure = visit(path.resolve(entry));
+              for (const f of closure) total += zlib.gzipSync(fs.readFileSync(f)).byteLength;
+              console.log(`${label} (${closure.size} ESM chunks): ${total}B (预算 ${limit}B)`);
+              if (total > limit) {
+                console.error(`::error::${label} gzip ${total}B 超出预算 ${limit}B`);
+                process.exit(1);
+              }
             }
           '
 

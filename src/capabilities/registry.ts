@@ -82,7 +82,7 @@ async function createSharedImageExtensions(ctx: BuildExtensionsCtx): Promise<Any
 
 /** Full `notion` 与 Inline 共享的单一 `@` 提及扩展异步工厂（闭环 H8 & H9） */
 async function createSharedMentionExtensions(ctx: BuildExtensionsCtx): Promise<AnyExtension[]> {
-  const { Mention } = await import("@/extensions/mention");
+  const { Mention } = await import("@/extensions/mention/MentionExtension");
   return [Mention.configure({ getSuggestionItems: () => ctx.mentionItems?.() })];
 }
 
@@ -95,22 +95,12 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     extensions: async (ctx) => {
       const [
         { codeBlockLowlightExtension },
-        { CharacterCount },
-        { Subscript },
-        { Superscript },
-        { LineHeight },
-        { ListShortcuts },
-        { TrailingBlock },
-        { YanivPlaceholder },
+        { CharacterCount, Subscript, Superscript, LineHeight, ListShortcuts },
+        { TrailingBlock, YanivPlaceholder },
       ] = await Promise.all([
         import("@/extensions/codeBlockLowlight"),
-        import("@tiptap/extension-character-count"),
-        import("@tiptap/extension-subscript"),
-        import("@tiptap/extension-superscript"),
-        import("@/extensions/lineHeight"),
-        import("@/extensions/listShortcuts"),
-        import("@/extensions/trailingBlock"),
-        import("@/extensions/yanivPlaceholder"),
+        import("./fullCoreExtensions"),
+        import("./sharedStarterExtensions"),
       ]);
       return [
         StarterKit.configure({
@@ -237,7 +227,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     order: 70,
     featureKey: "officePaste",
     extensions: async (ctx) => {
-      const { OfficePaste } = await import("@/extensions/office-paste");
+      const { OfficePaste } = await import("@/extensions/office-paste/officePaste");
       return [
         OfficePaste.configure({
           onPasteFromOfficeWithImages: () => {
@@ -278,7 +268,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     featureKey: "searchReplace",
     fullToolbarSlugs: ["searchReplace"],
     extensions: async () => {
-      const { SearchReplace } = await import("@/extensions/search-replace");
+      const { SearchReplace } = await import("@/extensions/search-replace/searchReplace");
       return [SearchReplace.configure({ scrollIntoViewOnNavigate: true })];
     },
   },
@@ -303,7 +293,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     schemaSignature: () => "math",
     fullToolbarSlugs: ["math"],
     extensions: async () => {
-      const { MathExtension } = await import("@/extensions/math");
+      const { MathExtension } = await import("@/extensions/math/MathExtension");
       return [MathExtension];
     },
   },
@@ -361,10 +351,10 @@ export const CAPABILITIES: CapabilityDefinition[] = [
         { Embed },
         { NotionMarkdownInput },
       ] = await Promise.all([
-        import("@/extensions/toggle"),
-        import("@/extensions/callout"),
-        import("@/extensions/column"),
-        import("@/extensions/embed"),
+        import("@/extensions/toggle/ToggleExtension"),
+        import("@/extensions/callout/CalloutExtension"),
+        import("@/extensions/column/ColumnExtension"),
+        import("@/extensions/embed/EmbedExtension"),
         import("@/extensions/markdownInput/NotionMarkdownInput"),
       ]);
       const getLocaleText = (key: string) => resolveMessage(ctx.locale, key) ?? key;
@@ -395,7 +385,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     order: 200,
     featureKey: "dragHandle",
     extensions: async (ctx) => {
-      const { DragHandleExtension } = await import("@/extensions/dragHandle");
+      const { DragHandleExtension } = await import("@/extensions/dragHandle/DragHandleExtension");
       return [
         DragHandleExtension.configure({
           onOpenInsertMenu: (context) => {
@@ -415,7 +405,8 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     order: 210,
     featureKey: "slashCommand",
     extensions: async (ctx) => {
-      const { SlashCommandExtension } = await import("@/extensions/slashCommand");
+      const { SlashCommandExtension } =
+        await import("@/extensions/slashCommand/SlashCommandExtension");
       return [
         SlashCommandExtension.configure({
           onActivate: (state) => {
@@ -438,10 +429,7 @@ export const CAPABILITIES: CapabilityDefinition[] = [
     inlineToolbarSlugs: ["undoRedo", "heading", "clearFormat"],
     extensions: async (ctx) => {
       const g = ctx.gates;
-      const [{ YanivPlaceholder }, { TrailingBlock }] = await Promise.all([
-        import("@/extensions/yanivPlaceholder"),
-        import("@/extensions/trailingBlock"),
-      ]);
+      const { YanivPlaceholder, TrailingBlock } = await import("./sharedStarterExtensions");
       return [
         StarterKit.configure({
           heading: g.heading ? { levels: [1, 2, 3, 4, 5, 6] } : false,

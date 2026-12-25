@@ -50,29 +50,37 @@ import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
  * 一并打进主 chunk，使 `preset="basic"` 的接入方仍要下载 notion 块编辑相关代码。
  * 全部为 `v-if` 门控的叶子组件，无父级 ref 访问，异步化不影响交互时序。
  */
-const FindReplaceDialog = defineGatedAsyncComponent("FindReplaceDialog", () =>
-  import("@/components/editor/find-replace").then((m) => m.FindReplaceDialog),
+const FindReplaceDialog = defineGatedAsyncComponent(
+  "FindReplaceDialog",
+  () => import("@/components/editor/find-replace/FindReplaceDialog.vue"),
 );
-const LinkBubbleMenu = defineGatedAsyncComponent("LinkBubbleMenu", () =>
-  import("@/components/tools/link-bubble").then((m) => m.LinkBubbleMenu),
+const LinkBubbleMenu = defineGatedAsyncComponent(
+  "LinkBubbleMenu",
+  () => import("@/components/tools/link-bubble/LinkBubbleMenu.vue"),
 );
-const FloatingMenu = defineGatedAsyncComponent("FloatingMenu", () =>
-  import("@/components/tools/floating-menu").then((m) => m.FloatingMenu),
+const FloatingMenu = defineGatedAsyncComponent(
+  "FloatingMenu",
+  () => import("@/components/tools/floating-menu/FloatingMenu.vue"),
 );
-const ImageToolbar = defineGatedAsyncComponent("ImageToolbar", () =>
-  import("@/components/tools/image-toolbar").then((m) => m.ImageToolbar),
+const ImageToolbar = defineGatedAsyncComponent(
+  "ImageToolbar",
+  () => import("@/components/tools/image-toolbar/ImageToolbar.vue"),
 );
-const TableToolbar = defineGatedAsyncComponent("TableToolbar", () =>
-  import("@/components/tools/table-toolbar").then((m) => m.TableToolbar),
+const TableToolbar = defineGatedAsyncComponent(
+  "TableToolbar",
+  () => import("@/components/tools/table-toolbar/TableToolbar.vue"),
 );
-const VideoToolbar = defineGatedAsyncComponent("VideoToolbar", () =>
-  import("@/components/tools/video-toolbar").then((m) => m.VideoToolbar),
+const VideoToolbar = defineGatedAsyncComponent(
+  "VideoToolbar",
+  () => import("@/components/tools/video-toolbar/VideoToolbar.vue"),
 );
-const MentionSuggestionMenu = defineGatedAsyncComponent("MentionSuggestionMenu", () =>
-  import("@/components/tools/mention-suggestion").then((m) => m.MentionSuggestionMenu),
+const MentionSuggestionMenu = defineGatedAsyncComponent(
+  "MentionSuggestionMenu",
+  () => import("@/components/tools/mention-suggestion/MentionSuggestionMenu.vue"),
 );
-const BlockPickerMenu = defineGatedAsyncComponent("BlockPickerMenu", () =>
-  import("@/components/tools/block-menu").then((m) => m.BlockPickerMenu),
+const BlockPickerMenu = defineGatedAsyncComponent(
+  "BlockPickerMenu",
+  () => import("@/components/tools/block-menu/BlockPickerMenu.vue"),
 );
 
 defineProps<{

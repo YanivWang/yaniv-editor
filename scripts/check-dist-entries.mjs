@@ -782,6 +782,7 @@ async function main() {
   await verifyContentIsomorphicZeroKernel();
   await verifyMarkdownIsomorphic();
   verifyStaticStartupClosureAndCodeSplit();
+  verifyInlineCssZeroFullLeak();
   verifyRealTypeScriptConsumers();
   verifyGzipBudgets();
 
@@ -790,6 +791,52 @@ async function main() {
     process.exit(1);
   }
   console.log("\n产物自检通过：所有入口均可真实加载并通过严格隔离 TS、体积预算与同构零内核探针");
+}
+
+/**
+ * 阻断 Full 专属能力/组件样式经 Rollup 动态图泄漏进轻量 `dist/inline.css`。
+ * 作为 `vite.config.ts` 手写 `INLINE_EXCLUDED_MODULE_PATTERNS` 的产物级硬护栏。
+ */
+function verifyInlineCssZeroFullLeak() {
+  const inlineCssAbs = resolve(root, "dist/inline.css");
+  if (!existsSync(inlineCssAbs)) {
+    fail("dist/inline.css 缺失，无法校验跨入口样式隔离");
+    return;
+  }
+  const css = readFileSync(inlineCssAbs, "utf8");
+  const FORBIDDEN_FULL_SELECTORS = [
+    ".math-node-wrapper",
+    ".math-editor-",
+    ".ai-highlight",
+    ".ai-suggestion-panel",
+    ".ai-settings-",
+    ".outline-panel",
+    ".outline-rail__handle",
+    ".drag-handle-btn",
+    ".drag-handle-menu__item",
+    ".block-picker-menu",
+    ".table-insert-panel",
+    ".table-menu-btn",
+    ".video-menu-content",
+    ".gallery-grid",
+    ".template-card",
+    ".find-replace-dialog",
+    ".ye-checkbox-root",
+    ".callout-block__body",
+    ".callout-picker",
+    ".toggle-block__summary",
+    ".column-layout__col",
+    ".embed-node",
+    ".toolbar-overflow-",
+  ];
+  const leaked = FORBIDDEN_FULL_SELECTORS.filter((selector) => css.includes(selector));
+  if (leaked.length > 0) {
+    fail(`dist/inline.css 检测到 Full 专属样式泄漏: ${leaked.join(", ")}`);
+  } else {
+    pass(
+      `dist/inline.css 零 Full 专属样式泄漏 (${FORBIDDEN_FULL_SELECTORS.length} 项阻断特征全部清零)`,
+    );
+  }
 }
 
 function verifyGzipBudgets() {
@@ -802,16 +849,16 @@ function verifyGzipBudgets() {
     return;
   }
 
-  const budgets = [
+  // 1) 关键单 chunk 与全部 3 个公开 CSS 入口预算（gzip）
+  const singleFileBudgets = [
     { rel: `dist/${kernelChunks[0]}`, limit: 35000, label: "共享内核主 chunk (ESM)" },
     { rel: "dist/inline.esm.js", limit: 5500, label: "inline 壳层入口 (ESM)" },
-    { rel: "dist/content.esm.js", limit: 90000, label: "content 入口 (ESM)" },
     { rel: "dist/style.css", limit: 19000, label: "style.css" },
     { rel: "dist/inline.css", limit: 10500, label: "inline.css" },
     { rel: "dist/content.css", limit: 8500, label: "content.css" },
   ];
 
-  for (const { rel, limit, label } of budgets) {
+  for (const { rel, limit, label } of singleFileBudgets) {
     const abs = resolve(root, rel);
     if (!existsSync(abs)) {
       fail(`gzip 预算检查缺失文件: ${rel}`);
@@ -825,44 +872,32 @@ function verifyGzipBudgets() {
     }
   }
 
-  // 额外锁死 Full 壳层 chunk (index-*.js) + 共享内核 (useEditorKernel*.js) 总和 <= 46000B
-  // （对应拆分前 EditorShell*.js + index-*.js 43807B 基线，严守原 46000B 预算上限不放宽，防跨 chunk 挪移逃逸）
-  const indexCode = readFileSync(resolve(root, "dist/index.esm.js"), "utf8");
-  const fullShellChunkRel = [...indexCode.matchAll(/from\s*["']\.\/(index-[^"']+\.js)["']/g)].map(
-    (m) => m[1],
-  )[0];
-  if (!fullShellChunkRel) {
-    fail("找不到 dist/index.esm.js 静态引用的 Full 壳层 chunk (dist/index-*.js)");
-    return;
-  }
-  const fullShellGzip = gzipSync(readFileSync(join(distDir, fullShellChunkRel))).byteLength;
-  const kernelGzip = gzipSync(readFileSync(join(distDir, kernelChunks[0]))).byteLength;
-  const combinedFullKernelGzip = fullShellGzip + kernelGzip;
-  if (combinedFullKernelGzip > 46000) {
-    fail(
-      `Full 壳层 (${fullShellChunkRel}: ${fullShellGzip}B) + 共享内核 (${kernelChunks[0]}: ${kernelGzip}B) 合计 gzip ${combinedFullKernelGzip}B 超出 46000B 预算`,
-    );
-  } else {
-    pass(
-      `体积预算 [gzip]: Full 壳层 + 共享内核合计 (${fullShellGzip}B + ${kernelGzip}B) = ${combinedFullKernelGzip}B <= 46000B`,
-    );
-  }
+  // 2) 全部 5 个公开 JS 入口的完整静态启动闭包累计 gzip 预算
+  //    （按顶层静态 import 闭包累加，杜绝 Rollup 共享 chunk 拆分掏空单文件预算或跨 chunk 挪移误报）
+  const closureBudgets = [
+    { rel: "dist/index.esm.js", limit: 76000, label: "Full 主入口完整静态闭包" },
+    { rel: "dist/inline.esm.js", limit: 62000, label: "/inline 完整静态闭包" },
+    { rel: "dist/content.esm.js", limit: 98000, label: "/content 完整静态闭包" },
+    { rel: "dist/ai.esm.js", limit: 70000, label: "/ai 完整静态闭包" },
+    { rel: "dist/markdown.esm.js", limit: 27500, label: "/markdown 完整静态闭包" },
+  ];
 
-  // 锁死 /markdown 子入口完整静态可达 chunk 闭包累计 gzip <= 27500B（防 Rollup 共享 chunk 拆分掏空单文件预算；
-  // 实测 7 个纯自研零依赖 chunk 合并 gzip 23846B、分片独立 gzip 之和 25998B，校准至 27500B 留约 5.5% 合理缓冲）
-  const mdClosure = collectStaticStartupChunkClosure(resolve(root, "dist/markdown.esm.js"));
-  let mdTotalGzip = 0;
-  for (const chunkAbs of mdClosure) {
-    mdTotalGzip += gzipSync(readFileSync(chunkAbs)).byteLength;
-  }
-  if (mdTotalGzip > 27500) {
-    fail(
-      `/markdown 完整静态闭包 (${mdClosure.size} 文件) 合计 gzip ${mdTotalGzip}B 超出 27500B 预算`,
-    );
-  } else {
-    pass(
-      `体积预算 [gzip]: /markdown 完整静态闭包 (${mdClosure.size} 文件) = ${mdTotalGzip}B <= 27500B`,
-    );
+  for (const { rel, limit, label } of closureBudgets) {
+    const entryAbs = resolve(root, rel);
+    if (!existsSync(entryAbs)) {
+      fail(`闭包 gzip 预算检查缺失入口: ${rel}`);
+      continue;
+    }
+    const closure = collectStaticStartupChunkClosure(entryAbs);
+    let totalGzip = 0;
+    for (const chunkAbs of closure) {
+      totalGzip += gzipSync(readFileSync(chunkAbs)).byteLength;
+    }
+    if (totalGzip > limit) {
+      fail(`${label} (${closure.size} 文件) 合计 gzip ${totalGzip}B 超出 ${limit}B 预算`);
+    } else {
+      pass(`体积预算 [gzip]: ${label} (${closure.size} 文件) = ${totalGzip}B <= ${limit}B`);
+    }
   }
 }
 

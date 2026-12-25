@@ -46,8 +46,8 @@
       </button>
     </div>
 
-    <!-- 声明式 Office/WPS 含图粘贴提示框（仅 Full 宿主按需异步加载，绑定当前会话生命周期） -->
-    <AsyncYeDialog
+    <!-- 声明式 Office/WPS 含图粘贴提示框（绑定当前会话生命周期；YeDialog 已位于共享同步原语 chunk 中） -->
+    <YeDialog
       v-if="officePasteNoticeCount > 0"
       :open="officePasteNoticeCount > 0"
       :title="localeContext.t('editor.officePasteImageTitle')"
@@ -69,15 +69,16 @@
           })
         }}
       </p>
-    </AsyncYeDialog>
+    </YeDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch, type ComponentPublicInstance } from "vue";
+import { computed, ref, watch, type ComponentPublicInstance } from "vue";
 
 import { provideFindReplacePanel } from "@/components/editor/find-replace/useFindReplacePanel";
 import { provideOutlinePanel } from "@/components/editor/outline/useOutlinePanel";
+import YeDialog from "@/components/primitives/YeDialog.vue";
 import type { YanivEditorExpose, YanivEditorProps } from "@/core/editorTypes";
 import { OVERLAY_PORTAL_CLASS } from "@/core/overlayPortal";
 import type { FullChromePolicy } from "@/core/runtime/types";
@@ -93,10 +94,8 @@ import { useEditorKernel } from "./useEditorKernel";
 import type { EditorWorkspaceExpose } from "./exposeTypes";
 import type { JSONContent } from "@tiptap/core";
 
-const AsyncYeDialog = defineAsyncComponent(() => import("@/components/primitives/YeDialog.vue"));
-const AsyncYanivAiHost = defineGatedAsyncComponent(
-  "YanivAiHost",
-  () => import("@/features/ai/components/YanivAiHost.vue"),
+const AsyncYanivAiHost = defineGatedAsyncComponent("YanivAiHost", () =>
+  import("@/features/ai").then((m) => m.YanivAiHost),
 );
 
 const props = defineProps<{

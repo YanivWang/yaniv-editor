@@ -91,7 +91,7 @@ function insertTemplate(tpl: TemplateItem) {
 }
 </script>
 
-<style>
+<style scoped>
 .template-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

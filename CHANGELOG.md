@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **全仓打包结构清账、真实按需分包与全入口完整闭包 CI 门禁治理**：
+  - **撤销 4 笔负收益 / 过细微拆旧账**：
+    - 撤销 `InlineToolbar.vue` 中 10 个已被 `src/inline.ts` 公开静态导出基础按钮的零收益假异步包装（保留 `EmojiPickerButton`、`ImageUpload`、`MentionTriggerButton` 3 个真正按需分包），消除 8 个空壳转发 chunk 与首屏按钮渐进闪跳；
+    - 撤销 `FullEditorShell.vue` 中对已同步打包 `YeDialog.vue` 的假异步 `AsyncYeDialog`；
+    - 撤销 `ToolbarNav.vue` 中 `CodeBlockDropdown`、`SubscriptSuperscriptButton`、`MathButton` 的过度微拆（合并回顶栏消除无谓微请求与闪跳）；
+    - 恢复 `GalleryButton.vue`、`TemplateButton.vue`、`LinkBubbleMenu.vue` 三处无 `.ye-` 命名空间前缀组件的 `<style scoped>` 守护宿主全局样式隔离，并将 `TableButton.vue` 余下 `.table-toolbar-section`/`.table-menu-*` 全部收束至 `.table-insert-panel` 下，根除与 `TableToolbar.vue` 气泡条类名冲突。
+  - **高 ROI 真实按需拆包与启动微扩展合包**：
+    - 将 `ToolbarNav.vue` 中的 `ImageUpload` 改为 `defineGatedAsyncComponent` 按需分包，使 `ImageUpload` + `imageUploadWorkflow` + `blockMediaSelection` 退出 Full 静态启动闭包，Full 完整静态启动闭包由 `78,192B`（13 文件）降至 **`72,201B`（10 文件，`-5,991B` / `-7.66%`）**；
+    - 新增 `src/capabilities/sharedStarterExtensions.ts`（合包双宿主必载的 `YanivPlaceholder` + `TrailingBlock`）与 `src/capabilities/fullCoreExtensions.ts`（合包 Full 独有必载的 `CharacterCount` / `Subscript` / `Superscript` / `LineHeight` / `ListShortcuts`，0 侵入 `/inline`），同时统一 `registry.ts`、壳层浮层与 `useBubbleMenuGuard.ts` 直指具体模块文件（斩断 `useBubbleMenuGuard` 经 barrel 间接触发的 `DragHandleExtension` 副作用链），将 14 个 `< 260B` 纯空壳转发 chunk **100% 清零**，`/inline` 静态闭包同步下降 `-1,314B`（`-2.23%`），`/ai` 静态闭包下降 `-1,014B`（`-1.52%`）。
+  - **全入口完整静态闭包 CI 门禁与文档口径对齐**：
+    - 升级 `scripts/check-dist-entries.mjs` 与 `.github/workflows/ci.yml`：全部 5 个公开 JS 入口统一按**完整静态启动闭包（逐文件 gzip 和）**强制阻断（Full `≤ 76 KB`、`/inline ≤ 62 KB`、`/content ≤ 98 KB`、`/ai ≤ 70 KB`、`/markdown ≤ 27.5 KB`），取代此前易被共享 chunk 拆分掏空或跨 chunk 挪移误报的局部单/双文件口径（如 `content.esm.js` 单文件假绿问题），并继续保留共享内核单 chunk `≤ 35 KB`、`inline.esm.js ≤ 5.5 KB` 与三份 CSS 预算；
+    - 新增 `dist/inline.css` 产物级零 Full 专属选择器泄漏阻断断言（覆盖 23 项 Full 专属特征选择器）；
+    - 同步更新中英文 `feature-matrix.md`，全部 5 JS + 3 CSS 入口均按完整静态启动闭包如实披露 gzip 与 Brotli 体积。
+
 ## [0.6.0] — 2026-12-25
 
 块级媒体架构升级与全功能深度体验打磨：将 `ResizableImage` 升级为标准块级原子节点并引入零 AST 污染 `TrailingBlock` 与统一块级媒体插删选区协议；新增 Callout 交互式图标与主题色选择器、768px 窄屏顶栏单行「更多」溢出折叠菜单、Inline 工具栏逻辑分组分隔线与 Demo 外框暗色联动；系统治理全库弹窗首焦、表格多单元格拖选、链接/斜杠/代码块/查找替换/颜色选择器/格式刷/暗色对比度等 26 项主流体验问题，并根治 `inline.css` 跨入口样式泄漏（净省 5.3%）、实现三口径压缩体积全线达标。

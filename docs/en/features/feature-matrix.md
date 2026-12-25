@@ -62,20 +62,24 @@ After running `pnpm dev`, visit [http://localhost:9527](http://localhost:9527):
 
 ## Presets decide bundle size, not just runtime registration
 
-Capabilities disabled by `preset` / `features` **never enter your bundle**. Everything the
-`basic` preset turns off is loaded through a dynamic `import()` in the capability registry, and
-the matching toolbar components are `defineAsyncComponent`.
+Capabilities disabled by `preset` / `features` **never enter your static startup closure**. Everything
+turned off is loaded through dynamic `import()` in the capability registry, and matching toolbar controls
+(including `ImageUpload`, `TableButton`, `VideoUpload`, `WordButton`, etc.) are split into on-demand chunks.
 
-| Entry                      | gzipped                               |
-| -------------------------- | ------------------------------------- |
-| shared kernel chunk        | ~33.0 KB (CI budget ≤ 35 KB)          |
-| Full shell + shared kernel | ~45.2 KB (combined CI budget ≤ 46 KB) |
-| `inline.esm.js`            | ~4.9 KB (CI budget ≤ 5.5 KB)          |
-| `content.esm.js`           | ~19.8 KB (zero-editor-kernel bundle)  |
-| `style.css`                | ~18.8 KB (CI budget ≤ 19 KB)          |
-| `inline.css`               | ~9.9 KB (CI budget ≤ 10.5 KB)         |
-| `content.css`              | ~5.3 KB (CI budget ≤ 8.5 KB)          |
+All numbers below measure the **complete static startup closure** (the ESM entry plus every top-level static
+`import` chunk it reaches, excluding external peer dependencies):
 
-table / video / math / outline / find-replace / format painter / Office paste / AI / Notion
+| Public entry / asset                                 | Sum of per-file gzip | Combined Brotli | CI blocking budget (gzip) | Notes                                                                                          |
+| ---------------------------------------------------- | -------------------- | --------------- | ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `@yanivjs/yaniv-editor` (`index.esm.js`)             | ~72.2 KB (10 files)  | ~56.0 KB        | ≤ 76 KB                   | Full editor static startup closure (shared kernel chunk ~33.6 KB ≤ 35 KB)                      |
+| `@yanivjs/yaniv-editor/inline` (`inline.esm.js`)     | ~57.5 KB (6 files)   | ~45.8 KB        | ≤ 62 KB                   | Lightweight comment/form entry closure (entry shell ~4.7 KB ≤ 5.5 KB)                          |
+| `@yanivjs/yaniv-editor/content` (`content.esm.js`)   | ~93.7 KB (4 files)   | ~73.4 KB        | ≤ 98 KB                   | Zero-editor-kernel isomorphic viewer (includes `parse5` + `hast-util-sanitize` anti-mXSS core) |
+| `@yanivjs/yaniv-editor/ai` (`ai.esm.js`)             | ~65.6 KB (11 files)  | ~50.4 KB        | ≤ 70 KB                   | Standalone AI subpath static closure                                                           |
+| `@yanivjs/yaniv-editor/markdown` (`markdown.esm.js`) | ~26.0 KB (7 files)   | ~20.9 KB        | ≤ 27.5 KB                 | Zero-dependency Markdown AST parser & serializer                                               |
+| `style.css`                                          | ~18.9 KB             | ~15.7 KB        | ≤ 19 KB                   | Full editor stylesheet                                                                         |
+| `inline.css`                                         | ~9.9 KB              | ~8.5 KB         | ≤ 10.5 KB                 | Lightweight inline stylesheet (CI-enforced zero Full-only selector leakage)                    |
+| `content.css`                                        | ~5.3 KB              | ~4.6 KB         | ≤ 8.5 KB                  | Static prose display stylesheet                                                                |
+
+image / table / video / math / outline / find-replace / format painter / Office paste / AI / Notion
 blocks / drag handle / slash command each land in their own chunk, fetched only when the gate
-is on. A CI assertion keeps them out of the main chunk.
+is on. CI assertions enforce both full-closure budgets and stylesheet isolation.

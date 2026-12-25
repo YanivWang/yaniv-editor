@@ -31,14 +31,17 @@ import { normalizeMaxLengthLimit } from "@/extensions/maxLengthGuard";
 import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
 import { countDocumentGraphemes } from "@/utils/graphemeCount";
 
-const LinkBubbleMenu = defineGatedAsyncComponent("LinkBubbleMenu", () =>
-  import("@/components/tools/link-bubble").then((m) => m.LinkBubbleMenu),
+const LinkBubbleMenu = defineGatedAsyncComponent(
+  "LinkBubbleMenu",
+  () => import("@/components/tools/link-bubble/LinkBubbleMenu.vue"),
 );
-const ImageToolbar = defineGatedAsyncComponent("ImageToolbar", () =>
-  import("@/components/tools/image-toolbar").then((m) => m.ImageToolbar),
+const ImageToolbar = defineGatedAsyncComponent(
+  "ImageToolbar",
+  () => import("@/components/tools/image-toolbar/ImageToolbar.vue"),
 );
-const MentionSuggestionMenu = defineGatedAsyncComponent("MentionSuggestionMenu", () =>
-  import("@/components/tools/mention-suggestion").then((m) => m.MentionSuggestionMenu),
+const MentionSuggestionMenu = defineGatedAsyncComponent(
+  "MentionSuggestionMenu",
+  () => import("@/components/tools/mention-suggestion/MentionSuggestionMenu.vue"),
 );
 
 const props = defineProps<{

@@ -47,10 +47,22 @@
 <script setup lang="ts">
 /**
  * InlineToolbar — maps InlineToolbarConfig to /inline toolbar components.
- * 所有子工具项一律走 `defineGatedAsyncComponent` 动态分包，关闭的开关 0 字节进入首屏 chunk（闭环 M2）。
+ *
+ * 10 个基础排版按钮已由 `src/inline.ts` 顶层公开导出并位于同步启动闭包内，直接静态导入以消除
+ * 无收益的转发空壳 chunk 与首屏异步闪跳；仅 3 个未公开静态导出的重型评论积木
+ *（EmojiPickerButton / ImageUpload / MentionTriggerButton）走 `defineGatedAsyncComponent` 按需分包。
  */
 import { ref } from "vue";
 
+import { AlignDropdown } from "@/components/editor/align";
+import { CodeBlockDropdown } from "@/components/editor/code-block";
+import { FontFamilySelect, FontSizeSelect } from "@/components/editor/font";
+import { ClearFormatButton } from "@/components/editor/format-clear";
+import { HeadingControl } from "@/components/editor/heading";
+import { LinkButton } from "@/components/editor/link";
+import { ListTools } from "@/components/editor/list";
+import { TextFormatButtons } from "@/components/editor/text-format";
+import { UndoRedoButton } from "@/components/editor/undo-redo";
 import { useRovingTabindex } from "@/composables/useRovingTabindex";
 import type { InlineToolbarConfig } from "@/configs/inlineTypes";
 import type { MediaUploadHandler } from "@/core/editorTypes";
@@ -73,43 +85,16 @@ interface Props {
 
 defineProps<Props>();
 
-const UndoRedoButton = defineGatedAsyncComponent("UndoRedoButton", () =>
-  import("@/components/editor/undo-redo").then((m) => m.UndoRedoButton),
+const EmojiPickerButton = defineGatedAsyncComponent(
+  "EmojiPickerButton",
+  () => import("@/components/editor/emoji/EmojiPickerButton.vue"),
 );
-const HeadingControl = defineGatedAsyncComponent("HeadingControl", () =>
-  import("@/components/editor/heading").then((m) => m.HeadingControl),
+const MentionTriggerButton = defineGatedAsyncComponent(
+  "MentionTriggerButton",
+  () => import("@/components/editor/mention/MentionTriggerButton.vue"),
 );
-const TextFormatButtons = defineGatedAsyncComponent("TextFormatButtons", () =>
-  import("@/components/editor/text-format").then((m) => m.TextFormatButtons),
-);
-const ListTools = defineGatedAsyncComponent("ListTools", () =>
-  import("@/components/editor/list").then((m) => m.ListTools),
-);
-const AlignDropdown = defineGatedAsyncComponent("AlignDropdown", () =>
-  import("@/components/editor/align").then((m) => m.AlignDropdown),
-);
-const LinkButton = defineGatedAsyncComponent("LinkButton", () =>
-  import("@/components/editor/link").then((m) => m.LinkButton),
-);
-const EmojiPickerButton = defineGatedAsyncComponent("EmojiPickerButton", () =>
-  import("@/components/editor/emoji").then((m) => m.EmojiPickerButton),
-);
-const MentionTriggerButton = defineGatedAsyncComponent("MentionTriggerButton", () =>
-  import("@/components/editor/mention").then((m) => m.MentionTriggerButton),
-);
-const ImageUpload = defineGatedAsyncComponent("ImageUpload", () =>
-  import("@/components/editor/image").then((m) => m.ImageUpload),
-);
-const ClearFormatButton = defineGatedAsyncComponent("ClearFormatButton", () =>
-  import("@/components/editor/format-clear").then((m) => m.ClearFormatButton),
-);
-const FontFamilySelect = defineGatedAsyncComponent("FontFamilySelect", () =>
-  import("@/components/editor/font").then((m) => m.FontFamilySelect),
-);
-const FontSizeSelect = defineGatedAsyncComponent("FontSizeSelect", () =>
-  import("@/components/editor/font").then((m) => m.FontSizeSelect),
-);
-const CodeBlockDropdown = defineGatedAsyncComponent("CodeBlockDropdown", () =>
-  import("@/components/editor/code-block").then((m) => m.CodeBlockDropdown),
+const ImageUpload = defineGatedAsyncComponent(
+  "ImageUpload",
+  () => import("@/components/editor/image/ImageUpload.vue"),
 );
 </script>

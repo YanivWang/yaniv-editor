@@ -290,7 +290,7 @@ function removeLink() {
 }
 </script>
 
-<style>
+<style scoped>
 .link-bubble-menu-content {
   display: flex;
   gap: 0;

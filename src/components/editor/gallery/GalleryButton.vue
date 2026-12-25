@@ -202,7 +202,7 @@ function insertSelected() {
 }
 </script>
 
-<style>
+<style scoped>
 /* ===== 空状态 ===== */
 .gallery-empty {
   display: flex;

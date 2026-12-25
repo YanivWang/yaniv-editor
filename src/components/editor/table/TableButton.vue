@@ -358,8 +358,8 @@ function deleteTable() {
   align-items: center;
 }
 
-/* ===== 表格工具栏样式 ===== */
-.table-toolbar-section {
+/* ===== 表格工具栏样式（严格限定于 .table-insert-panel，避免覆盖 TableToolbar 气泡条的 .table-menu-btn） ===== */
+.table-insert-panel .table-toolbar-section {
   padding: 8px;
   margin-bottom: 8px;
   background: var(--ye-bg-secondary);
@@ -367,18 +367,18 @@ function deleteTable() {
   border-radius: 6px;
 }
 
-.table-menu-row {
+.table-insert-panel .table-menu-row {
   display: flex;
   gap: 4px;
   align-items: center;
   margin-bottom: 4px;
 }
 
-.table-menu-row:last-child {
+.table-insert-panel .table-menu-row:last-child {
   margin-bottom: 0;
 }
 
-.table-menu-group {
+.table-insert-panel .table-menu-group {
   display: flex;
   gap: 2px;
   align-items: center;
@@ -386,11 +386,11 @@ function deleteTable() {
   border-right: var(--ye-border-width) solid var(--ye-border);
 }
 
-.table-menu-group:last-child {
+.table-insert-panel .table-menu-group:last-child {
   border-right: none;
 }
 
-.table-menu-btn {
+.table-insert-panel .table-menu-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -405,11 +405,11 @@ function deleteTable() {
   transition: all 0.2s;
 }
 
-.table-menu-btn:hover:not(:disabled) {
+.table-insert-panel .table-menu-btn:hover:not(:disabled) {
   background: var(--ye-bg-hover);
 }
 
-.table-menu-btn:disabled {
+.table-insert-panel .table-menu-btn:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }

@@ -165,13 +165,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from "vue";
 
 import { AlignDropdown } from "@/components/editor/align";
+import { CodeBlockDropdown } from "@/components/editor/code-block";
 import { BackgroundColorIcon, TextColorIcon } from "@/components/editor/color/ColorIcons";
 import { FontFamilySelect, FontSizeSelect } from "@/components/editor/font";
 import { ClearFormatButton } from "@/components/editor/format-clear";
 import { HeadingControl } from "@/components/editor/heading";
-import { ImageUpload } from "@/components/editor/image";
 import { LinkButton } from "@/components/editor/link";
 import { ListTools } from "@/components/editor/list";
+import { MathButton } from "@/components/editor/math";
+import { SubscriptSuperscriptButton } from "@/components/editor/subscript-superscript";
 import type { TemplateItem } from "@/components/editor/template/templates";
 import { TextFormatButtons } from "@/components/editor/text-format";
 import { UndoRedoButton } from "@/components/editor/undo-redo";
@@ -189,13 +191,10 @@ import type { ToolbarToolsConfig } from "./toolbarConfig";
 import type { ToolbarOverflowController } from "./toolbarOverflowController";
 import type { Editor } from "@tiptap/vue-3";
 
-const CodeBlockDropdown = defineGatedAsyncComponent("CodeBlockDropdown", () =>
-  import("@/components/editor/code-block").then((m) => m.CodeBlockDropdown),
+const ImageUpload = defineGatedAsyncComponent(
+  "ImageUpload",
+  () => import("@/components/editor/image/ImageUpload.vue"),
 );
-const SubscriptSuperscriptButton = defineGatedAsyncComponent("SubscriptSuperscriptButton", () =>
-  import("@/components/editor/subscript-superscript").then((m) => m.SubscriptSuperscriptButton),
-);
-
 const ColorPicker = defineGatedAsyncComponent(
   "ColorPicker",
   () => import("@/components/editor/color/ColorPicker.vue"),
@@ -203,29 +202,33 @@ const ColorPicker = defineGatedAsyncComponent(
 const AiMenuButton = defineGatedAsyncComponent("AiMenuButton", () =>
   import("@/features/ai").then((m) => m.AiMenuButton),
 );
-const FindReplaceButton = defineGatedAsyncComponent("FindReplaceButton", () =>
-  import("@/components/editor/find-replace").then((m) => m.FindReplaceButton),
+const FindReplaceButton = defineGatedAsyncComponent(
+  "FindReplaceButton",
+  () => import("@/components/editor/find-replace/FindReplaceButton.vue"),
 );
-const FormatPainterButton = defineGatedAsyncComponent("FormatPainterButton", () =>
-  import("@/components/editor/format-painter").then((m) => m.FormatPainterButton),
+const FormatPainterButton = defineGatedAsyncComponent(
+  "FormatPainterButton",
+  () => import("@/components/editor/format-painter/FormatPainterButton.vue"),
 );
-const GalleryButton = defineGatedAsyncComponent("GalleryButton", () =>
-  import("@/components/editor/gallery").then((m) => m.GalleryButton),
+const GalleryButton = defineGatedAsyncComponent(
+  "GalleryButton",
+  () => import("@/components/editor/gallery/GalleryButton.vue"),
 );
-const MathButton = defineGatedAsyncComponent("MathButton", () =>
-  import("@/components/editor/math").then((m) => m.MathButton),
+const OutlineToggleButton = defineGatedAsyncComponent(
+  "OutlineToggleButton",
+  () => import("@/components/editor/outline/OutlineToggleButton.vue"),
 );
-const OutlineToggleButton = defineGatedAsyncComponent("OutlineToggleButton", () =>
-  import("@/components/editor/outline").then((m) => m.OutlineToggleButton),
+const TableButton = defineGatedAsyncComponent(
+  "TableButton",
+  () => import("@/components/editor/table/TableButton.vue"),
 );
-const TableButton = defineGatedAsyncComponent("TableButton", () =>
-  import("@/components/editor/table").then((m) => m.TableButton),
+const TemplateButton = defineGatedAsyncComponent(
+  "TemplateButton",
+  () => import("@/components/editor/template/TemplateButton.vue"),
 );
-const TemplateButton = defineGatedAsyncComponent("TemplateButton", () =>
-  import("@/components/editor/template").then((m) => m.TemplateButton),
-);
-const VideoUpload = defineGatedAsyncComponent("VideoUpload", () =>
-  import("@/components/editor/video").then((m) => m.VideoUpload),
+const VideoUpload = defineGatedAsyncComponent(
+  "VideoUpload",
+  () => import("@/components/editor/video/VideoUpload.vue"),
 );
 const WordButton = defineGatedAsyncComponent(
   "WordButton",

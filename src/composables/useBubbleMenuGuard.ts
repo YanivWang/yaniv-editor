@@ -1,4 +1,4 @@
-import { isBlockDragging } from "@/components/tools/drag-handle";
+import { isBlockDragging } from "@/components/tools/drag-handle/isBlockDragging";
 
 import type { Editor } from "@tiptap/core";
 

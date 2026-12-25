@@ -64,11 +64,13 @@ import type { FullChromePolicy } from "@/core/runtime/types";
 import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
 import { ApartmentOutlined } from "@/shared/icons/ApartmentOutlined";
 
-const OutlinePanel = defineGatedAsyncComponent("OutlinePanel", () =>
-  import("@/components/editor/outline").then((m) => m.OutlinePanel),
+const OutlinePanel = defineGatedAsyncComponent(
+  "OutlinePanel",
+  () => import("@/components/editor/outline/OutlinePanel.vue"),
 );
-const CodeBlockLanguageBadge = defineGatedAsyncComponent("CodeBlockLanguageBadge", () =>
-  import("@/components/editor/code-block").then((m) => m.CodeBlockLanguageBadge),
+const CodeBlockLanguageBadge = defineGatedAsyncComponent(
+  "CodeBlockLanguageBadge",
+  () => import("@/components/editor/code-block/CodeBlockLanguageBadge.vue"),
 );
 
 defineProps<{

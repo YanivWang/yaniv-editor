@@ -62,20 +62,23 @@
 
 ## preset 同时决定打包体积
 
-`preset` / `features` 关闭的能力**不会进入你的产物**：`basic` 默认关闭的能力在 capability registry 中
-全部走动态 `import()`，对应的工具栏组件也是 `defineAsyncComponent`。
+`preset` / `features` 关闭的能力**不会进入你的静态启动闭包**：未启用的能力在 capability registry 中
+全部走动态 `import()`，对应的工具栏按钮（含 `ImageUpload`、`TableButton`、`VideoUpload`、`WordButton` 等）也是按需异步分包。
 
-| 入口                 | gzip 后                          |
-| -------------------- | -------------------------------- |
-| 共享内核主 chunk     | ~33.0 KB（预算上限 ≤ 35 KB）     |
-| Full 壳层 + 共享内核 | ~45.2 KB（合计预算上限 ≤ 46 KB） |
-| `inline.esm.js`      | ~4.9 KB（预算上限 ≤ 5.5 KB）     |
-| `content.esm.js`     | ~19.8 KB（零编辑器内核同构包）   |
-| `style.css`          | ~18.8 KB（预算上限 ≤ 19 KB）     |
-| `inline.css`         | ~9.9 KB（预算上限 ≤ 10.5 KB）    |
-| `content.css`        | ~5.3 KB（预算上限 ≤ 8.5 KB）     |
+下表全部按**完整静态启动闭包**统计（ESM 入口及其所有顶层静态 `import` 依赖之和，排除外部 peer 依赖）：
 
-table / video / math / outline / 查找替换 / 格式刷 / Office 粘贴 / AI / Notion 块 / 拖拽手柄 /
+| 公开入口 / 资产                                      | 逐文件 gzip 和      | 合并 Brotli | CI 阻断预算（gzip） | 说明                                                                      |
+| ---------------------------------------------------- | ------------------- | ----------- | ------------------- | ------------------------------------------------------------------------- |
+| `@yanivjs/yaniv-editor` (`index.esm.js`)             | ~72.2 KB（10 文件） | ~56.0 KB    | ≤ 76 KB             | Full 主入口静态启动闭包（共享内核单 chunk ~33.6 KB ≤ 35 KB）              |
+| `@yanivjs/yaniv-editor/inline` (`inline.esm.js`)     | ~57.5 KB（6 文件）  | ~45.8 KB    | ≤ 62 KB             | 评论/表单轻量入口静态闭包（入口壳层 ~4.7 KB ≤ 5.5 KB）                    |
+| `@yanivjs/yaniv-editor/content` (`content.esm.js`)   | ~93.7 KB（4 文件）  | ~73.4 KB    | ≤ 98 KB             | 零编辑器内核同构展示包（含 `parse5` + `hast-util-sanitize` 抗 mXSS 底座） |
+| `@yanivjs/yaniv-editor/ai` (`ai.esm.js`)             | ~65.6 KB（11 文件） | ~50.4 KB    | ≤ 70 KB             | 独立 AI 能力子包静态闭包                                                  |
+| `@yanivjs/yaniv-editor/markdown` (`markdown.esm.js`) | ~26.0 KB（7 文件）  | ~20.9 KB    | ≤ 27.5 KB           | 零第三方 Markdown AST 解析/序列化引擎                                     |
+| `style.css`                                          | ~18.9 KB            | ~15.7 KB    | ≤ 19 KB             | Full 全量样式包                                                           |
+| `inline.css`                                         | ~9.9 KB             | ~8.5 KB     | ≤ 10.5 KB           | 轻量评论样式包（CI 阻断零 Full 专属样式泄漏）                             |
+| `content.css`                                        | ~5.3 KB             | ~4.6 KB     | ≤ 8.5 KB            | 静态正文展示样式包                                                        |
+
+image / table / video / math / outline / 查找替换 / 格式刷 / Office 粘贴 / AI / Notion 块 / 拖拽手柄 /
 斜杠命令各自是独立 chunk，只有对应 gate 打开时才加载。
 
-因此**用 `basic` 就真的只下载 `basic` 需要的代码**——这一点由 CI 的产物断言守着。
+因此**用 `basic`、`notion` 或关闭某个 `feature` 就真的只下载需要的代码**——这一点由 CI 的全入口静态闭包与样式隔离断言守着。
