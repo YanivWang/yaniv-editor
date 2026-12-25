@@ -175,12 +175,19 @@ export interface TiptapLocale {
     onlySupportVideo: string;
 
     word: string;
+    importWordModeLabel: string;
+    importWordModeInsert: string;
+    importWordModeReplace: string;
+    importWordModeInsertHint: string;
+    importWordModeReplaceHint: string;
     importWordReplaceTitle: string;
     importWordReplaceHint: string;
     importWordReplaceConfirm: string;
     importWordConflictTitle: string;
     importWordConflictHint: string;
     importWordConflictConfirm: string;
+    importWordConflictInsertHint: string;
+    importWordConflictInsertConfirm: string;
     importWord: string;
     exportWord: string;
     clickOrDragUploadWord: string;

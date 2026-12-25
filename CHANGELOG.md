@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.5.5] — 2026-12-25
+
+升级 Word（`.docx`）导入体验为「在光标处插入 / 替换整个文档」双模式，消除非空文档场景下的强制整篇覆盖痛点，保持全链单步可撤销与零全局 CSS 增量。
+
+### Added
+
+- **Word（`.docx`）双模式导入（`insert` / `replace`）**：
+  - `wordImport.ts` 新增 `WordImportMode = "insert" | "replace"` 并在 `WordImportOptions`、`commitImportedWordHtml` 与 `importWordFile` 中支持 `mode`（API 层保持默认 `"replace"` 向后兼容）与可选 `selection` 快照；`insert` 模式通过闭块 `Slice(parsedDoc.content, 0, 0)` + `tr.replaceRange` 精确插入并完整保留标题层级与块结构，写入后自动将光标落至插入内容末尾，且前后 `closeHistory` 封口确保单次 `Undo` 原子撤回。
+  - `WordButton.vue` 导入弹窗顶部新增无障碍分段切换按钮（`role="group"` + `aria-pressed`）与实时说明文案：打开弹窗时按文档是否有内容智能默认（**非空文档默认「在光标处插入」**、**空文档默认「替换整个文档」**），`insert` 模式不再弹出覆盖确认；异步解析/传图期间若发生并发编辑，`insert` 模式自动通过 `transaction.mapping` 映射最新选区并弹出非危险态「继续插入」二次确认；弹窗打开后至选文件前若文档发生外部变更，自动废弃过期选区快照。
+  - 中英文语言包补齐 7 组对称导入模式与冲突文案键值，并更新 `replace` 模式确认文案明确告知支持 `Ctrl/Cmd+Z` 单步撤销；同步更新中英文 Word 导入导出文档与 9 组单测回归。
+
 ## [0.5.4] — 2026-12-25
 
 基于双真实业务宿主项目（`pc-portal` + `nuxt-modern-starter`）全浮层真机视觉与操作复核，收口 3 项浮层定位、遮挡与交互连续性体验问题。

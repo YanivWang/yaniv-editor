@@ -9,7 +9,8 @@
  * 4. 写入文档走前后 `closeHistory` 封口的单笔可撤销替换事务，硬校验 `editor.isEditable` 与真实变更回执 `committed`。
  */
 import { closeHistory } from "@tiptap/pm/history";
-import { DOMParser as PMDOMParser } from "@tiptap/pm/model";
+import { DOMParser as PMDOMParser, Slice } from "@tiptap/pm/model";
+import { Selection } from "@tiptap/pm/state";
 
 import { serializeHastToHtml } from "@/content/hastParser";
 import { sanitizeHtmlToHast } from "@/content/sanitize";
@@ -48,7 +49,13 @@ export interface WordImportWarning {
   message: string;
 }
 
+export type WordImportMode = "insert" | "replace";
+
 export interface WordImportOptions {
+  /** 写入模式：`replace` 替换整篇文档（默认），`insert` 在选区/光标处插入 */
+  mode?: WordImportMode;
+  /** `insert` 模式下可选指定写入选区（如打开文件选择器前快照的光标区间）；缺省取当前选区 */
+  selection?: { from: number; to: number };
   /** 可选业务图片上传处理器；未传时自动降级为可回收的会话级 `blob:` 预览 URL */
   uploadImage?: MediaUploadHandler;
   /** 单张嵌入图片体积上限（默认 10 MB） */
@@ -359,6 +366,8 @@ export function commitImportedWordHtml(
   editor: Editor,
   html: string,
   options?: {
+    mode?: WordImportMode;
+    selection?: { from: number; to: number };
     createdBlobUrls?: readonly string[];
     registerSessionBlobUrl?: ((blobUrl: string) => void) | null;
   },
@@ -374,14 +383,46 @@ export function commitImportedWordHtml(
     return false;
   }
 
+  const mode: WordImportMode = options?.mode ?? "replace";
   const parsedDom = new DOMParser().parseFromString(html, "text/html");
-  const parsedDoc = PMDOMParser.fromSchema(editor.state.schema).parse(parsedDom.body);
+  const pmParser = PMDOMParser.fromSchema(editor.state.schema);
+  const parsedDoc = pmParser.parse(parsedDom.body);
 
   const prevDoc = editor.state.doc;
   const prevState = editor.state;
-  const tr = closeHistory(editor.state.tr)
-    .replaceWith(0, editor.state.doc.content.size, parsedDoc.content)
-    .scrollIntoView();
+  const tr = closeHistory(editor.state.tr);
+
+  if (mode === "insert") {
+    const slice = new Slice(parsedDoc.content, 0, 0);
+    const maxPos = editor.state.doc.content.size;
+    const fallbackFrom = editor.state.selection.from;
+    const fallbackTo = editor.state.selection.to;
+    const rawFrom =
+      typeof options?.selection?.from === "number" && Number.isFinite(options.selection.from)
+        ? Math.trunc(options.selection.from)
+        : fallbackFrom;
+    const rawTo =
+      typeof options?.selection?.to === "number" && Number.isFinite(options.selection.to)
+        ? Math.trunc(options.selection.to)
+        : fallbackTo;
+    const from = Math.max(0, Math.min(Math.min(rawFrom, rawTo), maxPos));
+    const to = Math.max(from, Math.min(Math.max(rawFrom, rawTo), maxPos));
+    tr.replaceRange(from, to, slice);
+
+    let insertedEnd: number | null = null;
+    for (let i = 0; i < tr.mapping.maps.length; i += 1) {
+      tr.mapping.maps[i].forEach((_oldStart, _oldEnd, _newStart, newEnd) => {
+        insertedEnd = newEnd;
+      });
+    }
+    if (insertedEnd !== null) {
+      const clampedEnd = Math.max(0, Math.min(insertedEnd, tr.doc.content.size));
+      tr.setSelection(Selection.near(tr.doc.resolve(clampedEnd), -1));
+    }
+    tr.scrollIntoView();
+  } else {
+    tr.replaceWith(0, editor.state.doc.content.size, parsedDoc.content).scrollIntoView();
+  }
   editor.view.dispatch(tr);
 
   const committed =
@@ -417,6 +458,8 @@ export async function importWordFile(
   }
 
   const committed = commitImportedWordHtml(editor, result.html, {
+    mode: options.mode,
+    selection: options.selection,
     createdBlobUrls: result.createdBlobUrls,
     registerSessionBlobUrl: options.registerSessionBlobUrl,
   });

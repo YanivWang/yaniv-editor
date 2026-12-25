@@ -163,14 +163,24 @@ export const enUS: TiptapLocale = {
     onlySupportVideo: "Only video formats are supported",
 
     word: "Word",
-    importWordReplaceTitle: "Import replaces the whole document",
+    importWordModeLabel: "Import mode",
+    importWordModeInsert: "Insert at cursor",
+    importWordModeReplace: "Replace document",
+    importWordModeInsertHint:
+      "Inserts Word content at the cursor while keeping existing text (supports single-step undo).",
+    importWordModeReplaceHint:
+      "Replaces the entire document with Word content (still supports single-step undo).",
+    importWordReplaceTitle: "Replace the entire document",
     importWordReplaceHint:
-      "Importing a Word file replaces the current document with the file's content. Everything you have now will be lost. Continue?",
+      "Replace mode is selected. Importing this Word file will replace the current document (you can still undo in one step with Ctrl/Cmd+Z). Continue?",
     importWordReplaceConfirm: "Replace",
     importWordConflictTitle: "Document changed during import",
     importWordConflictHint:
       "The document was edited while the Word file was being parsed. Continuing will overwrite those edits (you can still undo in one step). Continue?",
     importWordConflictConfirm: "Overwrite",
+    importWordConflictInsertHint:
+      "The document was edited while the Word file was being parsed. Continuing will insert the Word content at the updated cursor position (you can still undo in one step). Continue?",
+    importWordConflictInsertConfirm: "Insert anyway",
     importWord: "Import Word",
     exportWord: "Export Word",
     clickOrDragUploadWord: "Click or drag Word file to this area",

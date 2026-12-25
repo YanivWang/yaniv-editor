@@ -159,13 +159,22 @@ export const zhCN: TiptapLocale = {
     onlySupportVideo: "仅支持视频格式",
 
     word: "Word",
-    importWordReplaceTitle: "导入会替换整个文档",
-    importWordReplaceHint: "导入 Word 会用文件内容替换当前文档，现有内容将全部丢失。确定继续吗？",
+    importWordModeLabel: "导入方式",
+    importWordModeInsert: "在光标处插入",
+    importWordModeReplace: "替换整个文档",
+    importWordModeInsertHint: "将 Word 内容插入当前光标位置，保留已有正文（支持单步撤销）。",
+    importWordModeReplaceHint: "将用 Word 内容替换整篇文档（替换后仍支持单步撤销）。",
+    importWordReplaceTitle: "确认替换整个文档",
+    importWordReplaceHint:
+      "当前选择了「替换整个文档」，导入 Word 将用文件内容覆盖现有正文（写入后仍支持 Ctrl/Cmd+Z 单步撤销）。确定继续吗？",
     importWordReplaceConfirm: "替换",
     importWordConflictTitle: "文档在导入过程中已被修改",
     importWordConflictHint:
       "在解析 Word 文件期间，当前文档内容发生了新的修改。继续写入将覆盖这些修改（写入后仍可单步撤销），是否继续？",
     importWordConflictConfirm: "覆盖写入",
+    importWordConflictInsertHint:
+      "在解析 Word 文件期间，当前文档内容发生了新的修改。继续插入将把 Word 内容写入最新映射的光标位置（写入后仍可单步撤销），是否继续？",
+    importWordConflictInsertConfirm: "继续插入",
     importWord: "导入 Word",
     exportWord: "导出 Word",
     clickOrDragUploadWord: "点击或拖拽 Word 文件到此区域",

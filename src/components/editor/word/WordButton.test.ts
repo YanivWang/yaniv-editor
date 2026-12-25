@@ -86,9 +86,11 @@ async function triggerUpload(w: VueWrapper) {
 
 function getVmState(w: VueWrapper) {
   return w.findComponent(WordButton).vm as unknown as {
+    importMode: "insert" | "replace";
     replaceConfirmOpen: boolean;
     conflictConfirmOpen: boolean;
     importModalOpen: boolean;
+    openImportModal: () => void;
     confirmReplaceImport: () => void;
     cancelReplaceImport: () => void;
     confirmConflictImport: () => void;
@@ -315,5 +317,130 @@ describe("Word 导入的覆盖确认与并发编辑冲突二次确认", () => {
     await p2;
     await flushPromises();
     expect(vmRace.importing).toBe(false);
+  });
+});
+
+describe("Word 双模式导入（在光标处插入 / 替换整个文档）", () => {
+  it("openImportModal 智能默认模式：非空文档默认 insert，空文档默认 replace", async () => {
+    const { wrapper: wNonEmpty, portal: portalNonEmpty } = mountButton("<p>已有正文</p>");
+    const vmNonEmpty = getVmState(wNonEmpty);
+    vmNonEmpty.openImportModal();
+    await flushPromises();
+
+    expect(vmNonEmpty.importModalOpen).toBe(true);
+    expect(vmNonEmpty.importMode).toBe("insert");
+    const buttonsNonEmpty = Array.from(portalNonEmpty.querySelectorAll("button[aria-pressed]"));
+    expect(buttonsNonEmpty).toHaveLength(2);
+    expect(buttonsNonEmpty[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(buttonsNonEmpty[1]?.getAttribute("aria-pressed")).toBe("false");
+    wNonEmpty.unmount();
+
+    const { wrapper: wEmpty, portal: portalEmpty } = mountButton("<p></p>");
+    const vmEmpty = getVmState(wEmpty);
+    vmEmpty.openImportModal();
+    await flushPromises();
+
+    expect(vmEmpty.importMode).toBe("replace");
+    const buttonsEmpty = Array.from(portalEmpty.querySelectorAll("button[aria-pressed]"));
+    expect(buttonsEmpty[0]?.getAttribute("aria-pressed")).toBe("false");
+    expect(buttonsEmpty[1]?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("非空文档默认 insert 模式直接按快照选区插入，不弹覆盖确认；切换至 replace 后才弹覆盖确认", async () => {
+    const { editor, wrapper: w } = mountButton("<p>你好世界</p>");
+    editor.commands.setTextSelection({ from: 2, to: 4 });
+    const vm = getVmState(w);
+    vm.openImportModal();
+    await flushPromises();
+
+    await triggerUpload(w);
+    expect(vm.replaceConfirmOpen).toBe(false);
+    expect(commitImportedWordHtml).toHaveBeenCalledTimes(1);
+    expect(commitImportedWordHtml.mock.calls[0][2]).toMatchObject({
+      mode: "insert",
+      selection: { from: 2, to: 4 },
+    });
+
+    // 再次打开弹窗并切换为 replace 模式
+    vm.openImportModal();
+    vm.importMode = "replace";
+    await flushPromises();
+    await triggerUpload(w);
+
+    expect(vm.replaceConfirmOpen).toBe(true);
+    expect(commitImportedWordHtml).toHaveBeenCalledTimes(1);
+
+    vm.confirmReplaceImport();
+    await flushPromises();
+    expect(commitImportedWordHtml).toHaveBeenCalledTimes(2);
+    expect(commitImportedWordHtml.mock.calls[1][2]).toMatchObject({
+      mode: "replace",
+      selection: undefined,
+    });
+  });
+
+  it("insert 模式下异步解析期间文档发生编辑：通过 transaction.mapping 映射选区并弹出插入冲突确认", async () => {
+    let resolveConvert!: (res: WordImportResult) => void;
+    convertWordToHtml.mockImplementationOnce(
+      () =>
+        new Promise<WordImportResult>((resolve) => {
+          resolveConvert = resolve;
+        }),
+    );
+
+    const { editor, wrapper: w, portal } = mountButton("<p>你好世界</p>");
+    // 光标停在 "你好|世界"（pos = 3）
+    editor.commands.setTextSelection(3);
+    const vm = getVmState(w);
+    vm.openImportModal();
+    await flushPromises();
+
+    const uploadPromise = (
+      w.findComponent(WordButton).vm as unknown as { handleImport: (f: File) => Promise<void> }
+    ).handleImport(new File(["x"], "insert-conflict.docx"));
+    await flushPromises();
+
+    // 在开头（pos = 1）插入 2 个字符“前置”，原 pos=3 应被精确映射到 pos=5
+    editor.view.dispatch(editor.state.tr.insertText("前置", 1));
+
+    resolveConvert({
+      html: "<p>插入段落</p>",
+      messages: [],
+      warnings: [],
+      createdBlobUrls: [],
+    });
+    await uploadPromise;
+    await flushPromises();
+
+    expect(vm.conflictConfirmOpen).toBe(true);
+    expect(portal.textContent).toContain("继续插入");
+    expect(commitImportedWordHtml).not.toHaveBeenCalled();
+
+    vm.confirmConflictImport();
+    await flushPromises();
+    expect(commitImportedWordHtml).toHaveBeenCalledTimes(1);
+    expect(commitImportedWordHtml.mock.calls[0][2]).toMatchObject({
+      mode: "insert",
+      selection: { from: 5, to: 5 },
+    });
+  });
+
+  it("打开弹窗后、选文件前文档被外部修改：丢弃过期 savedSelection，改用当前最新选区", async () => {
+    const { editor, wrapper: w } = mountButton("<p>旧文档</p>");
+    editor.commands.setTextSelection(2);
+    const vm = getVmState(w);
+    vm.openImportModal();
+    await flushPromises();
+
+    // 选文件前文档内容已被外部更新且光标移动到新位置
+    editor.commands.setContent("<p>全新的长一段正文内容</p>");
+    editor.commands.setTextSelection(8);
+
+    await triggerUpload(w);
+    expect(commitImportedWordHtml).toHaveBeenCalledTimes(1);
+    expect(commitImportedWordHtml.mock.calls[0][2]).toMatchObject({
+      mode: "insert",
+      selection: { from: 8, to: 8 },
+    });
   });
 });

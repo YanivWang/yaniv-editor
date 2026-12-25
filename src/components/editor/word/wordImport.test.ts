@@ -628,3 +628,107 @@ describe("importWordFile 单步可撤销原子写入与后置 closeHistory 封�
     expect(html).not.toContain("javascript:");
   });
 });
+
+describe("importWordFile / commitImportedWordHtml 光标处插入模式（mode: insert）", () => {
+  it("非空段落末尾插入标题与正文：保留原有前文与 h1 标题层级，不产生多余空段，且光标落在插入末尾", async () => {
+    const target = createEditor("<p>原有前文</p>");
+    // "<p>原有前文</p>" 末尾在 pos = 5
+    const endPos = target.state.doc.content.size - 1;
+    target.commands.setTextSelection(endPos);
+
+    mammothReturns("<h1>导入标题</h1><p>导入尾段</p>");
+    const res = await importWordFile(target, docxFile(), { mode: "insert" });
+
+    expect(res.committed).toBe(true);
+    expect(target.getHTML()).toBe("<p>原有前文</p><h1>导入标题</h1><p>导入尾段</p>");
+
+    // 验证光标已落在导入尾段末尾：直接按当前 selection.from 插入文字应紧跟在“导入尾段”之后
+    target.view.dispatch(target.state.tr.insertText("追加", target.state.selection.from));
+    expect(target.getHTML()).toBe("<p>原有前文</p><h1>导入标题</h1><p>导入尾段追加</p>");
+  });
+
+  it("空段落处插入多块内容：干净替换空段落并保留前后文", () => {
+    const target = createEditor("<p>第一段</p><p></p><p>末段</p>");
+    // <p>第一段</p> 占 0..5，空 <p></p> 内部位置为 6
+    const ok = commitImportedWordHtml(target, "<h2>小节标题</h2><p>小节正文</p>", {
+      mode: "insert",
+      selection: { from: 6, to: 6 },
+    });
+
+    expect(ok).toBe(true);
+    expect(target.getHTML()).toBe("<p>第一段</p><h2>小节标题</h2><p>小节正文</p><p>末段</p>");
+  });
+
+  it("段落中间拆分插入、框选替换（含反向 selection 规范化）与非法 selection 安全夹紧", () => {
+    const target = createEditor("<p>前半后半</p>");
+    // "前半|后半" => pos = 3
+    expect(
+      commitImportedWordHtml(target, "<h2>插入标题</h2><p>插入正文</p>", {
+        mode: "insert",
+        selection: { from: 3, to: 3 },
+      }),
+    ).toBe(true);
+    expect(target.getHTML()).toBe("<p>前半</p><h2>插入标题</h2><p>插入正文</p><p>后半</p>");
+
+    // 框选替换（反向 from > to 应自动规范化，保留未选中文字，清除选中文字）
+    const target2 = createEditor("<p>前旧词后</p>");
+    expect(
+      commitImportedWordHtml(target2, "<p>新块</p>", {
+        mode: "insert",
+        selection: { from: 4, to: 2 },
+      }),
+    ).toBe(true);
+    expect(target2.getText()).toContain("前");
+    expect(target2.getText()).toContain("新块");
+    expect(target2.getText()).toContain("后");
+    expect(target2.getText()).not.toContain("旧词");
+
+    // 传入 NaN / 超界选区安全夹紧不抛错
+    const target3 = createEditor("<p>原文</p>");
+    target3.commands.setTextSelection(3);
+    expect(
+      commitImportedWordHtml(target3, "<p>兜底内容</p>", {
+        mode: "insert",
+        selection: { from: Number.NaN, to: 99999 },
+      }),
+    ).toBe(true);
+    expect(target3.getText()).toContain("兜底内容");
+  });
+
+  it("insert 模式保持单步可撤销原子性（前序打字 -> insert -> 后续打字分步回退）", async () => {
+    const target = createEditor("<p>原有</p>");
+    target.view.dispatch(target.state.tr.insertText("正文", target.state.doc.content.size - 1));
+    const beforeInsertJson = target.getJSON();
+
+    mammothReturns("<h1>插入标题</h1><p>插入段落</p>");
+    const res = await importWordFile(target, docxFile(), {
+      mode: "insert",
+      selection: { from: target.state.doc.content.size - 1, to: target.state.doc.content.size - 1 },
+    });
+    expect(res.committed).toBe(true);
+    const afterInsertJson = target.getJSON();
+
+    target.view.dispatch(target.state.tr.insertText("续写", target.state.selection.from));
+    expect(target.getText()).toContain("插入段落续写");
+
+    expect(undo(target.state, target.view.dispatch)).toBe(true);
+    expect(target.getJSON()).toEqual(afterInsertJson);
+
+    expect(undo(target.state, target.view.dispatch)).toBe(true);
+    expect(target.getJSON()).toEqual(beforeInsertJson);
+  });
+
+  it("insert 模式被 MaxLengthGuard 拦截时返回 committed=false 且回收临时 blob URL", () => {
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const target = createEditor("<p>现有五字哦</p>", 8);
+    const ok = commitImportedWordHtml(target, "<p>这里插入超长内容超过八字限制</p>", {
+      mode: "insert",
+      selection: { from: 6, to: 6 },
+      createdBlobUrls: ["blob:https://app.example.com/insert-orphan-1"],
+    });
+
+    expect(ok).toBe(false);
+    expect(target.getHTML()).toBe("<p>现有五字哦</p>");
+    expect(revokeSpy).toHaveBeenCalledWith("blob:https://app.example.com/insert-orphan-1");
+  });
+});

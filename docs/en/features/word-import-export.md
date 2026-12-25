@@ -18,8 +18,9 @@ pnpm add docx file-saver  # required for .docx export
 
 - **ZIP & Image Pixel Bomb Pre-Scan (`docxZipGuard`)**: Pure TypeScript zero-dependency pre-scanner runs before `mammoth` — blocks invalid ZIPs, entry count bombs (`> 2000`), cross-checked Central Directory / Local Header uncompressed byte explosions (`> 64MB`), suspicious compression ratios, and embedded `word/media/*` pixel bombs (`> 25MP` single / `> 120MP` total).
 - **Bounded-Concurrency Managed Images**: Hooks `mammoth.images.imgElement` with concurrency `3` into the editor's image strategy — calls `:upload-image` (validated via `normalizeSafeMediaUrl`) when configured, or falls back to lifecycle-managed session `blob:` URLs registered with `EditorShell`; SVG and oversized images degrade gracefully into `warnings`.
-- **Isomorphic Sanitization & Single-Step Undo**: `mammoth` output passes through `sanitizeHtmlToHast` and commits via a `closeHistory`-bounded atomic replacement transaction so a single `Undo` restores the previous document.
-- **Two-Stage Overwrite Protection**: Prompts before replacing a non-empty document, and prompts again with a **concurrent edit conflict dialog** if the user edited the document while async parsing/uploading was running.
+- **Dual Import Modes (Insert at Cursor / Replace Document)**: Opening the import modal automatically defaults to **Insert at cursor** when the document already has content (preserving existing content and inserting full blocks at the snapshotted cursor/selection without an overwrite dialog) and **Replace document** on empty documents, with a one-click toggle inside the modal.
+- **Isomorphic Sanitization & Single-Step Undo**: `mammoth` output passes through `sanitizeHtmlToHast` and commits via a `closeHistory`-bounded atomic transaction in both insert and replace modes so a single `Undo` restores the previous document.
+- **Two-Stage Conflict Protection**: Prompts before replacing a non-empty document in replace mode, and prompts again with a **concurrent edit conflict dialog** if the document was edited while async parsing/uploading was running (automatically remapping the cursor selection via `transaction.mapping` in insert mode).
 
 ## High-Fidelity Schema JSON Export (`.docx`)
 

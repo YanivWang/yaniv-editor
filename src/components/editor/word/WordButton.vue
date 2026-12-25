@@ -8,7 +8,7 @@
     />
   </ToolbarGroup>
 
-  <!-- 导入 Word 文件（拖拽上传） -->
+  <!-- 导入 Word 文件（支持在光标处插入 / 替换整个文档双模式） -->
   <YeDialog
     v-model:open="importModalOpen"
     :title="t('editor.importWord')"
@@ -16,6 +16,40 @@
     :show-footer="false"
     wrap-class-name="yaniv-editor-modal"
   >
+    <div style="margin-bottom: 12px">
+      <div
+        role="group"
+        :aria-label="t('editor.importWordModeLabel')"
+        style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"
+      >
+        <YeButton
+          size="sm"
+          :variant="importMode === 'insert' ? 'primary' : 'default'"
+          :aria-pressed="importMode === 'insert'"
+          :disabled="importing"
+          @click="importMode = 'insert'"
+        >
+          {{ t("editor.importWordModeInsert") }}
+        </YeButton>
+        <YeButton
+          size="sm"
+          :variant="importMode === 'replace' ? 'primary' : 'default'"
+          :aria-pressed="importMode === 'replace'"
+          :disabled="importing"
+          @click="importMode = 'replace'"
+        >
+          {{ t("editor.importWordModeReplace") }}
+        </YeButton>
+      </div>
+      <p style="margin: 8px 0 0; font-size: 12px; color: var(--ye-text-secondary)">
+        {{
+          importMode === "insert"
+            ? t("editor.importWordModeInsertHint")
+            : t("editor.importWordModeReplaceHint")
+        }}
+      </p>
+    </div>
+
     <YeUploadDropzone
       accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       :disabled="importing"
@@ -56,14 +90,22 @@
     v-model:open="conflictConfirmOpen"
     :title="t('editor.importWordConflictTitle')"
     :close-label="t('editor.close')"
-    :ok-text="t('editor.importWordConflictConfirm')"
+    :ok-text="
+      pendingConflictMode === 'insert'
+        ? t('editor.importWordConflictInsertConfirm')
+        : t('editor.importWordConflictConfirm')
+    "
     :cancel-text="t('editor.cancel')"
-    :ok-danger="true"
+    :ok-danger="pendingConflictMode === 'replace'"
     wrap-class-name="yaniv-editor-modal"
     @ok="confirmConflictImport"
     @cancel="cancelConflictImport"
   >
-    {{ t("editor.importWordConflictHint") }}
+    {{
+      pendingConflictMode === "insert"
+        ? t("editor.importWordConflictInsertHint")
+        : t("editor.importWordConflictHint")
+    }}
   </YeDialog>
 
   <!-- 导出文件名输入框 -->
@@ -99,6 +141,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 
 import { ToolbarGroup, ToolbarDropdownButton } from "@/components/base";
+import YeButton from "@/components/primitives/YeButton.vue";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
 import YeUploadDropzone from "@/components/primitives/YeUploadDropzone.vue";
@@ -113,7 +156,7 @@ import { ImportOutlined } from "@/shared/icons/ImportOutlined";
 import { InboxOutlined } from "@/shared/icons/InboxOutlined";
 import { isOptionalPeerMissingError } from "@/utils/optionalPeer";
 
-import type { WordImportResult } from "./wordImport";
+import type { WordImportMode, WordImportResult } from "./wordImport";
 import type { Transaction } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/vue-3";
 
@@ -138,10 +181,14 @@ const registerSessionBlobUrl = useSessionBlobRegistryOptional();
 
 // ===== 状态 =====
 const importModalOpen = ref(false);
+const importMode = ref<WordImportMode>("replace");
 const exportModalOpen = ref(false);
 const exportFilename = ref("document");
 const importing = ref(false);
 const exporting = ref(false);
+
+let savedSelection: { from: number; to: number } | undefined;
+let savedDocSnapshot: unknown = null;
 
 // ===== 覆盖确认与并发编辑冲突确认 =====
 const replaceConfirmOpen = ref(false);
@@ -150,8 +197,11 @@ let pendingImportFile: File | null = null;
 type BoundEditor = NonNullable<typeof editor.value>;
 
 const conflictConfirmOpen = ref(false);
+const pendingConflictMode = ref<WordImportMode>("replace");
 let pendingConflict: {
   editor: BoundEditor;
+  mode: WordImportMode;
+  selection?: { from: number; to: number };
   result: WordImportResult;
   commitFn: typeof import("./wordImport").commitImportedWordHtml;
   revokeFn: typeof import("./wordImport").revokeWordImportBlobUrls;
@@ -190,7 +240,7 @@ function confirmReplaceImport() {
   replaceConfirmOpen.value = false;
   const file = pendingImportFile;
   pendingImportFile = null;
-  if (file) void runImport(file);
+  if (file) void runImport(file, "replace");
 }
 
 function cancelReplaceImport() {
@@ -210,11 +260,15 @@ function confirmConflictImport() {
   }
 
   const committed = pending.commitFn(pending.editor, pending.result.html, {
+    mode: pending.mode,
+    selection: pending.selection,
     createdBlobUrls: pending.result.createdBlobUrls,
     registerSessionBlobUrl,
   });
   if (committed) {
     importModalOpen.value = false;
+    savedSelection = undefined;
+    savedDocSnapshot = null;
     feedback.toast(t("messages.wordImportSuccess"), "success");
   } else {
     feedback.toast(t("messages.wordImportFailed"), "error");
@@ -223,6 +277,20 @@ function confirmConflictImport() {
 
 function cancelConflictImport() {
   clearPendingConflict(true);
+}
+
+function openImportModal() {
+  const e = editor.value;
+  if (e && !e.isDestroyed) {
+    savedSelection = { from: e.state.selection.from, to: e.state.selection.to };
+    savedDocSnapshot = e.state.doc;
+    importMode.value = documentHasContent(e) ? "insert" : "replace";
+  } else {
+    savedSelection = undefined;
+    savedDocSnapshot = null;
+    importMode.value = "replace";
+  }
+  importModalOpen.value = true;
 }
 
 onBeforeUnmount(() => {
@@ -237,9 +305,7 @@ const menuItems = computed<MenuItemConfig[]>(() => [
     key: "import-word",
     label: t("editor.importWord"),
     icon: ImportOutlined,
-    action: () => {
-      importModalOpen.value = true;
-    },
+    action: openImportModal,
   },
   {
     key: "export-word",
@@ -253,7 +319,7 @@ const menuItems = computed<MenuItemConfig[]>(() => [
 ]);
 
 /** 真正执行安全导入（显式绑定发起时刻目标实例，避免退订时读取最新 editor.value） */
-async function executeImportForEditor(targetEditor: BoundEditor, file: File) {
+async function executeImportForEditor(targetEditor: BoundEditor, file: File, mode: WordImportMode) {
   if (targetEditor.isDestroyed || !targetEditor.isEditable) return;
 
   activeImportController?.abort();
@@ -261,9 +327,29 @@ async function executeImportForEditor(targetEditor: BoundEditor, file: File) {
   const controller = new AbortController();
   activeImportController = controller;
 
+  const validSavedSelection =
+    savedSelection && savedDocSnapshot === targetEditor.state.doc ? savedSelection : undefined;
+  let trackedSelection =
+    mode === "insert"
+      ? (validSavedSelection ?? {
+          from: targetEditor.state.selection.from,
+          to: targetEditor.state.selection.to,
+        })
+      : undefined;
+
   let docModifiedDuringImport = false;
   const onTransaction = ({ transaction }: { transaction: Transaction }) => {
-    if (transaction.docChanged) docModifiedDuringImport = true;
+    if (transaction.docChanged) {
+      docModifiedDuringImport = true;
+      if (trackedSelection) {
+        const mappedFrom = transaction.mapping.map(trackedSelection.from);
+        const mappedTo = transaction.mapping.map(trackedSelection.to);
+        trackedSelection = {
+          from: Math.min(mappedFrom, mappedTo),
+          to: Math.max(mappedFrom, mappedTo),
+        };
+      }
+    }
   };
   targetEditor.on("transaction", onTransaction);
 
@@ -291,20 +377,27 @@ async function executeImportForEditor(targetEditor: BoundEditor, file: File) {
     if (docModifiedDuringImport) {
       pendingConflict = {
         editor: targetEditor,
+        mode,
+        selection: trackedSelection,
         result,
         commitFn: wordImportMod.commitImportedWordHtml,
         revokeFn: wordImportMod.revokeWordImportBlobUrls,
       };
+      pendingConflictMode.value = mode;
       conflictConfirmOpen.value = true;
       return;
     }
 
     const committed = wordImportMod.commitImportedWordHtml(targetEditor, result.html, {
+      mode,
+      selection: trackedSelection,
       createdBlobUrls: result.createdBlobUrls,
       registerSessionBlobUrl,
     });
     if (committed) {
       importModalOpen.value = false;
+      savedSelection = undefined;
+      savedDocSnapshot = null;
       feedback.toast(t("messages.wordImportSuccess"), "success");
     } else {
       feedback.toast(t("messages.wordImportFailed"), "error");
@@ -330,15 +423,15 @@ async function executeImportForEditor(targetEditor: BoundEditor, file: File) {
   }
 }
 
-async function runImport(file: File) {
+async function runImport(file: File, mode: WordImportMode = importMode.value) {
   const targetEditor = editor.value;
   if (!targetEditor) return;
-  await executeImportForEditor(targetEditor, file);
+  await executeImportForEditor(targetEditor, file, mode);
 }
 
 /**
  * 处理 Word 文件导入。
- * 文档非空时先弹确认；空文档直接导入，且写入走可单步撤销事务。
+ * `insert` 模式直接单步可撤销插入光标处；`replace` 模式下非空文档先弹确认，空文档直接导入。
  */
 async function handleImport(file: File) {
   const e = editor.value;
@@ -347,12 +440,12 @@ async function handleImport(file: File) {
     return;
   }
 
-  if (documentHasContent(e)) {
+  if (importMode.value === "replace" && documentHasContent(e)) {
     pendingImportFile = file;
     replaceConfirmOpen.value = true;
     return;
   }
-  await runImport(file);
+  await runImport(file, importMode.value);
 }
 
 /**
