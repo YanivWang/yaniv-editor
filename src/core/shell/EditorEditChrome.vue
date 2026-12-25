@@ -16,6 +16,8 @@
 
   <TableToolbar v-if="uiFlags.tableTools && editor" :show-mode="presetLayout.tableToolsShowMode" />
 
+  <TableHandles v-if="uiFlags.tableTools && editor" />
+
   <ImageToolbar v-if="uiFlags.image && editor" />
 
   <VideoToolbar v-if="uiFlags.video && editor" />
@@ -69,6 +71,10 @@ const ImageToolbar = defineGatedAsyncComponent(
 const TableToolbar = defineGatedAsyncComponent(
   "TableToolbar",
   () => import("@/components/tools/table-toolbar/TableToolbar.vue"),
+);
+const TableHandles = defineGatedAsyncComponent(
+  "TableHandles",
+  () => import("@/components/tools/table-toolbar/TableHandles.vue"),
 );
 const VideoToolbar = defineGatedAsyncComponent(
   "VideoToolbar",

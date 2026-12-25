@@ -84,7 +84,7 @@ export function shouldShowFloatingTextToolbar(
   const e = props.editor;
   if (
     e.isActive("codeBlock") ||
-    e.isActive("table") ||
+    props.state.selection instanceof CellSelection ||
     e.isActive("image") ||
     e.isActive("video") ||
     e.isActive("link") ||
@@ -115,7 +115,10 @@ export function shouldShowTableBubbleMenu(
   if (!isBubbleMenuVisible(props, disabled)) return false;
 
   if (showMode === 1) {
-    return props.editor.isActive("table");
+    if (props.state.selection instanceof CellSelection) return true;
+    if (!props.editor.isActive("table")) return false;
+    // 单格内划选可格式化文本时让位给文本悬浮栏，避免两条位于选区上方的气泡条重叠
+    return !shouldShowFloatingTextToolbar(props, disabled);
   }
 
   return props.state.selection instanceof CellSelection;

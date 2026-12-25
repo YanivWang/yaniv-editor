@@ -176,6 +176,7 @@ const SAFE_NAMED_COLORS = new Set([
 ]);
 
 export type SafeTextAlign = "left" | "center" | "right" | "justify";
+export type SafeVerticalAlign = "top" | "middle" | "bottom";
 export type SafeMediaAlign = "left" | "center" | "right";
 
 function cleanCssTokenInput(raw: unknown, maxLength = 128): string | null {
@@ -263,6 +264,17 @@ export function normalizeSafeLineHeight(raw: unknown): string | null {
 export function normalizeSafeTextAlign(raw: unknown): SafeTextAlign | null {
   const cleaned = cleanCssTokenInput(raw, 16)?.toLowerCase();
   if (cleaned === "left" || cleaned === "center" || cleaned === "right" || cleaned === "justify") {
+    return cleaned;
+  }
+  return null;
+}
+
+/**
+ * 校验表格单元格垂直对齐（`vertical-align`：`top | middle | bottom`）。
+ */
+export function normalizeSafeVerticalAlign(raw: unknown): SafeVerticalAlign | null {
+  const cleaned = cleanCssTokenInput(raw, 16)?.toLowerCase();
+  if (cleaned === "top" || cleaned === "middle" || cleaned === "bottom") {
     return cleaned;
   }
   return null;
@@ -425,6 +437,7 @@ const INLINE_STYLE_VALIDATORS = new Map<string, (value: string) => string | null
   ["font-size", (v) => normalizeSafeFontSize(v)],
   ["line-height", (v) => normalizeSafeLineHeight(v)],
   ["text-align", (v) => normalizeSafeTextAlign(v)],
+  ["vertical-align", (v) => normalizeSafeVerticalAlign(v)],
   ["font-family", (v) => normalizeSafeFontFamily(v)],
   ["font-weight", (v) => (cleanCssTokenInput(v, 16) ? normalizeSafeFontWeight(v.trim()) : null)],
   ["font-style", (v) => (cleanCssTokenInput(v, 16) ? normalizeSafeFontStyle(v.trim()) : null)],

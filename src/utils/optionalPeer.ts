@@ -178,6 +178,7 @@ export interface DocxPeerApi {
   WidthType: Record<string, unknown>;
   BorderStyle: Record<string, unknown>;
   ShadingType?: Record<string, unknown>;
+  VerticalAlign?: Record<string, unknown>;
   Packer: {
     toBlob: (doc: unknown) => Promise<Blob>;
   };

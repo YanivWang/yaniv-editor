@@ -16,6 +16,7 @@ import {
   normalizeSafeCssColor,
   normalizeSafeMediaAlign,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 } from "./security/stylePolicy";
 
@@ -949,6 +950,10 @@ function transformChildren(
       if (props.dataTextAlign && !/text-align\s*:/i.test(currentStyle)) {
         const safeAlign = normalizeSafeTextAlign(props.dataTextAlign);
         if (safeAlign) stylePatches.push(`text-align: ${safeAlign}`);
+      }
+      if (props.dataVerticalAlign && !/vertical-align\s*:/i.test(currentStyle)) {
+        const safeVAlign = normalizeSafeVerticalAlign(props.dataVerticalAlign);
+        if (safeVAlign) stylePatches.push(`vertical-align: ${safeVAlign}`);
       }
       const merged = mergeSafeStyle(props.style, stylePatches);
       if (merged) props.style = merged;

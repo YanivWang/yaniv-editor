@@ -20,6 +20,7 @@ import {
   normalizeSafeMediaAlign,
   normalizeSafePixelDimension,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 } from "@/content/security/stylePolicy";
 import { forEachChangedNode } from "@/utils/changedRanges";
@@ -36,10 +37,15 @@ export {
   normalizeSafeMediaAlign,
   normalizeSafePixelDimension,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 };
 
-export type { SafeMediaAlign, SafeTextAlign } from "@/content/security/stylePolicy";
+export type {
+  SafeMediaAlign,
+  SafeTextAlign,
+  SafeVerticalAlign,
+} from "@/content/security/stylePolicy";
 
 type AttrSanitizer = (value: unknown) => unknown;
 
@@ -81,6 +87,7 @@ const TABLE_CELL_RULES: Record<string, AttrSanitizer> = {
   backgroundColor: opt(normalizeSafeCssColor),
   textAlign: opt(normalizeSafeTextAlign),
   align: opt(normalizeSafeTextAlign),
+  verticalAlign: opt(normalizeSafeVerticalAlign),
   colwidth: (v) => (v == null ? null : normalizeSafeColwidthArray(v, 4096)),
 };
 

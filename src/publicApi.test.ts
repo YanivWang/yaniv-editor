@@ -183,6 +183,7 @@ describe("公开 API 表面", () => {
         "normalizeSafeTextAlign",
         "normalizeSafeUrl",
         "normalizeSafeUrlForSink",
+        "normalizeSafeVerticalAlign",
         "preloadContentEnhancers",
         "renderYanivContentAsync",
         "renderYanivContentSync",

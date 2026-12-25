@@ -58,6 +58,7 @@ export {
   normalizeSafeMediaAlign,
   normalizeSafePixelDimension,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 } from "./security/stylePolicy";
-export type { SafeMediaAlign, SafeTextAlign } from "./security/stylePolicy";
+export type { SafeMediaAlign, SafeTextAlign, SafeVerticalAlign } from "./security/stylePolicy";

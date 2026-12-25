@@ -68,7 +68,7 @@ describe("content 同构 HTML5 AST 安全清洗（无 DOMParser 依赖）", () =
     const editorFidelityHtml = [
       '<div data-type="callout" data-icon="🚨" data-color="red" class="callout-block"><p>告警</p></div>',
       '<p><span data-type="mention" class="mention-pill" data-id="u1" data-label="Alice" href="#alice">@Alice</span></p>',
-      '<table><tbody><tr><td colwidth="240" data-background-color="#fef3c7"><p>单元格</p></td></tr></tbody></table>',
+      '<table><tbody><tr><td colwidth="240" data-background-color="#fef3c7" data-vertical-align="middle" style="vertical-align: middle"><p>单元格</p></td></tr></tbody></table>',
       "<details open><summary>展开项</summary><p>内容</p></details>",
     ].join("");
 
@@ -78,6 +78,8 @@ describe("content 同构 HTML5 AST 安全清洗（无 DOMParser 依赖）", () =
     expect(clean).toContain('data-href="#alice"');
     expect(clean).not.toContain(' href="#alice"');
     expect(clean).toContain('colwidth="240"');
+    expect(clean).toContain('data-vertical-align="middle"');
+    expect(clean).toContain("vertical-align: middle");
     expect(clean).toContain("<details open>");
   });
 

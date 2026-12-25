@@ -109,6 +109,21 @@
   justify-content: center;
 }
 
+.table-menu-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--ye-border);
+}
+
+.table-menu-style-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  align-items: center;
+}
+
 /* 工具按钮 */
 .table-menu-btn {
   display: flex;

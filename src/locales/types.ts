@@ -30,6 +30,13 @@ export interface TiptapLocale {
     toggleHeaderCell: string;
     toggleHeaderColumn: string;
     toggleHeaderRow: string;
+    cellBackgroundColor: string;
+    selectRow: string;
+    selectColumn: string;
+    insertRowHere: string;
+    insertColumnHere: string;
+    addRowAtEnd: string;
+    addColumnAtEnd: string;
     setCellAttribute: string;
     fixTables: string;
   };
@@ -122,6 +129,9 @@ export interface TiptapLocale {
     alignCenter: string;
     alignRight: string;
     alignJustify: string;
+    alignTop: string;
+    alignMiddle: string;
+    alignBottom: string;
 
     colors: string;
     textColor: string;

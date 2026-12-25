@@ -4,3 +4,4 @@
  */
 
 export { default as TableToolbar } from "./TableToolbar.vue";
+export { default as TableHandles } from "./TableHandles.vue";

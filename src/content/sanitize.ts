@@ -18,6 +18,7 @@ import {
   normalizeSafeCssColor,
   normalizeSafeMediaAlign,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 } from "./security/stylePolicy";
 
@@ -158,6 +159,7 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
       "dataColwidth",
       "dataBackgroundColor",
       "dataTextAlign",
+      "dataVerticalAlign",
     ],
     td: [
       "colSpan",
@@ -168,6 +170,7 @@ const YANIV_BASE_SANITIZE_SCHEMA: SanitizeSchema = {
       "dataColwidth",
       "dataBackgroundColor",
       "dataTextAlign",
+      "dataVerticalAlign",
     ],
     col: ["span", "width"],
     ol: ["start"],
@@ -242,6 +245,7 @@ const HTML_TO_HAST_PROP_MAP: Record<string, string> = {
   "data-colwidth": "dataColwidth",
   "data-background-color": "dataBackgroundColor",
   "data-text-align": "dataTextAlign",
+  "data-vertical-align": "dataVerticalAlign",
   "data-url": "dataUrl",
   "data-title": "dataTitle",
   "data-description": "dataDescription",
@@ -589,6 +593,11 @@ function postProcessSanitizedChildren(nodes: RootContent[]): RootContent[] {
         const safeAlign = normalizeSafeTextAlign(props.dataTextAlign);
         if (safeAlign) props.dataTextAlign = safeAlign;
         else delete props.dataTextAlign;
+      }
+      if (props.dataVerticalAlign !== undefined) {
+        const safeVAlign = normalizeSafeVerticalAlign(props.dataVerticalAlign);
+        if (safeVAlign) props.dataVerticalAlign = safeVAlign;
+        else delete props.dataVerticalAlign;
       }
     }
 

@@ -14,6 +14,7 @@ import {
   normalizeSafeCssColor,
   normalizeSafePixelDimension,
   normalizeSafeTextAlign,
+  normalizeSafeVerticalAlign,
 } from "@/utils/styleValuePolicy";
 
 function parseSafeTableColwidth(element: HTMLElement): number[] | null {
@@ -82,6 +83,25 @@ function buildSafeTableCellAttributes(parentAttrs: Record<string, any> = {}) {
         return {
           "data-text-align": safe,
           style: `text-align: ${safe}`,
+        };
+      },
+    },
+    verticalAlign: {
+      default: null,
+      parseHTML: (element: HTMLElement) =>
+        normalizeSafeVerticalAlign(
+          element.getAttribute("data-vertical-align") ||
+            element.style.verticalAlign ||
+            element.getAttribute("valign"),
+        ),
+      renderHTML: (attributes: Record<string, any>) => {
+        const safe = normalizeSafeVerticalAlign(attributes.verticalAlign);
+        if (!safe) {
+          return {};
+        }
+        return {
+          "data-vertical-align": safe,
+          style: `vertical-align: ${safe}`,
         };
       },
     },

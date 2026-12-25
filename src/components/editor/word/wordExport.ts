@@ -961,6 +961,13 @@ function convertHastTable(tableEl: HastElement): JSONContent {
               : typeof c.properties?.align === "string"
                 ? c.properties.align
                 : null);
+          const verticalAlign =
+            style["vertical-align"] ??
+            (typeof c.properties?.dataVerticalAlign === "string"
+              ? c.properties.dataVerticalAlign
+              : typeof c.properties?.valign === "string"
+                ? c.properties.valign
+                : null);
           cells.push({
             type: cTag === "th" ? "tableHeader" : "tableCell",
             attrs: {
@@ -969,6 +976,7 @@ function convertHastTable(tableEl: HastElement): JSONContent {
               colwidth: colwidth && colwidth.length > 0 ? colwidth : null,
               backgroundColor: bgColor,
               textAlign,
+              verticalAlign,
             },
             content: cellBlocks.length > 0 ? cellBlocks : [{ type: "paragraph" }],
           });
@@ -1155,6 +1163,7 @@ export async function exportDocJsonToWord(
     ExternalHyperlink,
     BorderStyle,
     ShadingType,
+    VerticalAlign,
   } = docxMod;
 
   const warnings: WordExportWarning[] = [];
@@ -1923,6 +1932,17 @@ export async function exportDocJsonToWord(
         if (colspan > 1) cellOptions.columnSpan = colspan;
         if (rowspan > 1) cellOptions.rowSpan = rowspan;
         if (bgHex) cellOptions.shading = shadingClear(bgHex);
+        const rawVAlign =
+          typeof cell.attrs?.verticalAlign === "string"
+            ? cell.attrs.verticalAlign.trim().toLowerCase()
+            : "";
+        if (rawVAlign === "top") {
+          cellOptions.verticalAlign = VerticalAlign?.TOP ?? "top";
+        } else if (rawVAlign === "middle") {
+          cellOptions.verticalAlign = VerticalAlign?.CENTER ?? "center";
+        } else if (rawVAlign === "bottom") {
+          cellOptions.verticalAlign = VerticalAlign?.BOTTOM ?? "bottom";
+        }
 
         docxCells.push(new TableCell(cellOptions));
         col += colspan;

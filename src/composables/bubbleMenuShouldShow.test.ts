@@ -1,4 +1,5 @@
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -122,14 +123,38 @@ describe("shouldShowFloatingTextToolbar", () => {
     ).toBe(false);
   });
 
-  it.each(["codeBlock", "table", "image", "video", "link"])(
-    "光标处于 %s 内时让位给专用工具条",
-    (name) => {
-      expect(
-        shouldShowFloatingTextToolbar(makeProps({ editor: makeEditor({ [name]: true }) }), false),
-      ).toBe(false);
-    },
-  );
+  it.each(["codeBlock", "image", "video", "link"])("光标处于 %s 内时让位给专用工具条", (name) => {
+    expect(
+      shouldShowFloatingTextToolbar(makeProps({ editor: makeEditor({ [name]: true }) }), false),
+    ).toBe(false);
+  });
+
+  it("表格单元格内划选普通文字时显示浮动文本工具栏", () => {
+    const selection = Object.assign(Object.create(TextSelection.prototype) as TextSelection, {
+      $anchor: {},
+    });
+    expect(
+      shouldShowFloatingTextToolbar(
+        makeProps({ editor: makeEditor({ table: true }), state: makeState({ selection }) }),
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it("表格多格选区（CellSelection）时让位给表格工具栏", () => {
+    const cellSelection = Object.assign(Object.create(CellSelection.prototype) as CellSelection, {
+      $anchor: {},
+    });
+    expect(
+      shouldShowFloatingTextToolbar(
+        makeProps({
+          editor: makeEditor({ table: true }),
+          state: makeState({ selection: cellSelection }),
+        }),
+        false,
+      ),
+    ).toBe(false);
+  });
 
   it.each(["image", "video"])("锚点紧邻 %s 节点时不显示（避免与媒体条打架）", (name) => {
     const after = makeState({ selection: { $anchor: { nodeAfter: { type: { name } } } } });
@@ -169,17 +194,50 @@ describe("媒体与表格工具条", () => {
     expect(shouldShowVideoBubbleMenu(makeProps(), false)).toBe(false);
   });
 
-  it("showMode=1 只看是否在表格内", () => {
+  it("showMode=1 在表格内折叠光标或多格选区时显示，单格划选文本时让位给文本悬浮栏", () => {
+    const cellSelection = Object.assign(Object.create(CellSelection.prototype) as CellSelection, {
+      $anchor: {},
+    });
+    expect(
+      shouldShowTableBubbleMenu(
+        makeProps({ editor: makeEditor({ table: true }), from: 3, to: 3 }),
+        false,
+        1,
+      ),
+    ).toBe(true);
+    expect(
+      shouldShowTableBubbleMenu(
+        makeProps({
+          editor: makeEditor({ table: true }),
+          state: makeState({ selection: cellSelection }),
+        }),
+        false,
+        1,
+      ),
+    ).toBe(true);
     expect(
       shouldShowTableBubbleMenu(makeProps({ editor: makeEditor({ table: true }) }), false, 1),
-    ).toBe(true);
-    expect(shouldShowTableBubbleMenu(makeProps(), false, 1)).toBe(false);
+    ).toBe(false);
+    expect(shouldShowTableBubbleMenu(makeProps({ from: 3, to: 3 }), false, 1)).toBe(false);
   });
 
-  it("showMode=2 要求 CellSelection —— 光标在表格内但非单元格选区时不显示", () => {
+  it("showMode=2 仅在 CellSelection 时显示 —— 光标或单格文本选区在表格内时不显示", () => {
+    const cellSelection = Object.assign(Object.create(CellSelection.prototype) as CellSelection, {
+      $anchor: {},
+    });
     expect(
       shouldShowTableBubbleMenu(makeProps({ editor: makeEditor({ table: true }) }), false, 2),
     ).toBe(false);
+    expect(
+      shouldShowTableBubbleMenu(
+        makeProps({
+          editor: makeEditor({ table: true }),
+          state: makeState({ selection: cellSelection }),
+        }),
+        false,
+        2,
+      ),
+    ).toBe(true);
   });
 
   it("disabled 时全部不显示", () => {

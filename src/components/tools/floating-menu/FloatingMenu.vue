@@ -45,6 +45,7 @@
 
       <div class="menu-group">
         <ListTools />
+        <AlignDropdown :editor="floatingEditor!" />
       </div>
 
       <div v-if="showAi" class="menu-group">
@@ -68,6 +69,7 @@ import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { computed } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
+import { AlignDropdown } from "@/components/editor/align";
 import { BackgroundColorIcon, TextColorIcon } from "@/components/editor/color/ColorIcons";
 import { HeadingControl } from "@/components/editor/heading";
 import { LinkButton } from "@/components/editor/link";

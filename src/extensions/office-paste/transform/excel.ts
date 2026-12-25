@@ -65,8 +65,9 @@ export function prepareExcelTableFromDocument(doc: Document): HTMLTableElement |
     const styleMap = resolveCellStyles(cell, styles);
     if (styleMap.background) cell.style.background = styleMap.background;
     if (styleMap["text-align"]) cell.setAttribute("align", styleMap["text-align"]);
+    if (styleMap["vertical-align"]) cell.style.verticalAlign = styleMap["vertical-align"];
     // 字体色必须落在单元格**内容**上：tableCell 的 schema 只认 backgroundColor /
-    // textAlign / align，写在 <td> 上的 color 会被 ProseMirror 直接丢掉。
+    // textAlign / align / verticalAlign，写在 <td> 上的 color 会被 ProseMirror 直接丢掉。
     // Color mark 的 parseHTML 认的是 <span style="color:…">，所以包一层。
     if (styleMap.color) wrapCellTextInColor(cell, styleMap.color);
   });

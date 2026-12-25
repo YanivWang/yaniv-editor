@@ -455,4 +455,19 @@ describe("阶段 2 同构 HAST 三阶段流水线、YanivContentView 与 toPorta
     expect(viewWrapper.attributes("data-color-mode")).toBe("light");
     viewWrapper.unmount();
   });
+
+  it("表格单元格垂直对齐在静态展示与 toPortableHtml 中完整保留并清理冗余 data-vertical-align", () => {
+    const html =
+      '<table><tbody><tr><th data-vertical-align="bottom">表头</th><td data-vertical-align="middle">居中格</td><td>默认格</td></tr></tbody></table>';
+
+    const staticOut = renderYanivContentSync(html).html;
+    expect(staticOut).toContain("vertical-align: bottom");
+    expect(staticOut).toContain("vertical-align: middle");
+
+    const portableOut = toPortableHtml(html, { target: "web-portable" }).html;
+    expect(portableOut).toContain("vertical-align: bottom");
+    expect(portableOut).toContain("vertical-align: middle");
+    expect(portableOut).toContain("vertical-align: top");
+    expect(portableOut).not.toContain("data-vertical-align");
+  });
 });

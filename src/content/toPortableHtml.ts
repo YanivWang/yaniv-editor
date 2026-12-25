@@ -15,6 +15,7 @@ import {
   normalizeSafeCssColor,
   normalizeSafeMediaAlign,
   normalizeSafePixelDimension,
+  normalizeSafeVerticalAlign,
 } from "./security/stylePolicy";
 import { extractHastText, transformStaticHast, type CalloutColorKey } from "./transformStaticHast";
 
@@ -271,10 +272,12 @@ function inlineTableWidthsAndStyles(tableEl: Element): void {
   for (const [cell, { colStart, colSpan }] of cellGridPlacement.entries()) {
     const isHeader = cell.tagName.toLowerCase() === "th";
     const props: Properties = { ...(cell.properties ?? {}) };
+    const fallbackVerticalAlign = normalizeSafeVerticalAlign(props.dataVerticalAlign) ?? "top";
     delete props.colwidth;
     delete props.dataColwidth;
     delete props.dataBackgroundColor;
     delete props.dataTextAlign;
+    delete props.dataVerticalAlign;
     delete props.className;
 
     let totalSpanPx: number | null = 0;
@@ -290,7 +293,7 @@ function inlineTableWidthsAndStyles(tableEl: Element): void {
     const defaults: Record<string, string> = {
       border: "1px solid #d9d9d9",
       padding: "8px 12px",
-      "vertical-align": "top",
+      "vertical-align": fallbackVerticalAlign,
       "box-sizing": "border-box",
       ...(isHeader
         ? { "background-color": "#f5f6f7", "font-weight": "600", "text-align": "left" }

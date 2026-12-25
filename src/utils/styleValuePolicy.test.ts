@@ -30,6 +30,7 @@ import {
   normalizeSafeFontFamily,
   normalizeSafeFontSize,
   normalizeSafeLineHeight,
+  normalizeSafeVerticalAlign,
   sanitizeInlineStyleAttribute,
 } from "./styleValuePolicy";
 
@@ -84,11 +85,17 @@ describe("styleValuePolicy — 文法白名单与全通路三道防线（G5 & B4
     );
     expect(normalizeSafeFontFamily("Arial; background: red")).toBeNull();
 
+    expect(normalizeSafeVerticalAlign("top")).toBe("top");
+    expect(normalizeSafeVerticalAlign("MIDDLE")).toBe("middle");
+    expect(normalizeSafeVerticalAlign("bottom")).toBe("bottom");
+    expect(normalizeSafeVerticalAlign("baseline")).toBeNull();
+    expect(normalizeSafeVerticalAlign("middle; position: fixed")).toBeNull();
+
     expect(
       sanitizeInlineStyleAttribute(
-        "color: #111827; position: fixed; inset: 0; z-index: 99999; font-size: 16px; background-image: url(https://evil/a.png)",
+        "color: #111827; vertical-align: middle; position: fixed; inset: 0; z-index: 99999; font-size: 16px; background-image: url(https://evil/a.png)",
       ),
-    ).toBe("color: #111827; font-size: 16px");
+    ).toBe("color: #111827; vertical-align: middle; font-size: 16px");
   });
 
   it("防线 1 + 2（JSON adaptJsonToSchema + renderHTML）：阻断外部 JSON 样式拼接与危险 Embed 属性", () => {
@@ -230,6 +237,7 @@ describe("styleValuePolicy — 文法白名单与全通路三道防线（G5 & B4
                   type: "tableCell",
                   attrs: {
                     align: "left; position: fixed; inset: 0; z-index: 99999; background: red",
+                    verticalAlign: "middle; position: fixed; inset: 0",
                     colwidth: [
                       "100px; position: fixed; inset: 0; z-index: 99999; background: red; min-width: 1",
                     ],
@@ -248,5 +256,22 @@ describe("styleValuePolicy — 文法白名单与全通路三道防线（G5 & B4
     });
     expect(editor.getHTML()).not.toContain("position: fixed");
     expect(JSON.stringify(editor.getJSON())).not.toContain("position: fixed");
+    editor.destroy();
+
+    // 合法 verticalAlign（style / valign / data-vertical-align）与 backgroundColor 共存无损解析渲染
+    editor = new Editor({
+      extensions: FULL_STYLE_EXTENSIONS,
+      content: prepareEditorContent(
+        '<table><tbody><tr><th valign="bottom"><p>H</p></th><td style="background-color: #eff6ff; vertical-align: middle"><p>C</p></td></tr></tbody></table>',
+        FULL_STYLE_EXTENSIONS,
+      ),
+    });
+    const tableHtml = editor.getHTML();
+    expect(tableHtml).toContain('data-vertical-align="bottom"');
+    expect(tableHtml).toContain("vertical-align: bottom");
+    expect(tableHtml).toContain('data-vertical-align="middle"');
+    expect(tableHtml).toContain("vertical-align: middle");
+    expect(tableHtml).toContain("background-color:");
+    expect(tableHtml).toContain("data-background-color=");
   });
 });

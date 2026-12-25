@@ -853,7 +853,7 @@ function verifyGzipBudgets() {
   const singleFileBudgets = [
     { rel: `dist/${kernelChunks[0]}`, limit: 35000, label: "共享内核主 chunk (ESM)" },
     { rel: "dist/inline.esm.js", limit: 5500, label: "inline 壳层入口 (ESM)" },
-    { rel: "dist/style.css", limit: 19000, label: "style.css" },
+    { rel: "dist/style.css", limit: 19600, label: "style.css" },
     { rel: "dist/inline.css", limit: 10500, label: "inline.css" },
     { rel: "dist/content.css", limit: 8500, label: "content.css" },
   ];
