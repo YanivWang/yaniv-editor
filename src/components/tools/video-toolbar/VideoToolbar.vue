@@ -11,7 +11,12 @@
   >
     <div class="video-menu-content">
       <div class="video-menu-group">
-        <button class="video-menu-btn" :title="t('editor.mediaPreview')" @click="previewVideo">
+        <button
+          class="video-menu-btn"
+          :title="t('editor.mediaPreview')"
+          @mousedown.prevent
+          @click="previewVideo"
+        >
           <EyeOutlined />
         </button>
       </div>
@@ -20,6 +25,7 @@
         <button
           class="video-menu-btn video-menu-btn--danger"
           :title="t('editor.videoDelete')"
+          @mousedown.prevent
           @click="deleteVideo"
         >
           <DeleteOutlined />

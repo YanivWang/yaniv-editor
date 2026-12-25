@@ -7,6 +7,7 @@
     :modal="false"
     :width="420"
     :wrap-class-name="modalWrapClass"
+    :content-style="dialogContentStyle"
     @cancel="onClose"
   >
     <div class="find-replace-form">
@@ -49,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch, type CSSProperties } from "vue";
 
 import { useInjectEditorAppearance } from "@/appearance";
 import YeButton from "@/components/primitives/YeButton.vue";
@@ -57,8 +58,14 @@ import YeCheckbox from "@/components/primitives/YeCheckbox.vue";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
 import { useFindReplaceHotkey } from "@/composables/useFindReplaceHotkey";
-import { useYanivEditor } from "@/core/editorContext";
+import { useEditorRootOptional, useOverlayPortal, useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
+import {
+  FLOATING_MENU_VIEWPORT_MARGIN,
+  getEffectiveViewportBounds,
+  viewportToFixedStylePosition,
+} from "@/utils/floatingMenuPosition";
+import { resolveEditorClipContainer, subscribeEditorScroll } from "@/utils/overlayScrollFollow";
 
 import { useFindReplacePanel } from "./useFindReplacePanel";
 
@@ -71,8 +78,43 @@ const modalWrapClass = computed(() => {
 });
 
 const editor = useYanivEditor();
+const editorRoot = useEditorRootOptional();
+const overlayPortal = useOverlayPortal();
 const { visible, open, close } = useFindReplacePanel();
 const termInputRef = ref<{ focus: () => void } | null>(null);
+const dialogContentStyle = ref<CSSProperties | undefined>(undefined);
+
+const DIALOG_WIDTH = 420;
+const DIALOG_TOP_INSET = 12;
+const DIALOG_RIGHT_INSET = 16;
+
+function updateDialogPosition() {
+  const root = editorRoot?.value ?? null;
+  const anchorEl = resolveEditorClipContainer(root) ?? root;
+  if (!anchorEl) {
+    dialogContentStyle.value = undefined;
+    return;
+  }
+  const rect = anchorEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    dialogContentStyle.value = undefined;
+    return;
+  }
+  const vp = getEffectiveViewportBounds();
+  const margin = FLOATING_MENU_VIEWPORT_MARGIN;
+  const effectiveWidth = Math.min(DIALOG_WIDTH, Math.max(240, vp.width - margin * 2));
+  const preferredLeft = rect.right - effectiveWidth - DIALOG_RIGHT_INSET;
+  const minLeft = Math.max(vp.left + margin, rect.left + margin);
+  const maxLeft = Math.max(minLeft, vp.left + vp.width - effectiveWidth - margin);
+  const viewportLeft = Math.min(maxLeft, Math.max(minLeft, preferredLeft));
+  const viewportTop = Math.max(vp.top + margin, rect.top + DIALOG_TOP_INSET);
+  const fixed = viewportToFixedStylePosition(overlayPortal.value, viewportLeft, viewportTop);
+  dialogContentStyle.value = {
+    top: `${Math.round(fixed.y)}px`,
+    left: `${Math.round(fixed.x)}px`,
+    right: "auto",
+  };
+}
 
 const term = ref("");
 const replaceWith = ref("");
@@ -139,11 +181,18 @@ watch(caseSens, (v) => {
   syncStatusFromStorage();
 });
 
-watch(visible, (opened) => {
+watch(visible, (opened, _prev, onCleanup) => {
   if (opened) {
     syncStorageToVue();
-    void nextTick(() => termInputRef.value?.focus());
+    updateDialogPosition();
+    const stop = subscribeEditorScroll(() => editorRoot?.value ?? null, updateDialogPosition);
+    onCleanup(stop);
+    void nextTick(() => {
+      updateDialogPosition();
+      termInputRef.value?.focus();
+    });
   } else {
+    dialogContentStyle.value = undefined;
     editor.value?.commands.focus();
   }
 });

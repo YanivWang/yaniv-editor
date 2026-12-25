@@ -370,4 +370,73 @@ test.describe("Overlay scroll-follow & clip boundary governance", () => {
 
     assertNoRuntimeErrors(errors, "slash block picker scroll follow");
   });
+
+  test("ImageToolbar stays open after align click, FindReplaceDialog anchors inside .document-container, and TableToolbar uses single-row compact bar", async ({
+    page,
+  }) => {
+    const errors = attachPageDiagnostics(page);
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await page.goto("/#/full-editor");
+    await expectEditorReady(page);
+    await page.waitForTimeout(200);
+
+    const pngDataUri =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const html = [
+      "<p>顶部段落用于测试查找替换面板定位</p>",
+      `<p><img src="${pngDataUri}" alt="示例图" width="320" height="180" /></p>`,
+      "<table><tbody><tr><th>列1</th><th>列2</th></tr><tr><td>A1</td><td>B1</td></tr></tbody></table>",
+    ].join("");
+    await setupScrollableContent(page, html);
+
+    // 1) 图片点击「居中对齐」后保持选中态，气泡不闪退且 active 态亮起
+    const img = page.locator(".ProseMirror img:not(.ProseMirror-separator)").first();
+    await img.click();
+    const imgMenu = page.locator(".yaniv-editor__overlay-portal .image-bubble-menu");
+    await expect(imgMenu).toBeVisible({ timeout: 10_000 });
+    const alignCenterBtn = imgMenu.locator(".image-menu-btn").nth(1);
+    await alignCenterBtn.click();
+    await page.waitForTimeout(150);
+    await expect(imgMenu).toBeVisible();
+    await expect(alignCenterBtn).toHaveClass(/active/);
+
+    // 2) 查找与替换弹窗停在 .document-container 右上角内侧，不压顶栏且不超出容器右界
+    await page.locator(".ProseMirror p").first().click();
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+f" : "Control+f");
+    const findDialog = page.locator('.yaniv-editor__overlay-portal [role="dialog"]').first();
+    await expect(findDialog).toBeVisible({ timeout: 10_000 });
+    const findBounds = await page.evaluate(() => {
+      const container = document.querySelector(".yaniv-editor .document-container") as HTMLElement;
+      const dialog = document.querySelector(
+        '.yaniv-editor__overlay-portal [role="dialog"]',
+      ) as HTMLElement;
+      const cr = container.getBoundingClientRect();
+      const dr = dialog.getBoundingClientRect();
+      return {
+        containerTop: cr.top,
+        containerRight: cr.right,
+        dialogTop: dr.top,
+        dialogRight: dr.right,
+      };
+    });
+    expect(findBounds.dialogTop).toBeGreaterThanOrEqual(findBounds.containerTop);
+    expect(findBounds.dialogRight).toBeLessThanOrEqual(findBounds.containerRight + 1);
+    await page.keyboard.press("Escape");
+
+    // 3) 表格气泡工具栏渲染为单行紧凑胶囊（高度 <= 56px，不再是 112px 三行大方盒）
+    const cell1 = page.locator(".ProseMirror table tr").nth(1).locator("td").nth(0);
+    const cell2 = page.locator(".ProseMirror table tr").nth(1).locator("td").nth(1);
+    const b1 = (await cell1.boundingBox())!;
+    const b2 = (await cell2.boundingBox())!;
+    await page.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 8 });
+    await page.mouse.up();
+    const tableMenu = page.locator(".yaniv-editor__overlay-portal .table-bubble-menu");
+    await expect(tableMenu).toBeVisible({ timeout: 10_000 });
+    const tableMenuBox = (await tableMenu.boundingBox())!;
+    expect(tableMenuBox.height).toBeLessThanOrEqual(56);
+
+    assertNoRuntimeErrors(errors, "image align keep-open, find dialog anchor & compact table bar");
+  });
 });

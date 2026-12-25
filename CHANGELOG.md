@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.5.4] — 2026-12-25
+
+基于双真实业务宿主项目（`pc-portal` + `nuxt-modern-starter`）全浮层真机视觉与操作复核，收口 3 项浮层定位、遮挡与交互连续性体验问题。
+
+### Fixed
+
+- **`FindReplaceDialog` 容器内右上角精准锚定**：为 `YeDialog` 新增可选 `contentStyle`，`FindReplaceDialog` 打开期间动态读取 `.document-container`（或 `editorRoot`）边界并贴合其右上角内侧（`top + 12px`、`right - 16px`），彻底消除在带右侧业务侧栏页面飞出编辑器遮挡宿主卡片、或在全宽页面盖住顶栏右侧按钮的问题（0 新增全局 CSS）。
+- **`ImageToolbar` 对齐操作不丢选区、不闪退**：将 `applyImageAlign` 收敛为单笔原子事务（单次 `Undo` 完整撤回）并在 `updateAttributes("image", { align })` 后重设 `setNodeSelection(pos)`；同时为 `ImageToolbar`、`VideoToolbar`、`LinkBubbleMenu` 全部按钮补齐 `@mousedown.prevent`，连续切换对齐或点击预览时气泡保持稳定。
+- **`TableToolbar` 单行紧凑胶囊减薄 61%**：移除 `table.css` 历史遗留的 `position: absolute !important; top: 50px;`，将 `4×3`（`112px` 高）方盒收口为与其他气泡一致的单行横向紧凑条（`<= 44px` 高、`offset: 8`），大幅减少对表头与相邻行的遮挡，同时 `dist/style.css` 净减 18B。
+
 ## [0.5.3] — 2026-12-25
 
 根治全库 8 类浮层菜单（视频/图片/表格/文本/链接气泡菜单、`/` 斜杠与 `+` 块插入菜单、`::` 拖拽块动作菜单、`@` 提及菜单）在内部 `.document-container` 滚动时悬空停滞、穿模遮挡顶栏及滚出可视区不隐藏的问题，并通过独立红队审计清零。

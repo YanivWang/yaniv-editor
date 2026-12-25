@@ -24,15 +24,16 @@ export function applyImageAlign(editor: Editor, pos: number, align: ImageAlign):
   const $pos = editor.state.doc.resolve(pos);
   const parent = $pos.parent;
 
+  const chain = editor.chain().focus();
   if (ALIGNABLE_PARENTS.has(parent.type.name)) {
-    editor
-      .chain()
+    chain
       .setTextSelection({ from: $pos.start($pos.depth), to: $pos.end($pos.depth) })
-      .setTextAlign(align)
-      .run();
+      .setTextAlign(align);
   }
 
-  editor.chain().focus().setNodeSelection(pos).updateAttributes("image", { align }).run();
+  // `updateAttributes` 内部 `setNodeMarkup` 可能将 `NodeSelection` 映射为文本选区，
+  // 末尾显式重设 `setNodeSelection(pos)` 确保连续切换对齐时图片保持选中、气泡不闪退。
+  chain.setNodeSelection(pos).updateAttributes("image", { align }).setNodeSelection(pos).run();
 }
 
 /**

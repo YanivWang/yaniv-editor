@@ -113,6 +113,7 @@ export interface YeDialogProps {
   confirmLoading?: boolean;
   wrapClassName?: string;
   contentClass?: string;
+  contentStyle?: CSSProperties;
   portalTarget?: HTMLElement | null;
 }
 
@@ -132,6 +133,7 @@ const props = withDefaults(defineProps<YeDialogProps>(), {
   confirmLoading: false,
   wrapClassName: "yaniv-editor-modal",
   contentClass: "",
+  contentStyle: undefined,
   portalTarget: undefined,
 });
 
@@ -157,7 +159,7 @@ watch(
 
 const resolvedContentStyle = computed<CSSProperties>(() => {
   const maxWidth = typeof props.width === "number" ? `${props.width}px` : props.width;
-  return { maxWidth };
+  return { maxWidth, ...props.contentStyle };
 });
 
 const resolvedOkText = computed(() => props.okText || localeCtx?.t("editor.confirm") || "OK");

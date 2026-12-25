@@ -280,6 +280,31 @@ describe("弹窗皮肤", () => {
     const wrap = document.querySelector(".ye-dialog-positioner")!;
     expect(wrap.className).toContain("yaniv-find-replace-modal");
   });
+  it("打开时锚定在编辑器 .document-container 右上角内侧，不压顶栏也不飞出右侧宿主侧栏", async () => {
+    await mountDialog();
+    const root = document.querySelector<HTMLElement>(`.${EDITOR_ROOT_CLASS}`)!;
+    const docContainer = document.createElement("div");
+    docContainer.className = "document-container";
+    root.append(docContainer);
+    docContainer.getBoundingClientRect = () => ({
+      left: 40,
+      top: 180,
+      right: 900,
+      bottom: 780,
+      width: 860,
+      height: 600,
+      x: 40,
+      y: 180,
+      toJSON: () => ({}),
+    });
+
+    await openPanel();
+
+    const dialogEl = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialogEl.style.top).toBe("192px");
+    expect(dialogEl.style.left).toBe("464px");
+    expect(dialogEl.style.right).toBe("auto");
+  });
 });
 
 describe("关闭", () => {

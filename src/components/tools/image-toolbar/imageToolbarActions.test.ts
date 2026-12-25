@@ -1,5 +1,6 @@
 import { Editor } from "@tiptap/core";
 import TextAlign from "@tiptap/extension-text-align";
+import { NodeSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -46,15 +47,22 @@ describe("applyImageAlign", () => {
     expect(html).toContain("<p>后面的段落</p>");
   });
 
-  it("同时把 align 写进图片节点自身", () => {
+  it("同时把 align 写进图片节点自身，且保持图片 NodeSelection 选中态不丢失并可单步撤回", () => {
     const ed = mount('<p><img src="/a.png"></p>');
-    applyImageAlign(ed, imagePos(ed), "center");
+    const pos = imagePos(ed);
+    ed.commands.setNodeSelection(pos);
+    applyImageAlign(ed, pos, "center");
 
     let align: unknown = null;
     ed.state.doc.descendants((node) => {
       if (node.type.name === "image") align = node.attrs.align;
     });
     expect(align).toBe("center");
+    expect(ed.state.selection instanceof NodeSelection).toBe(true);
+    expect(ed.state.selection.from).toBe(pos);
+
+    ed.commands.undo();
+    expect(ed.getHTML()).not.toContain("text-align: center");
   });
 
   it("前后都有段落时也只影响中间那一段", () => {

@@ -199,6 +199,6 @@ const shouldShow = (bubbleProps: { editor: any; state: any; from: number; to: nu
 
 const bubbleBindings = useOverlayBubbleMenu({
   placement: "top",
-  offset: 16,
+  offset: 8,
 });
 </script>

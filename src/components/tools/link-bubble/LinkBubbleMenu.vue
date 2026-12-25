@@ -25,7 +25,12 @@
         <div class="link-divider"></div>
 
         <!-- 编辑链接按钮 -->
-        <button class="link-action-btn" :title="t('editor.editLink')" @click="editLink">
+        <button
+          class="link-action-btn"
+          :title="t('editor.editLink')"
+          @mousedown.prevent
+          @click="editLink"
+        >
           <EditOutlined />
         </button>
 
@@ -33,7 +38,12 @@
         <div class="link-divider"></div>
 
         <!-- 打开链接按钮 -->
-        <button class="link-action-btn" :title="t('editor.openLink')" @click="openLink">
+        <button
+          class="link-action-btn"
+          :title="t('editor.openLink')"
+          @mousedown.prevent
+          @click="openLink"
+        >
           <LinkOutlined />
         </button>
 
@@ -44,6 +54,7 @@
         <button
           class="link-action-btn link-action-btn--danger"
           :title="t('editor.removeLink')"
+          @mousedown.prevent
           @click="removeLink"
         >
           <DeleteOutlined />

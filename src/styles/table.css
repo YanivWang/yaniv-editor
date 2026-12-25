@@ -93,8 +93,6 @@
 
 /* ===== 表格浮动工具栏 ===== */
 .table-bubble-menu {
-  position: absolute !important;
-  top: 50px;
   display: flex;
   padding: 6px 8px;
   background: var(--ye-bubble-bg);
@@ -102,11 +100,11 @@
   box-shadow: var(--ye-bubble-shadow);
 }
 
-/* 工具栏内容 */
+/* 工具栏内容：单行紧凑胶囊，避免 3 行高方盒大面积遮挡表头与相邻单元格 */
 .table-menu-content {
-  display: grid;
-  grid-template-columns: repeat(4, var(--ye-btn-size));
+  display: flex;
   gap: 2px;
+  align-items: center;
 }
 
 .table-menu-btn-trigger {
@@ -173,7 +171,6 @@
   }
 
   .table-menu-content {
-    grid-template-columns: repeat(4, var(--ye-btn-size-sm));
     gap: 2px;
   }
 

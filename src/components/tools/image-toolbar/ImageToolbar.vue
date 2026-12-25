@@ -20,6 +20,7 @@
           class="image-menu-btn"
           :class="{ active: currentAlign === alignOption.value }"
           :title="t(alignOption.titleKey)"
+          @mousedown.prevent
           @click="setAlign(alignOption.value)"
         >
           <component :is="alignOption.icon" />
@@ -28,7 +29,12 @@
 
       <!-- 预览 -->
       <div class="image-menu-group">
-        <button class="image-menu-btn" :title="t('editor.mediaPreview')" @click="previewImage">
+        <button
+          class="image-menu-btn"
+          :title="t('editor.mediaPreview')"
+          @mousedown.prevent
+          @click="previewImage"
+        >
           <EyeOutlined />
         </button>
       </div>
@@ -38,6 +44,7 @@
         <button
           class="image-menu-btn image-menu-btn--danger"
           :title="t('editor.imageDelete')"
+          @mousedown.prevent
           @click="deleteImage"
         >
           <DeleteOutlined />
