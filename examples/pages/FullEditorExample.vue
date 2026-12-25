@@ -75,6 +75,7 @@ import {
   demoUploadVideo,
   type DemoIntegrationFlags,
 } from "../config/demoIntegration";
+import { useSyncDemoShellTheme } from "../config/demoShellTheme";
 
 import type {
   EditorAppearance,
@@ -96,6 +97,7 @@ const mode = ref<EditorMode>("edit");
 const preset = ref<EditorPreset>("full");
 const appearance = ref<EditorAppearance>("default");
 const colorMode = ref<EditorColorMode>("light");
+useSyncDemoShellTheme(colorMode);
 const shadcnColorFormat = ref<ShadcnColorFormat>("css-color");
 const integration = ref<DemoIntegrationFlags>({ ...DEFAULT_INTEGRATION_FLAGS });
 const featureOverrides = ref(createDefaultOverrideState());

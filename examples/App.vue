@@ -1,5 +1,5 @@
 <template>
-  <div class="demo-app">
+  <div class="demo-app" :data-demo-theme="isDemoShellDark ? 'dark' : 'light'">
     <header class="demo-nav">
       <RouterLink class="demo-nav__brand" :to="{ name: 'home' }">Yaniv Editor</RouterLink>
       <nav class="demo-nav__links">
@@ -18,6 +18,8 @@
 
 <script setup lang="ts">
 import { RouterLink, RouterView } from "vue-router";
+
+import { isDemoShellDark } from "./config/demoShellTheme";
 </script>
 
 <style>

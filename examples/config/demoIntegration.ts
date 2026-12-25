@@ -37,16 +37,26 @@ export const demoUploadVideo: MediaUploadHandler = async (file) => {
   return URL.createObjectURL(file);
 };
 
-function svgDataUrl(label: string, color: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect fill="${color}" width="100%" height="100%"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="18" font-family="sans-serif">${label}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
-/** 外部图库数据源（不依赖文档内已有图片） */
+/** 外部图库数据源（合法 PNG DataURL，绕开安全策略对 data:image/svg+xml 的拦截） */
 export const DEMO_GALLERY_IMAGES: GalleryImage[] = [
-  { src: svgDataUrl("Gallery A", "#0ea5e9"), alt: "演示图 A", width: 320, height: 200 },
-  { src: svgDataUrl("Gallery B", "#8b5cf6"), alt: "演示图 B", width: 320, height: 200 },
-  { src: svgDataUrl("Gallery C", "#10b981"), alt: "演示图 C", width: 320, height: 200 },
+  {
+    src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAA3ElEQVR4nIXOVxLBUBhA4X8Feu+9Rq8bJiQhBEGwIOk9Ho0r7/f9zDcHAqt3cC2GSTFCSrGNFN/KCUpO0UqaVrKMmtup+b1WZLUSq1cOevVoQGgtRkgx+kulBCUnKTlNKxlGQala2GslViv/Ur3GGXXOgOjGh5MIzjA+XEBw+eDDdc5onMzW2QTsQw2lzZPZPludiwXYhyaCOxery1sEbwP24Q8TvN272oObA9iHLkr7V2d4c0Z3F7APfQSP7s5YcCeCC9iHPzwR3OnDmz89wD6MUTp7eIvnZ/n6fAFsnxrwH3QS4QAAAABJRU5ErkJggg==",
+    alt: "演示图 A",
+    width: 320,
+    height: 200,
+  },
+  {
+    src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAA8ElEQVR4nIXOx1ICURBA0f5QVEAlZwkDgmLYUYhgJIgCKoiCgBmV8qvmdfebhTUz7N/+1K0LJYdeXtEra/qxU9Rc4nRdnG+Ii01R92LTh1d+bAfxJoTdMN1G6T5GcLRq0qpLnLjFmU092PBhy4/tgEk7YepF6C5G/TgNEgRVp0nt8KVHNOxwAK+D2AlhL7IMDxI03KLHJIPyoR+nB4uOUjzOMCgfhkl+SvE4zRONp1kG5cMozc8Znmo8y/HrtgTlw0TjWdakb3n5UZCgfHjJLennjpwXJSgf3vMW3ZXfRfm7b4Dy4cuiP3vG4sD4OzT+Ad6oSSKK6i6IAAAAAElFTkSuQmCC",
+    alt: "演示图 B",
+    width: 320,
+    height: 200,
+  },
+  {
+    src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAA7klEQVR4nIXO7XaBcBzA8d8lbOZ5nsc0Gnm4QaRSW3pSdimzREKUErshJ53j7f/993zOF55+B8+LYexvFNdHCZ1MLscpg0qv6OyafjWZ3GaSt9iCxZW2XHn3Vdl/Q2wxfAnrR0pl1nTWZHLmJL9hCxZb3HKle/pm81Wbh7hOJpZk0hinDSoTwkwEP9IIrtp87TB9PwqAfAjhMJ3WjwLmiIB8iGDMET9cqXGSAPlQdwTMFRuu1DzJuKcA8uEOy7gnf/pK6zwD5EPTk3Ffafmz9lklAhWQDxFMBGrnonWvc0A+tAOVCLTuRetd5/3/nxu9m+khoROuwgAAAABJRU5ErkJggg==",
+    alt: "演示图 C",
+    width: 320,
+    height: 200,
+  },
 ];
 
 /** nameKey/descKey 直写中文；示例不做 i18n，库内 t() 找不到键时会原样显示 */

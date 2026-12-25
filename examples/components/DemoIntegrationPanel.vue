@@ -27,7 +27,7 @@
         上传图片/视频：模拟约 400–600ms 延迟后返回 <code>Object URL</code>（非默认 DataURL 直读）。
         <span v-if="uploadStatus" class="demo-integration__status">{{ uploadStatus }}</span>
       </li>
-      <li v-if="flags.galleryImages">图库按钮展示 3 张外部 SVG 演示图，不依赖文档内已插入图片。</li>
+      <li v-if="flags.galleryImages">图库按钮展示 3 张外部 PNG 演示图，不依赖文档内已插入图片。</li>
       <li v-if="flags.customTemplates">
         模板列表末尾追加「产品简报（演示）」；需 <code>preset="full"</code> 且工具栏含模板。
       </li>

@@ -1,5 +1,9 @@
 <template>
-  <aside class="demo-sidebar" :class="{ 'demo-sidebar--collapsed': collapsed }">
+  <aside
+    class="demo-sidebar"
+    :class="{ 'demo-sidebar--collapsed': collapsed }"
+    :data-color-mode="isDemoShellDark ? 'dark' : 'light'"
+  >
     <button
       v-if="collapsed"
       type="button"
@@ -18,6 +22,8 @@
 
 <script setup lang="ts">
 import { onMounted, provide, ref, watch } from "vue";
+
+import { isDemoShellDark } from "../config/demoShellTheme";
 
 const props = withDefaults(
   defineProps<{

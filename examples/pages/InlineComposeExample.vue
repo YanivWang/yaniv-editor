@@ -66,6 +66,7 @@ import DemoSidebar from "../components/DemoSidebar.vue";
 import DemoSubnav from "../components/DemoSubnav.vue";
 import { getDemoEntry } from "../config/demoCatalog";
 import { INLINE_FULL_TOOLBAR } from "../config/demoInline";
+import { useSyncDemoShellTheme } from "../config/demoShellTheme";
 
 import type { EditorColorMode, EditorMode } from "@yanivjs/yaniv-editor";
 
@@ -77,6 +78,7 @@ const html = ref(
 const inlineMode = ref<EditorMode>("edit");
 const toolbar = ref({ ...INLINE_FULL_TOOLBAR });
 const colorMode = ref<EditorColorMode>("light");
+useSyncDemoShellTheme(colorMode);
 </script>
 
 <style scoped>

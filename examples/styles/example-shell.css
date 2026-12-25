@@ -670,3 +670,138 @@ body,
   border: 1px solid #e2e8f0;
   border-radius: 8px;
 }
+
+/* ==================== Demo 外框暗色联动（仅限 examples 壳层，不影响库内隔离） ==================== */
+.demo-app[data-demo-theme="dark"] {
+  color: #e2e8f0;
+  color-scheme: dark;
+  background: #0f141e;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-nav {
+  background: #161c28;
+  border-bottom-color: #263042;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-nav__brand {
+  color: #f1f5f9;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-nav__links a {
+  color: #94a3b8;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-nav__links a:hover {
+  color: #f1f5f9;
+  background: #232c3d;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-nav__links a.router-link-active {
+  color: #e0f2fe;
+  background: #1e3a5f;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-sidebar {
+  background: #161c28;
+  border-right-color: #263042;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-sidebar__toggle {
+  color: #94a3b8;
+  background: #161c28;
+  border-color: #263042;
+  box-shadow: 2px 0 8px rgb(0 0 0 / 35%);
+}
+
+.demo-app[data-demo-theme="dark"] .demo-sidebar__toggle:hover {
+  color: #38bdf8;
+  background: #1e2636;
+  border-color: #384660;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-main {
+  background: #0f141e;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-main.yaniv-editor-host > .yaniv-editor {
+  border-color: #2a3447;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-subnav,
+.demo-app[data-demo-theme="dark"] .demo-controls,
+.demo-app[data-demo-theme="dark"] .demo-overrides,
+.demo-app[data-demo-theme="dark"] .demo-hints,
+.demo-app[data-demo-theme="dark"] .demo-inline-panel {
+  background: #161c28;
+  border-color: #263042;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-integration {
+  background: #121824;
+  border-bottom-color: #263042;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-subnav__title,
+.demo-app[data-demo-theme="dark"] .demo-overrides__title,
+.demo-app[data-demo-theme="dark"] .demo-integration__title,
+.demo-app[data-demo-theme="dark"] .demo-inline-panel__title {
+  color: #f1f5f9;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-subnav__back,
+.demo-app[data-demo-theme="dark"] .demo-subnav__desc,
+.demo-app[data-demo-theme="dark"] .demo-controls__label,
+.demo-app[data-demo-theme="dark"] .demo-overrides__label,
+.demo-app[data-demo-theme="dark"] .demo-integration__label,
+.demo-app[data-demo-theme="dark"] .demo-integration__hints,
+.demo-app[data-demo-theme="dark"] .demo-hints__text,
+.demo-app[data-demo-theme="dark"] .demo-inline-panel__field-label,
+.demo-app[data-demo-theme="dark"] .demo-inline-panel__check,
+.demo-app[data-demo-theme="dark"] .demo-inline-panel__hints {
+  color: #94a3b8;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-hints__label,
+.demo-app[data-demo-theme="dark"] .demo-collapse__header {
+  color: #cbd5e1;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-collapse__header:hover {
+  color: #f8fafc;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-controls__hint,
+.demo-app[data-demo-theme="dark"] .demo-overrides__sub,
+.demo-app[data-demo-theme="dark"] .demo-integration__sub,
+.demo-app[data-demo-theme="dark"] .demo-integration__muted {
+  color: #64748b;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-subnav__collapse {
+  color: #cbd5e1;
+  background: #1e2636;
+  border-color: #334155;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-subnav__collapse:hover {
+  color: #38bdf8;
+  background: #263145;
+  border-color: #475569;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-hints__item,
+.demo-app[data-demo-theme="dark"] .demo-collapse {
+  border-bottom-color: #242e40;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-integration__hints code {
+  color: #e2e8f0;
+  background: #253046;
+}
+
+.demo-app[data-demo-theme="dark"] .demo-integration__code,
+.demo-app[data-demo-theme="dark"] .demo-overrides__code {
+  color: #cbd5e1;
+  background: #0f141e;
+  border-color: #263042;
+}
