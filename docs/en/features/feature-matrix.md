@@ -66,13 +66,15 @@ Capabilities disabled by `preset` / `features` **never enter your bundle**. Ever
 `basic` preset turns off is loaded through a dynamic `import()` in the capability registry, and
 the matching toolbar components are `defineAsyncComponent`.
 
-| Entry            | gzipped                            |
-| ---------------- | ---------------------------------- |
-| main chunk       | ~36.5 KB (CI budget ≤ 46 KB)       |
-| `content.esm.js` | ~87 KB (zero-editor-kernel bundle) |
-| `style.css`      | ~18.7 KB                           |
-| `inline.css`     | ~10.3 KB                           |
-| `content.css`    | ~5.3 KB                            |
+| Entry                      | gzipped                               |
+| -------------------------- | ------------------------------------- |
+| shared kernel chunk        | ~33.0 KB (CI budget ≤ 35 KB)          |
+| Full shell + shared kernel | ~45.2 KB (combined CI budget ≤ 46 KB) |
+| `inline.esm.js`            | ~4.9 KB (CI budget ≤ 5.5 KB)          |
+| `content.esm.js`           | ~19.8 KB (zero-editor-kernel bundle)  |
+| `style.css`                | ~18.8 KB (CI budget ≤ 19 KB)          |
+| `inline.css`               | ~9.9 KB (CI budget ≤ 10.5 KB)         |
+| `content.css`              | ~5.3 KB (CI budget ≤ 8.5 KB)          |
 
 table / video / math / outline / find-replace / format painter / Office paste / AI / Notion
 blocks / drag handle / slash command each land in their own chunk, fetched only when the gate

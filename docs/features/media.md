@@ -27,16 +27,18 @@
 
 ## 图片
 
-- **插入**：full 顶栏 / notion 的 `/` 或拖拽手柄旁的 + 号块菜单（浮动菜单里没有插图入口）
-- **选中后**：图片上下文条（`ImageToolbar`）— 左 / 居中 / 右对齐、预览（Modal）、删除
-- **缩放**：拖拽缩放由 `ResizableImage`（`enableResize: true`）的节点手柄提供，不在上下文条里
-- **粘贴**：`PasteImage` 扩展随 `image` gate 一起注册，剪贴板粘贴图片与工具栏选图、拖拽上传共享同一条受控 `uploadImage` 批量有序上传管线（不再直塞 Base64 DataURL；同时自动拒绝 `image/svg+xml` 并校验 `maxImageSizeBytes`）
+- **块级原子节点**：`ResizableImage` 采用标准块级原子节点（`inline: false, group: "block", atom: true`），避免图片右侧出现等高长光标；选中后呈现清晰外框与拖拽缩放手柄，按 `Enter` 在图片正下方插入新空段，文末无空段时可通过零 AST 污染的虚拟尾随点击区直接点击续写。
+- **插入与选中**：支持 full 顶栏 / notion 的 `/` 或拖拽手柄旁的 + 号块菜单（浮动菜单无插图入口）。空行插图后自动进入节点选中态并唤起工具栏，不再将光标静默掉入下一行开头。
+- **删除落点**：选中图片按 `Backspace` 或点工具栏删除按钮时，移除图片并将光标退回同一父容器内上一块末尾（避免跳入下方表格首格）；按 `Delete` 落到下一块开头；若为父容器或表格单元格唯一子节点则原地留空段。
+- **选中后**：图片上下文条（`ImageToolbar`）— 左 / 居中 / 右对齐（单步可撤销且保持选中态）、预览（Modal）、删除。
+- **缩放**：拖拽缩放由 `ResizableImage`（`enableResize: true`）的节点手柄提供，不在上下文条里。
+- **粘贴**：`PasteImage` 扩展随 `image` gate 一起注册，剪贴板粘贴图片与工具栏选图、拖拽上传共享同一条受控 `uploadImage` 批量有序上传管线（不再直塞 Base64 DataURL；同时自动拒绝 `image/svg+xml` 并校验 `maxImageSizeBytes`）。
 
 ## 视频
 
-- **插入**：full 顶栏 / notion 块菜单
-- **选中后**：视频上下文条（`VideoToolbar`）— 预览播放（Modal）、删除
-- 预览模式（`mode="preview"`）下视频仍可播放
+- **插入与统一块级交互**：支持 full 顶栏 / notion 块菜单；与图片共用同一套块级媒体插删选区逻辑——插入后自动选中，选中态按 `Enter` 在下方新建空段，`Backspace` / `Delete` / 工具栏删除按方向精确落点。
+- **选中后**：视频上下文条（`VideoToolbar`）— 预览播放（Modal）、删除。
+- 预览模式（`mode="preview"`）下视频仍可播放。
 
 ::: tip 媒体上下文条已接入 i18n
 `ImageToolbar` / `VideoToolbar` 的按钮文案走 `useEditorT()`，随 `locale` 切换。

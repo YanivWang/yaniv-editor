@@ -28,13 +28,17 @@ Ordered list, unordered list, task list
 
 ### Notion Blocks
 
-| Block type   | Description                 | Shortcut                |
-| ------------ | --------------------------- | ----------------------- |
-| Callout      | Callout / tip box           | Type `> ` at line start |
-| Toggle list  | Expandable / collapsible    | Choose via `/`          |
-| ColumnLayout | Two-column layout           | Choose via `/`          |
-| Embed        | External link bookmark card | Choose via `/`          |
-| Mention      | `@` user/entity             | Type `@`                |
+| Block type   | Description                                                               | Shortcut                |
+| ------------ | ------------------------------------------------------------------------- | ----------------------- |
+| Callout      | Callout / tip box with interactive icon & color theme picker in edit mode | Type `> ` at line start |
+| Toggle list  | Expandable / collapsible (`Enter` when collapsed inserts paragraph below) | Choose via `/`          |
+| ColumnLayout | Two-column layout                                                         | Choose via `/`          |
+| Embed        | External link bookmark card (single-click selects in edit mode safely)    | Choose via `/`          |
+| Mention      | `@` user/entity (supports `#` filtering and appends a trailing space)     | Type `@`                |
+
+#### Interactive Callout Icon & Color Theme Picker
+
+In edit mode, clicking the leading Callout icon or the hover palette button at the top-right lazy-loads a popover inside `.yaniv-editor__overlay-portal` offering **16 curated document icons**, a reset-to-default icon action, and **10 light/dark-adaptive color themes**. Updates run as single-step undoable transactions, close on `Esc` or outside clicks, and are disabled in `mode="preview"`.
 
 ### Advanced Blocks
 
@@ -50,7 +54,7 @@ Both the `@` menu and the block menu's "page link" item read the `mentionItems` 
 
 **Six-dot icon** on the left of each block:
 
-- Click to open insert/action menu
+- Click to open insert/action menu ("Turn into" covers paragraph, H1–H3, lists, task list, blockquote, code block, etc. while preserving inline marks)
 - Drag to reorder blocks
 
 ## Markdown Input Rules

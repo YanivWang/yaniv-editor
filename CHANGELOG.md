@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Callout 标注块交互式图标与主题色选择器（对标 Notion / Plate）**：编辑态点击 Callout 左侧图标或悬停右上角调色板按钮可按需弹出挂在 `.yaniv-editor__overlay-portal` 内的外观选择器（16 颗高频文档图标、默认图标重置及 10 种亮暗自适应主题色板），支持 `setNodeMarkup` 单步可撤销更新、`Escape`/外点关闭与只读态禁用（零模块级状态，严格多实例隔离）。
+- **窄屏（≤ 768px）顶栏自适应单行「更多（`···`）」溢出折叠菜单（对标 Plate / Google Docs / 飞书）**：`ToolbarNav` 在窄视口或窄容器（`<= 768px`）下按需异步加载 `toolbarOverflowController`，锁定主栏单行不折行、完整保留所有已开启能力（不再粗暴隐藏表格/查找/颜色/Word/大纲等工具），将超出宽度的末尾分组无损移入右侧 `···` 溢出托盘（支持二级下拉防误关、`Escape` 与恢复宽屏无损归位）；同时将 `CodeBlockDropdown`、`SubscriptSuperscriptButton` 对齐门控异步分包，Full 壳层 + 共享内核净减 703B。
+- **Inline 模式工具栏逻辑分组竖线**：`InlineToolbar` 按历史 / 标题字体 / 文本格式 / 列表对齐 / 插入分 5 组渲染轻量组间分隔线，任意开关组合自动隐藏空组，折行时通过内轨 `overflow: hidden` 自动裁切每行首组分隔线不留悬空竖线。
+- **Demo 示例站外框暗色联动**：`examples/` 演示壳层（顶部导航栏、左侧配置面板与外框画布）在单编辑器示例页切换暗色/跟随系统时自动联动暗色主题，保持核心库实例级样式隔离不受污染。
+
+### Changed
+
+- **跨入口 CSS 泄漏根治与样式包无损瘦身**：
+  - `vite.config.ts` 的 `consolidateLibCssPlugin` 泛化 `inline` 入口排除清单覆盖全部 `hosts: ["full"]` 专属能力（彻底阻断 `MathNodeView.vue` 等 Full 扩展 CSS 泄漏进 `dist/inline.css`）；`src/styles/inline.css` 移除 Full 专属死引入 `floating-menu-toolbar.css`；仅 Full 使用的 `.ye-checkbox-*` 样式由共享 `primitives.css` 迁入 `YeCheckbox.vue` 按可达性分发——`dist/inline.css` 净减约 5.5%+。
+  - 将 `ImageToolbar.vue` 与 `VideoToolbar.vue` 高度重复的气泡样式收敛为共享基类 `.ye-media-menu-*`（保留各自语义类与外观覆写兼容），并移除 `ColorPicker` / `GalleryButton` / `TemplateButton` / `LinkBubbleMenu` / `TableButton` / `ToolbarNav` 冗余 `scoped` `[data-v-*]`（通用类名补全容器作用域），`dist/style.css` 在零视觉与 API 变更下净减 200B+ gzip 并稳居预算线内；同步将 `.github/workflows/ci.yml` 的 `gzip -c` 统一为确定性的 `gzip -n -c` 消除文件名/时间戳头波动。
+  - 底栏 `.zoom-controls` 升级为 `justify-content: safe center` + 无滚动条横向滚动，窄屏下不再裁切左右缩放按钮或字数统计。
+
+- **块级 `ResizableImage` 架构升级与零 AST 污染虚拟尾随点击区（`TrailingBlock`）**：
+  - `ResizableImage`（及 `/markdown` 默认 Schema `defaultSchema.ts`）由历史行内节点（`inline: true`）升级为标准块级原子节点（`inline: false, group: "block", atom: true`），对齐 `BlockNote`、`Plate`、`Milkdown` 与 `Umo-Editor` 主流文档架构，彻底根除图片右侧与图片等高且上下探出的超长竖线光标问题；选中图片呈现 `.ProseMirror-selectednode` 清晰轮廓与缩放手柄，选中态按 `Enter` 在图片正下方插入新空段。
+  - 新增零 AST 污染的 `TrailingBlock` 扩展（`src/extensions/trailingBlock.ts`），并在 `StarterKit` 中关闭内置强制插段的 `trailingNode: false`：编辑态文末不是空段落时渲染透明 `Decoration.widget` 点击区并委托处理其下方 `.ProseMirror` 空白纸面点击，仅在用户点击时才按需追加真实空 `<p>` 并聚焦（导出 HTML/Markdown/DOCX、受控同步与只读 `preview` 态零多余 `<p></p>` 污染）。
+  - 跨子系统全链路兼容：`ContentAdapter.adaptJsonToSchema` 无损升格历史 `<p><img/></p>` 及图文混排 JSON（并继承段落对齐）；`imageUploadWorkflow.ts` 精确追踪块级切片终点确保多图批量上传正序；`markdown/serializer.ts` 与 `wordExport.ts` 完整支持顶层/容器/表格单元格内的块级 `image` 序列化与对齐导出。
+  - **块级媒体（图片与视频）统一插删选区与键盘交互**：抽离共享单事务模块 `src/utils/blockMediaSelection.ts`，由 `ResizableImage` 与 `Video` 共用同一套插入自动选中、按方向删除落点与键盘快捷键（`Enter` / `Backspace` / `Shift-Backspace` / `Delete`）：
+    - 插图/插视频自动选中覆盖 `setImage`、`setVideo`、`imageUploadWorkflow.ts`（本地上传/粘贴/拖拽/块菜单选图）、`ImageUpload.vue`、`VideoUpload.vue`（含多视频顺序插入防覆盖）、`GalleryButton.vue` 及 `insertBlockMediaAt` 全入口——空行插入媒体后不再将光标静默掉入下一行已有标题/正文开头，直接进入 `NodeSelection` 选中态并唤起媒体工具栏，选中态按 `Enter` 在媒体正下方插入新空段；同时升级 `useEditorFocusRestore.ts` 使用 `editor.view.focus()` 防止弹窗关闭归还焦点时冲毁 `NodeSelection`，并修复本地图片/视频上传弹窗经 `useBatchUploadGate` 关闭时未标记命令提交态导致焦点退回工具栏的问题。
+    - 删图/删视频按方向精确落点（对标 Plate `deleteVoidPaths`）：选中块级媒体按 `Backspace` / `Shift-Backspace` 或点击 `ImageToolbar` / `VideoToolbar` 删除按钮时，直接移除媒体块不残余多余空行并将光标**退回同一父容器内上一块末尾**（避免掉进下方表格第一格）；按 `Delete` 键则落到下一块开头；若为父容器或表格单元格内唯一子节点，稳稳留在原地补出的空段内不越界跳格。
+
+### Fixed
+
+- **修复表格多单元格拖拽选区漏出浏览器原生蓝色小竖条**：`src/styles/base.css` 中 `.yaniv-editor ::selection` 与 `.yaniv-editor .ProseMirror { caret-color }` 覆盖了 Tiptap/ProseMirror 内置 `.ProseMirror-hideselection` 规则，且 Chrome 下 `prosemirror-view` 在左键拖拽期间因 `mouseDown.delaySelUpdate()` 会延迟挂载 `.ProseMirror-hideselection`；补齐 `.ProseMirror-hideselection` 与 `table:has(.selectedCell)` 同作用域高优先级透明规则后，拖拽全程及松手后均不再出现原生蓝色竖条与多余光标。
+- **全库弹窗默认首焦与 `CustomAiPopover` 状态聚焦治理**：
+  - `YeDialog.vue` 接管 `reka-ui` `DialogContent` `@open-auto-focus` 并透传 `openAutoFocus` 事件：默认将首焦落至 `role="dialog"` 容器自身而非 DOM 首个可 Tab 控件（右上角 `.ye-dialog-close` 关闭按钮），根除从可编辑正文或下拉菜单打开弹窗时关闭按钮意外亮起 `:focus-visible` 焦点环及误按 `Enter`/`Space` 直接关窗的问题；`ImageUpload`（网络插图）、`LinkButton`、`LinkBubbleMenu`、`WordButton`（导出文件名）与 `FindReplaceDialog` 统一接入 `@open-auto-focus` 确定性聚焦输入框。
+  - `CustomAiPopover.vue` 收紧 `:trap-open-focus` 为仅输入态生效（`!isExecuting && !isStreaming && !isResultStage && !isConflict`），避免重开结果态或冲突态浮层时误抢焦到底部按钮。
+- **全功能深度巡检交互、键盘与 UI 排版治理（对标 Notion / 飞书 / Plate / BlockNote 主流体验）**：
+  - **链接与输入防穿透**：`YeInput.vue` 在非 IME `Enter` 时调用 `preventDefault()` + `stopPropagation()` 根除弹窗按回车穿透删正文；`SafeLink` 启用 `openOnClick: false` + `inclusive: false` + 编辑态 `Cmd/Ctrl+Click` 安全跳转（预览态仍支持单击直跳），`LinkBubbleMenu` 支持折叠光标单击链接即时唤起，移除链接与清空 URL 统一走 `extendMarkRange("link").unsetLink()`，应用链接后自动折叠光标至末尾避免续打覆写。
+  - **斜杠菜单、代码块与块级交互**：`BlockPickerMenu.vue` 键盘消费补齐 `stopPropagation()` 与 IME 合成守卫，根治 `/callout`、`/折叠` 按 `Enter` 立即被拆回 `<p>`；`codeBlockLowlight.ts` 补齐 `Tab` / `Shift-Tab` 单行与多行 2 空格缩进、`Mod-a` 优先全选代码块及文末最后一行 `ArrowDown` 退出代码块；`ToggleBlock` 折叠态按 `Enter` 在块正下方新建同级段落；`Embed` 接入 `createBlockMediaKeyboardShortcuts("embed")`、`insertBlockMediaAndSelect` 与编辑态单击防误跳；`Mention` 统一各入口插入尾随空格并支持 `#` 前缀过滤。
+  - **查找替换与颜色选择器**：`FindReplaceDialog.vue` 增补实时 `当前 / 总数` 命中计数、`Shift+Enter` 反向导航与关窗清空替换词，`focusSearchHit` 在查找/替换输入框内导航时不偷焦回正文防连续按回车误删正文，查找激活期间抑制 `FloatingMenu` 并强化 `.search-result-current` 区分高亮；`ColorPicker.vue` + `useEditorColorState.ts` + `YePopover.vue` 实现点选/清空自动收起、`trapOpenFocus=false` 全局 `Escape` 关闭、标题区区分文字/背景色，清空色改为真正的 `unsetColor()` / `unsetHighlight()`（暗色不变黑字、不残留 `<mark data-color="transparent">`）。
+  - **工具栏、格式刷、公式与演示集成**：`TableToolbar.vue` 11 个按钮补齐 `:aria-label`/`:title` 并以独立图标区分表头行/表头列；`MathNodeView.vue` 空公式取消/空保存自动删除残块并归还焦点；`FormatPainter` 支持文本内折叠光标直接采样与单击目标词分词刷格式（`Intl.Segmenter` 优先）；示例图库由被安全拦截的 SVG DataURL 替换为合法 PNG DataURL。
+  - **UI 排版、暗色视觉、大纲与统计**：默认字体回显告别 `PMingLiU` 改为国际化「默认字体 / Default」并支持 `unsetFontFamily()`，字体按钮限宽省略避免切长字体名挤换行；`AlignDropdown` 未设对齐段落默认勾选左对齐；`YanivPlaceholder` 消除空 Callout / Toggle / ColumnLayout 内外双重重叠 placeholder 并对齐偏移；`DragHandle`「转换为」子菜单补齐「任务列表」、修正 `cursor: pointer` 与默认向下展开防顶部裁切；暗色模式新增 `color-scheme: dark` 根除白底滚动条、提升 Shadcn 暗色链接与暗色辅助字对比度、`VideoToolbar` 彻底 token 化；大纲宽屏展开自动避让正文防遮挡、150% 缩放改左上角原点支持完整横向滚动、Inline 编辑器固定底角字数统计防溢出裁切；底栏词数统计改用 `countDocumentWords` 准确支持中文 CJK 与英文混排。
+
 ## [0.5.5] — 2026-12-25
 
 升级 Word（`.docx`）导入体验为「在光标处插入 / 替换整个文档」双模式，消除非空文档场景下的强制整篇覆盖痛点，保持全链单步可撤销与零全局 CSS 增量。

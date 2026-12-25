@@ -12,13 +12,13 @@ The `notion` preset **disables** format painter by default (aligned with Notion 
 
 ## Usage
 
-1. Select formatted text as the source
+1. Select formatted text, or place a collapsed caret inside a formatted word as the source
 2. **Click** the format painter in the header (single-use) or **double-click** it (continuous)
-3. Select the target text in the document — releasing the mouse applies the format
+3. **Drag-select target text** or **click a target word** in the document — releasing the mouse applies the format (clicking a word resolves word boundaries via `Intl.Segmenter` when available)
 
 Step 3 needs no second button press: on `mouseup` the extension applies the format itself if it is still
-active and the selection is non-empty. Single-use mode exits after one application; continuous mode stays
-on until you press **Esc** or click the button again.
+active. Single-use mode exits after one application; continuous mode stays on until you press **Esc** or
+click the button again.
 
 What gets sampled: bold / italic / underline / strike / superscript / subscript, the color, font family and
 font size on `textStyle`, the `highlight` background color, plus the alignment and line height of the

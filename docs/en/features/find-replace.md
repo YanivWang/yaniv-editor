@@ -18,7 +18,12 @@ Both the panel (`FindReplaceDialog`) and the **Ctrl/Cmd+F shortcut** depend only
 | full   | Header button or **Ctrl/Cmd+F** |
 | notion | **Ctrl/Cmd+F** (no header)      |
 
-Features include: case sensitivity, match highlighting, previous/next navigation, replace current, and replace all.
+Features and interaction details:
+
+- **In-editor anchoring & scroll follow**: the non-modal panel anchors inside the top-right corner of `.document-container` and follows container scrolling without overlapping host sidebars.
+- **Live counter & keyboard navigation**: shows a live `current / total` match counter (e.g. `1 / 2`, `0 / 0`) in the search input suffix; supports `Enter` (next), `Shift+Enter` (previous), and `Enter` in the replace field (replace current) while keeping focus inside the dialog so repeated key presses never edit document text.
+- **Distinct highlighting & clean teardown**: differentiates the active hit (`.search-result-current`) from other matches (`.search-result`), suppresses the floating text toolbar while active, and clears both search and replace terms before returning focus to the editor on close.
+- Case sensitivity, previous/next navigation, replace current, and replace all.
 
 ## Performance & ReDoS Protection (v0.5.2)
 

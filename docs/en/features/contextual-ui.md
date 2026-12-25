@@ -17,7 +17,7 @@ Determined by preset `layout`. Header/footer/floating menu/shortcut hints **cann
 
 \* basic also shows the table context bar when `:features="{ table: true }"` (layout already enables `tableTools`).
 
-Footer (basic / full): zoom 50–200%, page count, character count; full includes keyboard shortcut hints.
+Footer (basic / full): zoom 50–200%, page count, character count (automatically switches to safe left alignment with horizontal scrolling on narrow viewports to avoid clipping); full includes keyboard shortcut hints.
 
 ## Floating Text Menu
 
@@ -27,12 +27,12 @@ Contents: heading dropdown, bold/italic/underline/strike, text color and highlig
 
 ## Bubbles / Context Bars
 
-| Selection type | UI                                                                                                             |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| Link           | Link bubble — edit URL, open in a new tab, remove link                                                         |
-| Image          | Image context bar — alignment, preview, delete (drag-resize comes from the node handles, not this bar)         |
-| Video          | Video context bar — preview playback, delete                                                                   |
-| Table cell     | Table context bar — add/remove rows/cols, merge/split, header row/column, delete table (no cell background UI) |
+| Selection type | UI                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Link           | Link bubble — opens on a collapsed cursor click inside a link or text selection; edit URL, open in a new tab, remove link (`Cmd/Ctrl+Click` navigates safely in edit mode) |
+| Image          | Image context bar — alignment, preview, delete (drag-resize comes from the block node handles, not this bar)                                                               |
+| Video          | Video context bar — preview playback, delete                                                                                                                               |
+| Table cell     | Table context bar — add/remove rows/cols, merge/split, header row/column, delete table (single-row compact capsule; multi-cell drag suppresses stray native carets)        |
 
 ## Block Menu
 
@@ -42,11 +42,14 @@ BlockPickerMenu triggered by slash command and drag handle (see [Block Editing](
 
 Bubble menus, BlockPicker, mention suggestions, AI popover, etc. mount inside `.yaniv-editor__overlay-portal` on `EditorShell`—not on `document.body`. See [Z-Index & Overlays](../guide/z-index.md).
 
-## Mobile
+## Mobile & Narrow-Viewport Adaptation
 
-When the viewport is ≤768px (`matchMedia("(width <= 768px)")`), `ToolbarNav` intersects the preset config with `COMPACT_TOOLBAR_CONFIG`, collapsing the header to the compact tool band.
+When the viewport is ≤768px (`matchMedia("(width <= 768px)")`), `ToolbarNav` lazy-loads `toolbarOverflowController` to keep the primary bar on a single row and fold overflowing trailing tool groups losslessly into a right-side "More (`···`)" overflow tray:
 
-COMPACT acts as a **mask** here (an intersection): it can only narrow the tool band further, never re-open a capability the gate turned off — e.g. `preset="basic"` (AI gate off) does not render `AiMenuButton` on a narrow viewport.
+- **Preserves every enabled capability**: enabled controls (table, find & replace, colors, Word, outline, etc.) are no longer dropped via a compact mask, while disabled capability gates remain unrendered (e.g. `preset="basic"` still hides AI).
+- **Lossless restoration**: expanding past 768px restores folded groups in their original DOM order; the tray supports nested dropdowns and closes on `Esc`.
+
+The inline toolbar (`InlineToolbar`) groups controls into 5 logical sections (history / heading & font / text format / list & align / insert) with lightweight vertical dividers that automatically omit empty groups and clip leading-edge dividers when wrapping onto new rows.
 
 ## Session Loading
 

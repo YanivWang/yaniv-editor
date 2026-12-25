@@ -27,16 +27,18 @@ Upload callback changes **do not** trigger session rebuild; extensions read the 
 
 ## Image
 
-- **Insert**: full header / under notion via `/` or the + block menu next to the drag handle (the floating menu has no image entry)
-- **When selected**: image context bar (`ImageToolbar`) — left / center / right alignment, preview (modal), delete
-- **Resize**: drag-resize comes from `ResizableImage` (`enableResize: true`) node handles, not from the context bar
-- **Paste**: the `PasteImage` extension registers alongside the `image` gate and routes clipboard images through the same controlled `uploadImage` batch pipeline as file-picker and drag-and-drop uploads (never inserting raw Base64 DataURLs, while blocking `image/svg+xml` and enforcing `maxImageSizeBytes`)
+- **Block atomic node**: `ResizableImage` is a standard block-level atomic node (`inline: false, group: "block", atom: true`), eliminating tall image-height text carets; selecting it shows an outline and resize handle, pressing `Enter` inserts a new empty paragraph directly below, and a zero-AST virtual trailing click zone (`TrailingBlock`) lets users click below trailing media to keep typing without polluting exported HTML/Markdown.
+- **Insert & selection**: available via full header, or under `notion` via `/` and the `+` block menu (the floating menu has no image entry). Inserting into an empty line automatically keeps the image in `NodeSelection` and opens its toolbar instead of dropping the caret onto the next block.
+- **Directional deletion**: pressing `Backspace` or clicking the toolbar delete button removes the image block and moves the caret to the end of the previous sibling block in the same parent (preventing jumps into a following table); pressing `Delete` lands at the start of the next sibling block, or replaces a sole child with an empty paragraph in place.
+- **When selected**: image context bar (`ImageToolbar`) — left / center / right alignment (single-step undoable while keeping selection), preview (modal), delete.
+- **Resize**: drag-resize comes from `ResizableImage` (`enableResize: true`) node handles, not from the context bar.
+- **Paste**: the `PasteImage` extension registers alongside the `image` gate and routes clipboard images through the same controlled `uploadImage` batch pipeline as file-picker and drag-and-drop uploads (never inserting raw Base64 DataURLs, while blocking `image/svg+xml` and enforcing `maxImageSizeBytes`).
 
 ## Video
 
-- **Insert**: full header / notion block menu
-- **When selected**: video context bar (`VideoToolbar`) — preview playback (modal), delete
-- Videos remain playable in preview mode (`mode="preview"`)
+- **Insert & unified block behavior**: available via full header and notion block menu; shares the same block-media selection and keyboard lifecycle as images — auto-selects on insert, creates a paragraph below on `Enter`, and places the caret directionally on `Backspace` / `Delete` / toolbar deletion.
+- **When selected**: video context bar (`VideoToolbar`) — preview playback (modal), delete.
+- Videos remain playable in preview mode (`mode="preview"`).
 
 ::: tip Media context bars are localised
 `ImageToolbar` / `VideoToolbar` labels go through `useEditorT()` and follow `locale`.

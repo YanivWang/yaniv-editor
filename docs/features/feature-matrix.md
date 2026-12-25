@@ -65,13 +65,15 @@
 `preset` / `features` 关闭的能力**不会进入你的产物**：`basic` 默认关闭的能力在 capability registry 中
 全部走动态 `import()`，对应的工具栏组件也是 `defineAsyncComponent`。
 
-| 入口             | gzip 后                      |
-| ---------------- | ---------------------------- |
-| 主 chunk         | ~36.5 KB（预算上限 ≤ 46 KB） |
-| `content.esm.js` | ~87 KB（零编辑器内核同构包） |
-| `style.css`      | ~18.7 KB                     |
-| `inline.css`     | ~10.3 KB                     |
-| `content.css`    | ~5.3 KB                      |
+| 入口                 | gzip 后                          |
+| -------------------- | -------------------------------- |
+| 共享内核主 chunk     | ~33.0 KB（预算上限 ≤ 35 KB）     |
+| Full 壳层 + 共享内核 | ~45.2 KB（合计预算上限 ≤ 46 KB） |
+| `inline.esm.js`      | ~4.9 KB（预算上限 ≤ 5.5 KB）     |
+| `content.esm.js`     | ~19.8 KB（零编辑器内核同构包）   |
+| `style.css`          | ~18.8 KB（预算上限 ≤ 19 KB）     |
+| `inline.css`         | ~9.9 KB（预算上限 ≤ 10.5 KB）    |
+| `content.css`        | ~5.3 KB（预算上限 ≤ 8.5 KB）     |
 
 table / video / math / outline / 查找替换 / 格式刷 / Office 粘贴 / AI / Notion 块 / 拖拽手柄 /
 斜杠命令各自是独立 chunk，只有对应 gate 打开时才加载。
