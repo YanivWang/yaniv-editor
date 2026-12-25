@@ -4,6 +4,8 @@
     :editor="editor"
     :options="bubbleBindings.options"
     :append-to="bubbleBindings.appendTo"
+    :resize-delay="bubbleBindings.resizeDelay"
+    :get-referenced-virtual-element="bubbleBindings.getReferencedVirtualElement"
     :should-show="shouldShow"
     class="image-bubble-menu"
     :class="appearanceClass"
@@ -74,7 +76,7 @@ import { computed, ref } from "vue";
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import { shouldShowImageBubbleMenu } from "@/composables/bubbleMenuShouldShow";
-import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { AlignCenterOutlined } from "@/shared/icons/AlignCenterOutlined";

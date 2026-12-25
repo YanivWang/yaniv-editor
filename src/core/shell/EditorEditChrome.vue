@@ -36,7 +36,6 @@
 <script setup lang="ts">
 import type { TemplateItem } from "@/components/editor/template/templates";
 import { ToolbarNav } from "@/components/tools/header-nav";
-import { LinkBubbleMenu } from "@/components/tools/link-bubble";
 import { useYanivEditor } from "@/core/editorContext";
 import type { GalleryImage, MediaUploadHandler } from "@/core/editorTypes";
 import { useEditorRuntimeContext } from "@/core/runtime/editorRuntimeContext";
@@ -53,6 +52,9 @@ import { defineGatedAsyncComponent } from "@/shared/gatedAsyncComponent";
  */
 const FindReplaceDialog = defineGatedAsyncComponent("FindReplaceDialog", () =>
   import("@/components/editor/find-replace").then((m) => m.FindReplaceDialog),
+);
+const LinkBubbleMenu = defineGatedAsyncComponent("LinkBubbleMenu", () =>
+  import("@/components/tools/link-bubble").then((m) => m.LinkBubbleMenu),
 );
 const FloatingMenu = defineGatedAsyncComponent("FloatingMenu", () =>
   import("@/components/tools/floating-menu").then((m) => m.FloatingMenu),

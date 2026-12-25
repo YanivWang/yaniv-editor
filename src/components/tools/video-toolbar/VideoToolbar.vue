@@ -4,6 +4,8 @@
     :editor="editor"
     :options="bubbleBindings.options"
     :append-to="bubbleBindings.appendTo"
+    :resize-delay="bubbleBindings.resizeDelay"
+    :get-referenced-virtual-element="bubbleBindings.getReferencedVirtualElement"
     :should-show="shouldShow"
     class="video-bubble-menu"
   >
@@ -62,7 +64,7 @@ import { onBeforeUnmount, ref, watch } from "vue";
 
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import { shouldShowVideoBubbleMenu } from "@/composables/bubbleMenuShouldShow";
-import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";

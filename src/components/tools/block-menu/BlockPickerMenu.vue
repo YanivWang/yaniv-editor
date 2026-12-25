@@ -72,12 +72,14 @@ import {
   onUnmounted,
   ref,
   useId,
+  watch,
 } from "vue";
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { slashCommandKey, type SlashCommandState } from "@/components/tools/slash-command";
 import { useVirtualFocusPopup } from "@/composables/useVirtualFocusPopup";
 import {
+  useEditorRootOptional,
   useOverlayPortal,
   useSessionBlobRegistryOptional,
   useYanivEditor,
@@ -88,9 +90,11 @@ import { showOverlayNotice } from "@/core/overlayFeedback";
 import { blockMenuHostKey } from "@/core/shell/useBlockMenuHost";
 import {
   getBlockMenuAnchorPosition,
+  isRectOutsideEditorClip,
   resolveFloatingMenuPosition,
   viewportToFixedStylePosition,
 } from "@/utils/floatingMenuPosition";
+import { subscribeEditorScroll } from "@/utils/overlayScrollFollow";
 
 import {
   applyBlockInsert,
@@ -130,6 +134,7 @@ const props = defineProps<{
 }>();
 
 const editor = useYanivEditor(() => props.editor);
+const editorRoot = useEditorRootOptional();
 const overlayPortal = useOverlayPortal();
 const registerSessionBlobUrl = useSessionBlobRegistryOptional();
 
@@ -420,6 +425,7 @@ function applyAnchorPosition(nextRaw: { x: number; y: number }) {
         menuWidth: rect.width,
         menuHeight: rect.height,
         floatingEl: el,
+        clipRoot: editorRoot?.value ?? null,
       });
       return;
     }
@@ -474,7 +480,7 @@ function hide() {
     previousContext?.notifyInsertMenuClosed?.();
   }
 
-  if (e && previousMode === "slash") {
+  if (e && !e.isDestroyed && previousMode === "slash") {
     const { tr } = e.state;
     tr.setMeta(slashCommandKey, { deactivate: true });
     e.view.dispatch(tr);
@@ -506,8 +512,68 @@ function adjustPosition() {
     menuWidth: rect.width,
     menuHeight: rect.height,
     floatingEl: el,
+    clipRoot: editorRoot?.value ?? null,
   });
 }
+
+function syncPositionOnScroll() {
+  if (!isVisible.value) return;
+  const e = editor.value;
+  if (!e || e.isDestroyed) {
+    hide();
+    return;
+  }
+
+  const root = editorRoot?.value ?? null;
+
+  if (mode.value === "slash") {
+    let coords: { left: number; right: number; top: number; bottom: number };
+    try {
+      if (!e.view?.dom?.isConnected) {
+        hide();
+        return;
+      }
+      const pluginState = slashCommandKey.getState(e.state) as SlashCommandState | undefined;
+      const rawPos = pluginState?.range?.from ?? e.state.selection.from;
+      const clampedPos = Math.max(0, Math.min(rawPos, e.state.doc.content.size));
+      coords = e.view.coordsAtPos(clampedPos);
+    } catch {
+      hide();
+      return;
+    }
+    if (isRectOutsideEditorClip(coords, root)) {
+      hide();
+      return;
+    }
+    applyAnchorPosition({ x: coords.left, y: coords.bottom + 4 });
+    return;
+  }
+
+  if (mode.value === "insert") {
+    const resolveLiveRects = insertContext.value?.resolveLiveRects;
+    if (!resolveLiveRects) return;
+    const liveRects = resolveLiveRects();
+    if (!liveRects) {
+      hide();
+      return;
+    }
+    if (isRectOutsideEditorClip(liveRects.blockRect, root)) {
+      hide();
+      return;
+    }
+    applyAnchorPosition(getBlockMenuAnchorPosition(liveRects.anchorRect, liveRects.blockRect.top));
+  }
+}
+
+watch(
+  isVisible,
+  (visible, _prev, onCleanup) => {
+    if (!visible) return;
+    const stop = subscribeEditorScroll(() => editorRoot?.value ?? null, syncPositionOnScroll);
+    onCleanup(stop);
+  },
+  { flush: "post" },
+);
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!isVisible.value) return;

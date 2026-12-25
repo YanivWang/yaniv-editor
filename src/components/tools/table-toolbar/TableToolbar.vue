@@ -4,6 +4,8 @@
     :editor="editor"
     :options="bubbleBindings.options"
     :append-to="bubbleBindings.appendTo"
+    :resize-delay="bubbleBindings.resizeDelay"
+    :get-referenced-virtual-element="bubbleBindings.getReferencedVirtualElement"
     :should-show="shouldShow"
     class="table-bubble-menu"
     :class="appearanceClass"
@@ -36,7 +38,7 @@ import { computed } from "vue";
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import YeTooltip from "@/components/primitives/YeTooltip.vue";
 import { shouldShowTableBubbleMenu } from "@/composables/bubbleMenuShouldShow";
-import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { DeleteColumnOutlined } from "@/shared/icons/DeleteColumnOutlined";

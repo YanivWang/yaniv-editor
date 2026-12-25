@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-25
+
+根治全库 8 类浮层菜单（视频/图片/表格/文本/链接气泡菜单、`/` 斜杠与 `+` 块插入菜单、`::` 拖拽块动作菜单、`@` 提及菜单）在内部 `.document-container` 滚动时悬空停滞、穿模遮挡顶栏及滚出可视区不隐藏的问题，并通过独立红队审计清零。
+
+### Fixed
+
+- **全库 8 类浮层菜单滚动跟随与裁剪边界治理**：
+  - 新增轻内核滚动跟随与裁剪边界模块 `src/utils/overlayScrollFollow.ts`（捕获阶段被动监听 `window` 与 `visualViewport` + `rAF` 合帧 + 正文链路精准过滤，严格隔离兄弟编辑器实例、自身 `.yaniv-editor__overlay-portal` 列表滚动与 `.document-body__outline-rail` 大纲滚动）。
+  - 将 `useOverlayBubbleMenu` 解耦至独立按需模块 `src/composables/useOverlayBubbleMenu.ts`（零拖入共享内核主 chunk），并为 `VideoToolbar`、`ImageToolbar`、`TableToolbar`、`FloatingMenu`、`LinkBubbleMenu` 统一注入 `resizeDelay: 0`、捕获级 `scrollTarget`（带 `onScopeDispose` 异步卸载竞态清理）、基于 `.document-container` 及外层纵向裁剪容器的 `flip`/`shift`/`hide` 边界，以及携带 `contextElement` 的 `getReferencedVirtualElement`（支持 `NodeSelection` 直接 wrapper 与 `CellSelection` 单元格合并）。
+  - 统一 `EditorEditChrome.vue` 中 `LinkBubbleMenu` 为 `defineGatedAsyncComponent` 按需加载。
+  - 为 `floatingMenuPosition.ts` 增补 `clipRoot` 交集钳制与零宽折叠光标贴边容错 `isRectOutsideEditorClip`；`BlockPickerMenu`、 `MentionSuggestionMenu` 与 `DragHandleExtension` 全面接入滚动跟随与出界自动关闭，其中 `DragHandleExtension` 在可见态同步重定位消除向上翻转闪烁、仅在动作菜单打开期间订阅滚动并遵守不变量 #38 跨 `updatePluginViews` 存活。
+  - 新增 9 项红队单测（`src/utils/overlayScrollFollow.test.ts`）与 4 项 Chromium E2E（`e2e/overlay-scroll-follow.spec.ts`），同步更新 `ARCHITECTURE.md` 不变量 #13 源码路径。
+
 ## [0.5.2] — 2026-12-25
 
 完成双真实业务宿主项目（Nuxt 4 + Ant Design Vue 4 与 Vite 5 + Element Plus）全链路接入联调回流修复、补采 3 份真机桌面 WPS macOS 剪贴板脱敏样本闭环兼容验证，并落地 `G6` 长文档增量性能优化与 ReDoS 防护，全量通过独立红队 8 项安全与契约审计清零。

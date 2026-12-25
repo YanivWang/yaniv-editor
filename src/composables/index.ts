@@ -11,12 +11,12 @@ export {
 } from "./bubbleMenuShouldShow";
 export type { BubbleMenuShowProps } from "./bubbleMenuShouldShow";
 export { scrollEditorSelectionIntoView } from "./scrollEditorSelectionIntoView";
+export { useOverlayMountTarget } from "./useOverlayMount";
 export {
   useOverlayBubbleMenu,
-  useOverlayMountTarget,
   type OverlayBubbleMenuBindings,
   type OverlayBubbleMenuOptions,
   type OverlayBubblePlacement,
-} from "./useOverlayMount";
+} from "./useOverlayBubbleMenu";
 export { useOverlayFeedback, type OverlayFeedbackApi } from "./useOverlayFeedback";
 export { useRovingTabindex } from "./useRovingTabindex";

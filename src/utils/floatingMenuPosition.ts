@@ -8,6 +8,7 @@
  *    `position: fixed` 包含块从视口退化为该祖先导致的坐标偏移与缩放逆变换；
  * 4. 二级子菜单（如「转换为」）靠近视口右侧边界时的向左翻转判定。
  */
+import { collectEditorClippingBoundaries } from "./overlayScrollFollow";
 import { viewportToContainerLocal } from "./zoomCoordinates";
 
 export const FLOATING_MENU_VIEWPORT_MARGIN = 8;
@@ -35,6 +36,8 @@ export interface FloatingMenuPositionInput {
   flipGap?: number;
   /** 可选：挂载后的 `position: fixed` 浮层元素，用于自动补偿 transformed 外层祖先造成的 fixed 包含块偏移 */
   floatingEl?: HTMLElement | null;
+  /** 可选：编辑器根节点，提供时将定位钳制在「有效视口 ∩ 编辑器裁剪区」内，防止极高元素滚动时菜单遮挡顶栏 */
+  clipRoot?: HTMLElement | null;
 }
 
 export interface FloatingMenuPosition {
@@ -142,13 +145,49 @@ export function viewportToFixedStylePosition(
   return viewportToContainerLocal(cb, viewportX, viewportY);
 }
 
+function intersectEditorClipBounds(
+  vp: ViewportBounds,
+  root: HTMLElement | null,
+): { left: number; top: number; right: number; bottom: number } {
+  let left = vp.left;
+  let top = vp.top;
+  let right = vp.left + vp.width;
+  let bottom = vp.top + vp.height;
+
+  const boundaries = collectEditorClippingBoundaries(root);
+  if (Array.isArray(boundaries)) {
+    for (const el of boundaries) {
+      const r = el.getBoundingClientRect();
+      // 跳过未布局/jsdom 默认 0×0 占位矩形，避免测试环境无几何数据时误判全部出界
+      if (r.width <= 0 || r.height <= 0) continue;
+      left = Math.max(left, r.left);
+      top = Math.max(top, r.top);
+      right = Math.min(right, r.right);
+      bottom = Math.min(bottom, r.bottom);
+    }
+  }
+  return { left, top, right, bottom };
+}
+
 /** 默认向下展开；仅当视口下方空间不足且上方可用空间更充裕时向上翻转，并在有效视口安全边距内钳制 */
 export function resolveFloatingMenuPosition(
   input: FloatingMenuPositionInput,
 ): FloatingMenuPosition {
   const margin = input.margin ?? FLOATING_MENU_VIEWPORT_MARGIN;
   const flipGap = input.flipGap ?? FLOATING_MENU_FLIP_GAP;
-  const bounds = getEffectiveViewportBounds();
+  const vp = getEffectiveViewportBounds();
+  let bounds = vp;
+  if (input.clipRoot) {
+    const clip = intersectEditorClipBounds(vp, input.clipRoot);
+    if (clip.right > clip.left && clip.bottom > clip.top) {
+      bounds = {
+        left: clip.left,
+        top: clip.top,
+        width: clip.right - clip.left,
+        height: clip.bottom - clip.top,
+      };
+    }
+  }
   const vpLeft = input.viewportLeft ?? bounds.left;
   const vpTop = input.viewportTop ?? bounds.top;
   const vpWidth = input.viewportWidth ?? bounds.width;
@@ -192,4 +231,26 @@ export function shouldFlipSubmenuLeft(
   if (rightAvailable >= submenuWidth) return false;
   const leftAvailable = parentMenuRect.left - bounds.left - gap - margin;
   return leftAvailable > rightAvailable;
+}
+
+/** 判断矩形是否已完全滚出编辑器可视裁剪区（有效视口 ∩ 编辑器及外层溢出裁剪边界） */
+export function isRectOutsideEditorClip(
+  rect: Pick<DOMRect, "left" | "top" | "right" | "bottom">,
+  root: HTMLElement | null,
+): boolean {
+  const { left, top, right, bottom } = intersectEditorClipBounds(
+    getEffectiveViewportBounds(),
+    root,
+  );
+
+  if (right <= left || bottom <= top) return true;
+  const zeroWidth = rect.left === rect.right;
+  const zeroHeight = rect.top === rect.bottom;
+  const outsideX = zeroWidth
+    ? rect.right < left || rect.left > right
+    : rect.right <= left || rect.left >= right;
+  const outsideY = zeroHeight
+    ? rect.bottom < top || rect.top > bottom
+    : rect.bottom <= top || rect.top >= bottom;
+  return outsideX || outsideY;
 }

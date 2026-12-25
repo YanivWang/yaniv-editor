@@ -33,10 +33,12 @@ import {
 import {
   FLOATING_MENU_VIEWPORT_MARGIN,
   getBlockMenuAnchorPosition,
+  isRectOutsideEditorClip,
   resolveFloatingMenuPosition,
   shouldFlipSubmenuLeft,
   viewportToFixedStylePosition,
 } from "@/utils/floatingMenuPosition";
+import { subscribeEditorScroll } from "@/utils/overlayScrollFollow";
 import { getElementVisualScale, viewportToContainerLocal } from "@/utils/zoomCoordinates";
 
 import type { EditorView } from "@tiptap/pm/view";
@@ -106,6 +108,8 @@ export interface DragInsertMenuContext {
   notifyInsertMenuClosed?: () => void;
   anchorRect: DOMRect;
   blockRect: DOMRect;
+  /** 滚动或视口变化时重算 + 按钮与目标块的最新屏幕坐标；目标失效时返回 `null` */
+  resolveLiveRects?: () => { anchorRect: DOMRect; blockRect: DOMRect } | null;
 }
 
 export interface DragHandleOptions {
@@ -1143,6 +1147,8 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
     let activeInsertUiToken: symbol | null = null;
     let releaseInsertUiLease: (() => void) | null = null;
     let syncLiveViewInsertState: (() => void) | null = null;
+    let getLiveView: (() => EditorView | null) | null = null;
+    let getLivePlusButton: (() => HTMLElement | null) | null = null;
 
     const createBookmarkLease = (
       surface: "actions" | "insert",
@@ -1212,6 +1218,8 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
       closeInsertSessionFromInstance(true);
       storage.isDragging = false;
       activeSeeds.clear();
+      getLiveView = null;
+      getLivePlusButton = null;
     };
 
     const resolveEffectiveBookmark = (
@@ -1313,7 +1321,22 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             );
           };
           syncLiveViewInsertState = syncPlusAria;
+          const liveViewGetter = () => view;
+          const livePlusButtonGetter = () => plusButton;
+          getLiveView = liveViewGetter;
+          getLivePlusButton = livePlusButtonGetter;
           syncPlusAria();
+
+          let stopActionsScrollFollow: (() => void) | null = null;
+          const clearActionsScrollFollow = () => {
+            stopActionsScrollFollow?.();
+            stopActionsScrollFollow = null;
+          };
+
+          const getEditorRoot = () => {
+            const root = view.dom.closest(`.${EDITOR_ROOT_CLASS}`);
+            return root instanceof HTMLElement ? root : null;
+          };
 
           const cancelMenuPositionRaf = () => {
             if (menuPositionRafId !== null) {
@@ -1365,6 +1388,26 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               anchor?.getBoundingClientRect() ?? target.dom.getBoundingClientRect();
             const targetRect = target.dom.getBoundingClientRect();
             const initial = getBlockMenuAnchorPosition(anchorRect, targetRect.top);
+            const clipRoot = getEditorRoot();
+
+            if (menu.isConnected && menu.classList.contains("is-visible")) {
+              const currentRect = menu.getBoundingClientRect();
+              if (currentRect.width > 0 && currentRect.height > 0) {
+                const resolved = resolveFloatingMenuPosition({
+                  x: initial.x,
+                  y: initial.y,
+                  menuWidth: currentRect.width,
+                  menuHeight: currentRect.height,
+                  floatingEl: menu,
+                  clipRoot,
+                });
+                menu.style.left = `${resolved.x}px`;
+                menu.style.top = `${resolved.y}px`;
+                syncSubmenuFlipDirection();
+                return;
+              }
+            }
+
             const initialFixed = viewportToFixedStylePosition(
               menu,
               Math.max(FLOATING_MENU_VIEWPORT_MARGIN, initial.x),
@@ -1384,6 +1427,7 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
                 menuWidth: rect.width,
                 menuHeight: rect.height,
                 floatingEl: menu,
+                clipRoot,
               });
 
               menu.style.left = `${resolved.x}px`;
@@ -1394,6 +1438,7 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
 
           const closeMenu = (restoreFocusToHandle = false) => {
             cancelMenuPositionRaf();
+            clearActionsScrollFollow();
             releaseActionsLease?.();
             releaseActionsLease = null;
             activeMenuToken = null;
@@ -1580,6 +1625,20 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
             );
             positionBlockMenu(target, handle);
             menu.classList.add("is-visible");
+            clearActionsScrollFollow();
+            stopActionsScrollFollow = subscribeEditorScroll(getEditorRoot, () => {
+              if (activeMenuKind !== "actions" || !currentTarget) return;
+              if (!currentTarget.dom.isConnected) {
+                closeMenu(false);
+                return;
+              }
+              const targetRect = currentTarget.dom.getBoundingClientRect();
+              if (isRectOutsideEditorClip(targetRect, getEditorRoot())) {
+                closeMenu(false);
+                return;
+              }
+              positionBlockMenu(currentTarget, handle);
+            });
             menuCtrl.focusFirstTopItem();
           };
 
@@ -1630,6 +1689,31 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               },
               anchorRect: plusButton.getBoundingClientRect(),
               blockRect: target.dom.getBoundingClientRect(),
+              resolveLiveRects: () => {
+                const liveView = getLiveView?.() ?? view;
+                if (!liveView?.dom?.isConnected) return null;
+                const live = resolveVerifiedLiveTarget(liveView.state, lease.token);
+                if (!live) return null;
+                const dom = getDomElement(liveView, live.pos);
+                if (!dom || !dom.isConnected) return null;
+                const blockRect = dom.getBoundingClientRect();
+                const livePlus = getLivePlusButton?.();
+                const anchorRect =
+                  livePlus && livePlus.isConnected
+                    ? livePlus.getBoundingClientRect()
+                    : ({
+                        left: blockRect.left,
+                        right: blockRect.left,
+                        top: blockRect.top,
+                        bottom: blockRect.bottom,
+                        x: blockRect.left,
+                        y: blockRect.top,
+                        width: 0,
+                        height: blockRect.height,
+                        toJSON: () => ({}),
+                      } as DOMRect);
+                return { anchorRect, blockRect };
+              },
             });
           };
 
@@ -1828,7 +1912,14 @@ export const DragHandleExtension = Extension.create<DragHandleOptions>({
               if (syncLiveViewInsertState === syncPlusAria) {
                 syncLiveViewInsertState = null;
               }
+              if (getLiveView === liveViewGetter) {
+                getLiveView = null;
+              }
+              if (getLivePlusButton === livePlusButtonGetter) {
+                getLivePlusButton = null;
+              }
               cancelPortalMount();
+              clearActionsScrollFollow();
               cancelMenuPositionRaf();
               releaseActionsLease?.();
               releaseActionsLease = null;

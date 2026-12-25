@@ -48,7 +48,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 
 import { getAppearanceClassName, useInjectEditorAppearance } from "@/appearance";
 import { useVirtualFocusPopup } from "@/composables/useVirtualFocusPopup";
-import { useOverlayPortal, useYanivEditor } from "@/core/editorContext";
+import { useEditorRootOptional, useOverlayPortal, useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import {
   getMentionSuggestions,
@@ -57,10 +57,12 @@ import {
   type MentionItem,
   type MentionPluginMeta,
 } from "@/extensions/mention";
-import { resolveFloatingMenuPosition } from "@/utils/floatingMenuPosition";
+import { isRectOutsideEditorClip, resolveFloatingMenuPosition } from "@/utils/floatingMenuPosition";
+import { subscribeEditorScroll } from "@/utils/overlayScrollFollow";
 
 const t = useEditorT();
 const editor = useYanivEditor();
+const editorRoot = useEditorRootOptional();
 const overlayPortal = useOverlayPortal();
 
 const appearanceCtx = useInjectEditorAppearance();
@@ -127,13 +129,26 @@ function setActiveIndex(index: number): void {
   }
 }
 
-function updateMenuCoords(): void {
+function updateMenuCoords(hideIfOutside = false): void {
   const e = editor.value;
   if (!e || e.isDestroyed || !isVisible.value) return;
 
-  const { from } = e.state.selection;
-  const clampedPos = Math.max(0, Math.min(from, e.state.doc.content.size));
-  const coords = e.view.coordsAtPos(clampedPos);
+  let coords: { left: number; right: number; top: number; bottom: number };
+  try {
+    if (!e.view?.dom?.isConnected) return;
+    const { from } = e.state.selection;
+    const clampedPos = Math.max(0, Math.min(from, e.state.doc.content.size));
+    coords = e.view.coordsAtPos(clampedPos);
+  } catch {
+    if (hideIfOutside) deactivateInPlugin();
+    return;
+  }
+
+  const root = editorRoot?.value ?? null;
+  if (hideIfOutside && isRectOutsideEditorClip(coords, root)) {
+    deactivateInPlugin();
+    return;
+  }
   const rawX = coords.left;
   const rawY = coords.bottom + 8;
 
@@ -145,6 +160,8 @@ function updateMenuCoords(): void {
       y: rawY,
       menuWidth: rect.width || 220,
       menuHeight: rect.height || 180,
+      floatingEl: el,
+      clipRoot: root,
     });
   } else {
     position.value = resolveFloatingMenuPosition({
@@ -152,17 +169,12 @@ function updateMenuCoords(): void {
       y: rawY,
       menuWidth: 220,
       menuHeight: 180,
+      floatingEl: overlayPortal.value,
+      clipRoot: root,
     });
     void nextTick(() => {
-      const mountedEl = menuEl.value;
-      if (!mountedEl || !isVisible.value) return;
-      const rect = mountedEl.getBoundingClientRect();
-      position.value = resolveFloatingMenuPosition({
-        x: rawX,
-        y: rawY,
-        menuWidth: rect.width || 220,
-        menuHeight: rect.height || 180,
-      });
+      if (!menuEl.value || !isVisible.value) return;
+      updateMenuCoords(hideIfOutside);
     });
   }
 }
@@ -215,14 +227,12 @@ function onDocumentPointerDown(event: PointerEvent): void {
 watch(
   isVisible,
   (visible, _prev, onCleanup) => {
-    if (!visible || typeof window === "undefined") return;
-    const onViewportChange = () => updateMenuCoords();
-    window.addEventListener("scroll", onViewportChange, { capture: true, passive: true });
-    window.addEventListener("resize", onViewportChange, { passive: true });
-    onCleanup(() => {
-      window.removeEventListener("scroll", onViewportChange, true);
-      window.removeEventListener("resize", onViewportChange);
-    });
+    if (!visible) return;
+    const stop = subscribeEditorScroll(
+      () => editorRoot?.value ?? null,
+      () => updateMenuCoords(true),
+    );
+    onCleanup(stop);
   },
   { flush: "post" },
 );

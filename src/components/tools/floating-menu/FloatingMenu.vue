@@ -4,6 +4,8 @@
     :editor="floatingEditor!"
     :options="bubbleBindings.options"
     :append-to="bubbleBindings.appendTo"
+    :resize-delay="bubbleBindings.resizeDelay"
+    :get-referenced-virtual-element="bubbleBindings.getReferencedVirtualElement"
     :should-show="shouldShow"
     class="floating-menu"
     :class="appearanceClass"
@@ -73,7 +75,7 @@ import { ListTools } from "@/components/editor/list";
 import { TextFormatButtons } from "@/components/editor/text-format";
 import { shouldShowFloatingTextToolbar } from "@/composables/bubbleMenuShouldShow";
 import { useEditorColorState } from "@/composables/useEditorColorState";
-import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { AiMenuButton } from "@/features/ai";

@@ -4,6 +4,8 @@
     :editor="editor"
     :options="bubbleBindings.options"
     :append-to="bubbleBindings.appendTo"
+    :resize-delay="bubbleBindings.resizeDelay"
+    :get-referenced-virtual-element="bubbleBindings.getReferencedVirtualElement"
     :should-show="shouldShow"
     class="link-bubble-menu"
   >
@@ -84,8 +86,8 @@ import type { YeOverlayExpose } from "@/components/primitives/exposeTypes";
 import YeDialog from "@/components/primitives/YeDialog.vue";
 import YeInput from "@/components/primitives/YeInput.vue";
 import { shouldShowLinkBubbleMenu } from "@/composables/bubbleMenuShouldShow";
+import { useOverlayBubbleMenu } from "@/composables/useOverlayBubbleMenu";
 import { useOverlayFeedback } from "@/composables/useOverlayFeedback";
-import { useOverlayBubbleMenu } from "@/composables/useOverlayMount";
 import { useYanivEditor } from "@/core/editorContext";
 import { useEditorT } from "@/core/infra/useEditorLocale";
 import { DeleteOutlined } from "@/shared/icons/DeleteOutlined";

@@ -55,4 +55,6 @@ export interface BlockInsertContext {
   anchorRect: DOMRect;
   /** 当前块 DOM 位置，用于垂直顶对齐（默认向下展开） */
   blockRect: DOMRect;
+  /** 滚动或视口变化时重算 + 按钮与目标块的最新屏幕坐标；目标失效时返回 null */
+  resolveLiveRects?: () => { anchorRect: DOMRect; blockRect: DOMRect } | null;
 }
