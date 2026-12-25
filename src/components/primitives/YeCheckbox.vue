@@ -52,3 +52,60 @@ function onUpdate(val: boolean | "indeterminate") {
   emit("change", next);
 }
 </script>
+
+<style>
+.ye-checkbox-label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--ye-font-family);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ye-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ye-checkbox-label.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ye-checkbox-root {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--ye-primary-foreground);
+  appearance: none;
+  cursor: inherit;
+  background: var(--ye-bg);
+  border: 1px solid var(--ye-border-hover);
+  border-radius: 4px;
+  transition:
+    background-color var(--ye-transition-fast),
+    border-color var(--ye-transition-fast);
+}
+
+.ye-checkbox-root[data-state="checked"] {
+  background: var(--ye-primary);
+  border-color: var(--ye-primary);
+}
+
+.ye-checkbox-root:focus-visible {
+  outline: 2px solid var(--ye-primary);
+  outline-offset: 1px;
+}
+
+.ye-checkbox-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+}
+</style>

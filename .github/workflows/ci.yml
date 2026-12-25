@@ -142,7 +142,8 @@ jobs:
           budget() {
             local file="$1" limit="$2" label="$3"
             local size
-            size=$(gzip -c "$file" | wc -c | tr -d ' ')
+            # 使用 -n 去掉文件名与时间戳头，避免跨平台/路径导致的 10-28B 非确定性波动
+            size=$(gzip -n -c "$file" | wc -c | tr -d ' ')
             echo "${label}: ${size}B (预算 ${limit}B)"
             if [ "$size" -gt "$limit" ]; then
               echo "::error::${label} gzip ${size}B 超出预算 ${limit}B"

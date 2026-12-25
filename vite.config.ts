@@ -71,11 +71,51 @@ function isCssOnlyEntryChunk(chunk: OutputChunk): boolean {
 type ChunkCssMeta = { viteMetadata?: { importedCss?: Set<string> } };
 
 /**
+ * Inline 入口不支持的 Full 专属能力/工具目录前缀（对应 `CAPABILITIES` 中 `hosts: ["full"]`）。
+ *
+ * 背景：inline 入口通过共享内核 `useEditorKernel` -> `CAPABILITIES` 注册表间接能沿 Rollup
+ * `dynamicImports` 触达 Full 专属异步 chunk（如 `MathNodeView.vue`、`AiSettingsModal.vue`）。
+ * 合并 `dist/inline.css` 时必须沿此清单拦截，避免把 Full 专属 SFC 样式泄漏进轻量 inline 样式包。
+ */
+const INLINE_EXCLUDED_MODULE_PATTERNS = [
+  "/src/features/ai/",
+  "/src/extensions/math/",
+  "/src/extensions/table/",
+  "/src/extensions/video",
+  "/src/extensions/dragHandle/",
+  "/src/extensions/slashCommand/",
+  "/src/extensions/search-replace/",
+  "/src/extensions/office-paste/",
+  "/src/extensions/format-painter/",
+  "/src/extensions/callout/",
+  "/src/extensions/toggle/",
+  "/src/extensions/column/",
+  "/src/extensions/embed/",
+  "/src/components/tools/outline/",
+  "/src/components/tools/floating-menu/",
+  "/src/components/tools/video-toolbar/",
+  "/src/components/tools/table-toolbar/",
+  "/src/components/editor/table/",
+  "/src/components/editor/gallery/",
+  "/src/components/editor/template/",
+  "/src/components/editor/find-replace/",
+  "/src/components/editor/color/",
+];
+
+function isExcludedFromInlineCss(chunk: OutputChunk): boolean {
+  const matches = (id: string) =>
+    INLINE_EXCLUDED_MODULE_PATTERNS.some((pattern) => id.includes(pattern));
+  return Boolean(
+    (chunk.facadeModuleId && matches(chunk.facadeModuleId)) || chunk.moduleIds.some(matches),
+  );
+}
+
+/**
  * 按「入口可达性」把 CSS 资产分配给 style.css / inline.css。
  *
  * 背景：Vue SFC 的 `<style>` 会随所属 JS chunk 产出独立 CSS 资产。full 与 inline 两个入口
  * 共享无 UI 的 `useEditorKernel` chunk；inline 拥有独立的 `InlineEditorShell`，不应背上 full 专属的
- * document-layout / table / outline / drag-handle / appearance 等整包样式。
+ * document-layout / table / outline / drag-handle / math / ai / appearance 等整包样式。
  *
  * 旧实现把 style.css 全量拼进 inline.css（inline.css 139KB > style.css 114KB），
  * 与 inline 入口「评论 / 表单轻量场景」的定位冲突。这里改为沿 rollup import 图
@@ -107,12 +147,8 @@ function consolidateLibCssPlugin(): Plugin {
           const chunk = chunkByFileName.get(fileName);
           if (!chunk) continue;
 
-          // Inline 入口不含 AI 能力（AI 属于 index / ai 入口）；排除 registry 动态引用带来的 AI 浮层专属 CSS
-          if (
-            entryName === "inline" &&
-            (chunk.facadeModuleId?.includes("/src/features/ai/") ||
-              chunk.moduleIds.some((id) => id.includes("/src/features/ai/")))
-          ) {
+          // Inline 入口不含 Full 专属能力（math / ai / table / dragHandle 等）；排除 registry 动态引用带来的跨入口 CSS 泄漏
+          if (entryName === "inline" && isExcludedFromInlineCss(chunk)) {
             continue;
           }
 
